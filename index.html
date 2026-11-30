@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Andev Studio — Portal Kalkulasi Analytical Development</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --fg: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --brand: #0051c3;
+      --brand-light: #eff6ff;
+      --brand-border: #bfdbfe;
+      --ok-bg: #ecfdf5;
+      --ok-fg: #047857;
+      --warn-bg: #fffbeb;
+      --warn-fg: #b45309;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-hover: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+    }
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --fg: #f8fafc;
+      --muted: #94a3b8;
+      --line: #1f2937;
+      --brand: #3b82f6;
+      --brand-light: #1e3a5f;
+      --brand-border: #1d4ed8;
+      --ok-bg: #064e3b;
+      --ok-fg: #6ee7b7;
+      --warn-bg: #451a03;
+      --warn-fg: #fcd34d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header.topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2f9bff, #0051c3);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: -0.5px;
+      box-shadow: 0 4px 10px rgba(0, 81, 195, 0.25);
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand .sub {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .theme-btn {
+      background: var(--surface-alt);
+      color: var(--fg);
+      border: 1px solid var(--line);
+      border-radius: 99px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .theme-btn:hover { opacity: 0.85; }
+    main {
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 32px 24px 48px;
+      flex: 1;
+    }
+    .hero {
+      margin-bottom: 28px;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: var(--brand-light);
+      color: var(--brand);
+      border: 1px solid var(--brand-border);
+      margin-bottom: 10px;
+    }
+    .hero h2 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      max-width: 720px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+      margin-top: 24px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-hover);
+      border-color: var(--brand-border);
+    }
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .card-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+    .pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 99px;
+    }
+    .pill.ready { background: var(--ok-bg); color: var(--ok-fg); }
+    .pill.planned { background: var(--warn-bg); color: var(--warn-fg); }
+    .card h3 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .card p {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+    .tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 9px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--line);
+      background: var(--surface-alt);
+      color: var(--fg);
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #fff;
+    }
+    .btn.disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+    .workflow-box {
+      margin-top: 32px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px 24px;
+    }
+    .workflow-box h3 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+    .step {
+      background: var(--surface-alt);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 12px;
+    }
+    .step strong {
+      display: block;
+      color: var(--brand);
+      margin-bottom: 3px;
+    }
+    footer {
+      text-align: center;
+      padding: 18px 24px;
+      font-size: 12px;
+      color: var(--muted);
+      border-top: 1px solid var(--line);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">AD</div>
+      <div>
+        <h1>Andev Studio</h1>
+        <span class="sub">Analytical Development — R&amp;D Calculation Suite (Non-Commercial)</span>
+      </div>
+    </div>
+    <button class="theme-btn" onclick="toggleTheme()">Ganti Tema</button>
+  </header>
+
+  <main>
+    <section class="hero">
+      <span class="hero-badge">Standalone HTML &bull; Client-Side &bull; FI VI / USP / ICH</span>
+      <h2>Portal Aplikasi Perhitungan Analytical Development</h2>
+      <p>
+        Pilih modul parameter pengujian kimia di bawah ini. Setiap modul berjalan secara mandiri di browser
+        (tanpa server, data formulasi R&amp;D tetap aman di perangkat lokal) dengan alur kerja 5 langkah yang seragam.
+      </p>
+    </section>
+
+    <section class="grid">
+      <!-- Modul 1: Assay -->
+      <article class="card">
+        <div>
+          <div class="card-top">
+            <div class="card-icon">🧪</div>
+            <span class="pill planned">Fase 1 — Prioritas</span>
+          </div>
+          <h3>Penetapan Kadar (Assay)</h3>
+          <p>Kalkulasi % kadar zat aktif dari data HPLC / UV-Vis lengkap dengan evaluasi SST, koreksi potensi WS, dan bobot rata-rata.</p>
+          <div class="tags">
+            <span class="tag">SST %RSD</span>
+            <span class="tag">Bracketing</span>
+            <span class="tag">% Kadar</span>
+            <span class="tag">Anhidrat</span>
+          </div>
+        </div>
+        <a href="assay.html" class="btn disabled" id="btnAssay">Segera Dibangun (assay.html)</a>
+      </article>
+
+      <!-- Modul 2: Disolusi Rutin -->
+      <article class="card">
+        <div>
+          <div class="card-top">
+            <div class="card-icon">💧</div>
+            <span class="pill planned">Fase 1</span>
+          </div>
+          <h3>Disolusi Rutin (Single / Multi-Point)</h3>
+          <p>Perhitungan % terlarut untuk uji screening formulasi &amp; stabilitas beserta evaluasi otomatis kriteria S1, S2, dan S3.</p>
+          <div class="tags">
+            <span class="tag">USP &lt;711&gt;</span>
+            <span class="tag">Nilai Q</span>
+            <span class="tag">Stage S1–S3</span>
+          </div>
+        </div>
+        <a href="dissolution.html" class="btn disabled" id="btnDiss">Segera Dibangun (dissolution.html)</a>
+      </article>
+
+      <!-- Modul 3: Content & Blend Uniformity -->
+      <article class="card">
+        <div>
+          <div class="card-top">
+            <div class="card-icon">⚖️</div>
+            <span class="pill planned">Fase 2</span>
+          </div>
+          <h3>Content &amp; Blend Uniformity (CU / BU)</h3>
+          <p>Hitung otomatis Acceptance Value (AV) sesuai USP &lt;905&gt; (L1/L2) serta peta homogenitas pencampuran per titik mixer.</p>
+          <div class="tags">
+            <span class="tag">USP &lt;905&gt;</span>
+            <span class="tag">AV (L1/L2)</span>
+            <span class="tag">BU Heatmap</span>
+          </div>
+        </div>
+        <a href="cu-bu.html" class="btn disabled" id="btnCuBu">Segera Dibangun (cu-bu.html)</a>
+      </article>
+
+      <!-- Modul 4: Impurities / Cemaran -->
+      <article class="card">
+        <div>
+          <div class="card-top">
+            <div class="card-icon">🔬</div>
+            <span class="pill planned">Fase 3</span>
+          </div>
+          <h3>Cemaran / Senyawa Sejenis (Impurities)</h3>
+          <p>Olah data peak cemaran spesifik (dengan RRF), cemaran tidak spesifik, total cemaran, reporting threshold, dan mass balance.</p>
+          <div class="tags">
+            <span class="tag">ICH Q3B</span>
+            <span class="tag">RRF</span>
+            <span class="tag">Mass Balance</span>
+          </div>
+        </div>
+        <a href="impurity.html" class="btn disabled" id="btnImp">Segera Dibangun (impurity.html)</a>
+      </article>
+    </section>
+
+    <section class="workflow-box">
+      <h3>Standar Alur Kerja 5 Langkah di Setiap Modul</h3>
+      <div class="steps">
+        <div class="step"><strong>1. Unggah Data</strong>Import file PDF/CSV hasil instrumen (HPLC / UV-Vis).</div>
+        <div class="step"><strong>2. Verifikasi</strong>Pemetaan otomatis Blanko, Standar (SST), dan Sampel.</div>
+        <div class="step"><strong>3. Parameter</strong>Identitas produk, % Potensi WS, bobot, dan pengenceran.</div>
+        <div class="step"><strong>4. Evaluasi</strong>Perhitungan otomatis &amp; status syarat farmakope.</div>
+        <div class="step"><strong>5. Ekspor</strong>Cetak laporan PDF rapi &amp; ekspor ke Google Sheets.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Andev Studio v0.1.0 &bull; Proyek Mandiri Departemen Analytical Development (Terpisah dari UDT Studio)
+  </footer>
+
+  <script>
+    function toggleTheme() {
+      const html = document.documentElement;
+      const next = html.dataset.theme === 'dark' ? 'light' : 'dark';
+      html.dataset.theme = next;
+      try { localStorage.setItem('andev_theme', next); } catch (e) {}
+    }
+    try {
+      const saved = localStorage.getItem('andev_theme');
+      if (saved) document.documentElement.dataset.theme = saved;
+    } catch (e) {}
+  </script>
+</body>
+</html>
