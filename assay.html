@@ -260,6 +260,19 @@ section.panel.active { display: block; }
 .badge.test { background: var(--test-soft); color: var(--test-tint); border-color: var(--test-line); }
 .badge.ref { background: var(--ref-soft); color: var(--ref-tint); border-color: var(--ref-line); }
 .badge.info { background: var(--surface); color: var(--muted); border-color: var(--line); }
+/* Picker Database Standar RS / WS */
+.stddb { margin: 0 0 12px; padding: 10px; border: 1px dashed var(--line); border-radius: 8px; background: var(--surface); }
+.stddb .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.stddb .seg button { border: 0; background: transparent; padding: 5px 10px; font-size: 12px; cursor: pointer; color: var(--muted); }
+.stddb .seg button.on { background: var(--ref-soft); color: var(--ref-tint); font-weight: 700; }
+.stddb-list { margin-top: 8px; max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
+.stddb-list table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.stddb-list th { position: sticky; top: 0; background: var(--surface); text-align: left; padding: 5px 7px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.stddb-list td { padding: 5px 7px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.stddb-list tr.pick { cursor: pointer; }
+.stddb-list tr.pick:hover { background: var(--ref-soft); }
+.stddb-list tr.is-warn td { color: var(--muted); }
+.stddb-sel { margin-top: 8px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
 /* Role & Group Cards */
 .role-card {
@@ -874,7 +887,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 
 <script>
 // ===================== 1. Pure Helpers & Dilution Expression Evaluator =====================
-const APP_VERSION = 'AndevStudio Assay v1.0.0';
+const APP_VERSION = 'AndevStudio Assay v1.1.0';
 const MON_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 
 function escHtml(s){
@@ -1697,8 +1710,28 @@ const CONFIG = {
   outputFolder: "1cK78w-S1ptLini6hQEqC7JNwDeLH1pTR" // Folder Google Drive Andev-Studio
 };
 
+// Database Standar (hanya-baca). RS = AD 10.2 Kartu Pemakaian Reference Standards, WS = AD 10.1 Kartu Pemakaian Working Standar.
+const DEFAULT_RS_DB_ID = '1zMhh6qjbRX5MmMhheeK4lXWcIIoRf4FAuuHYN1rNVf8';
+const DEFAULT_WS_DB_ID = '1t7bZkXI74WIjTcz1wU-ymP_V00C5crrSirn3nhUhGO8';
+// Spreadsheet yang TIDAK BOLEH ditulis (Master Template + database RS/WS default).
 const MASTER_TEMPLATE_IDS = new Set([CONFIG.masterTemplate]);
+const READONLY_SHEET_IDS = new Set([CONFIG.masterTemplate, DEFAULT_RS_DB_ID, DEFAULT_WS_DB_ID]);
 const DRIVE = 'Google Drive', SHEETS = 'Google Sheets';
+
+// Sampel tanpa titik sampling: kelompok yang hanya memiliki 1 titik bernama 'Utama' (nama default parser).
+function isNoPointName(n){ return !n || /^utama$/i.test(String(n).trim()); }
+function groupHasNoPoints(g){ return !!(g && g.points && g.points.length === 1 && isNoPointName(g.points[0].name)); }
+
+// Mode perhitungan sediaan
+//  powder : Padat tergerus  -> (Au/As)*(Ws/Ds)*(Du/Wu)*(AvgWt/L)*P   (Master Template Tab Kadar)
+//  unit   : Unit utuh       -> (Au/As)*(Ws/Ds)*(Du/(N*L))*P           (tanpa Wu & Avg. Wt; N = jumlah unit utuh dalam labu)
+//  liquid : Cairan          -> (Au/As)*(Ws/Ds)*(Du/(Vu*L))*P          (Vu = volume sampel dipipet, mL; L = mg/mL)
+function getDosageMode(p){ const m = (p || {}).dosageMode; return (m === 'unit' || m === 'liquid') ? m : 'powder'; }
+function dosageCfg(mode){
+  if (mode === 'unit') return { mode, qtyLabel: 'N (unit)', qtyLong: 'Jumlah Unit Utuh (N)', qtyUnit: 'unit', lUnit: 'mg/unit', mgUnit: 'mg/unit', usesAvgWt: false };
+  if (mode === 'liquid') return { mode, qtyLabel: 'Vu (mL)', qtyLong: 'Volume Sampel Dipipet (Vu, mL)', qtyUnit: 'mL', lUnit: 'mg/mL', mgUnit: 'mg/mL', usesAvgWt: false };
+  return { mode: 'powder', qtyLabel: 'Wu (mg)', qtyLong: 'Bobot Sampel Ditimbang (Wu, mg)', qtyUnit: 'mg', lUnit: 'mg', mgUnit: 'mg/unit', usesAvgWt: true };
+}
 const GOOGLE_CLIENT_ID = '';
 const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets';
 
@@ -1728,9 +1761,13 @@ function createBlankParams(){
     sampleEd: '',
     sampleManufacturer: '',
     // Parameter Umum Perhitungan
-    dosageMode: 'powder', // 'powder' (Padat Tergerus pakai Avg. Wt) | 'unit' (Unit utuh / Cairan tanpa Avg. Wt)
-    labelClaim: '',       // L (mg)
+    dosageMode: 'powder', // 'powder' (Padat tergerus: Wu & Avg. Wt) | 'unit' (Unit utuh: N) | 'liquid' (Cairan: Vu mL)
+    labelClaim: '',       // L (mg, atau mg/mL untuk cairan)
     defaultDu: '',        // Du default (mendukung ekspresi mis. 100 atau 20/5*50)
+    defaultUnits: '1',    // N default: jumlah unit utuh dimasukkan ke labu (mode unit utuh)
+    defaultVu: '',        // Vu default: volume sampel dipipet (mL) (mode cairan)
+    stdSource: '',        // '' | 'RS' | 'WS' (asal pemilihan dari database)
+    stdDbKey: '',         // kunci baris database yang dipilih
     // Kriteria Penerimaan SST & Kadar (Baris 46-56)
     critRsdMax: '2.0',
     useTailCrit: true,
@@ -1759,7 +1796,8 @@ const S = {
   model: null,          // { stdSets: [], groups: [], unassigned: [], conflicts: [] }
   stdParams: {},        // stdId -> { ws: '', ds: '' }
   pointParams: {},      // pointKey -> { avgWt: '', du: '' }
-  repWeights: {},       // repKey -> wu (mg)
+  repWeights: {},       // repKey -> wu (mg) [mode padat tergerus]
+  repQty: { unit: {}, liquid: {} }, // repKey -> N (unit utuh) / Vu mL (cairan)
   rowEdits: {},         // rowKey -> { name, rt, area, tail, plates }
   customGroups: [],     // manual groups/points created by user
   params: createBlankParams(),
@@ -2133,6 +2171,20 @@ function getPointParamObj(pointId){
   if (!S.pointParams[pointId]) S.pointParams[pointId] = { avgWt: '', du: '' };
   return S.pointParams[pointId];
 }
+// Peta kuantitas sampel per replikat sesuai mode: Wu (padat tergerus), N (unit utuh), Vu (cairan).
+function repQtyMap(mode){
+  if (mode === 'powder') return S.repWeights;
+  S.repQty = S.repQty || { unit: {}, liquid: {} };
+  if (!S.repQty[mode]) S.repQty[mode] = {};
+  return S.repQty[mode];
+}
+function getRepQty(rowKey, mode){
+  const raw = repQtyMap(mode)[rowKey];
+  if (raw !== undefined && raw !== null && String(raw).trim() !== '') return { value: toNum(raw), fromDefault: false };
+  if (mode === 'unit') return { value: toNum(S.params.defaultUnits), fromDefault: true };
+  if (mode === 'liquid') return { value: toNum(S.params.defaultVu), fromDefault: true };
+  return { value: NaN, fromDefault: false };
+}
 
 function computeStdStats(stdSet){
   if (!stdSet) return null;
@@ -2217,7 +2269,9 @@ function computeAssayResults(){
   const pot = computeEffectivePotency();
   const L = toNum(p.labelClaim);
   const defDuParsed = parseDilutionExpr(p.defaultDu);
-  const isPowder = p.dosageMode !== 'unit';
+  const mode = getDosageMode(p);
+  const dCfg = dosageCfg(mode);
+  const isPowder = mode === 'powder';
   const isUv = /uv|spektro/i.test(p.instrument || '');
 
   const stdStatsMap = {};
@@ -2226,7 +2280,7 @@ function computeAssayResults(){
   const missingParams = [];
   if (!model.stdSets.length) missingParams.push('Data Larutan Standar belum tersedia');
   if (!isFinite(pot.pEff)) missingParams.push('Potensi Standar (P, %)');
-  if (!isFinite(L) || L <= 0) missingParams.push('Klaim Label (L, mg)');
+  if (!isFinite(L) || L <= 0) missingParams.push(`Klaim Label (L, ${dCfg.lUnit})`);
 
   const groupResults = [];
   model.groups.forEach(g => {
@@ -2244,33 +2298,37 @@ function computeAssayResults(){
 
     const pointResults = [];
     const allGroupKadars = [];
+    const ptTag = pt => groupHasNoPoints(g) ? g.name : `${g.name} - ${pt.name}`;
 
     g.points.forEach(pt => {
       const pp = getPointParamObj(pt.id);
-      const avgWt = toNum(pp.avgWt);
+      const avgWt = isPowder ? toNum(pp.avgWt) : NaN;
       const duRaw = (pp.du !== undefined && String(pp.du).trim() !== '') ? pp.du : p.defaultDu;
       const duParsed = parseDilutionExpr(duRaw);
       const du = duParsed.value;
 
       if (isPowder && (!isFinite(avgWt) || avgWt <= 0)){
-        missingParams.push(`Avg. Wt (${g.name} - ${pt.name})`);
+        missingParams.push(`Avg. Wt (${ptTag(pt)})`);
       }
       if (!isFinite(du) || du <= 0){
-        missingParams.push(`Pengenceran Sampel Du (${g.name} - ${pt.name})`);
+        missingParams.push(`Pengenceran Sampel Du (${ptTag(pt)})`);
       }
 
       const repResults = pt.reps.map(rp => {
-        const wu = toNum(S.repWeights[rp.rowKey]);
+        const qInfo = getRepQty(rp.rowKey, mode);
+        const qty = qInfo.value;
+        const wu = isPowder ? qty : NaN;
         const area = toNum(rp.area);
-        if (!isFinite(wu) || wu <= 0){
-          missingParams.push(`Wu ${g.name} ${pt.name} Rep ${rp.rep}`);
+        if (!isFinite(qty) || qty <= 0){
+          const qName = mode === 'unit' ? 'N (jumlah unit)' : (mode === 'liquid' ? 'Vu (mL)' : 'Wu');
+          missingParams.push(`${qName} ${g.name}${groupHasNoPoints(g) ? '' : ' ' + pt.name} Rep ${rp.rep}`);
         }
         let pctKadar = NaN;
         let mgPerUnit = NaN;
         if (stdSt && isFinite(stdSt.meanArea) && stdSt.meanArea > 0 &&
             isFinite(area) && area > 0 &&
             isFinite(stdSt.ws) && stdSt.ws > 0 &&
-            isFinite(wu) && wu > 0 &&
+            isFinite(qty) && qty > 0 &&
             isFinite(du) && du > 0 &&
             isFinite(stdSt.ds) && stdSt.ds > 0 &&
             isFinite(L) && L > 0 &&
@@ -2279,10 +2337,12 @@ function computeAssayResults(){
             if (isFinite(avgWt) && avgWt > 0){
               // Persis Rumus Master Template Tab Kadar:
               // =(Area_Sampel / Mean_Area_Std) * (Ws / Wu) * (Du / Ds) * (AvgWt / L) * P_eff * mrFactor
-              pctKadar = (area / stdSt.meanArea) * (stdSt.ws / wu) * (du / stdSt.ds) * (avgWt / L) * pot.pEff * pot.mrFactor;
+              pctKadar = (area / stdSt.meanArea) * (stdSt.ws / qty) * (du / stdSt.ds) * (avgWt / L) * pot.pEff * pot.mrFactor;
             }
           } else {
-            pctKadar = (area / stdSt.meanArea) * (stdSt.ws / wu) * (du / stdSt.ds) * (1 / L) * pot.pEff * pot.mrFactor;
+            // Unit utuh : (Au/As) * (Ws/Ds) * (Du / (N  * L)) * P   — tanpa Wu & Avg. Wt
+            // Cairan    : (Au/As) * (Ws/Ds) * (Du / (Vu * L)) * P   — L dalam mg/mL
+            pctKadar = (area / stdSt.meanArea) * (stdSt.ws / stdSt.ds) * (du / (qty * L)) * pot.pEff * pot.mrFactor;
           }
           if (isFinite(pctKadar)) mgPerUnit = (pctKadar / 100) * L;
         }
@@ -2290,6 +2350,8 @@ function computeAssayResults(){
           ...rp,
           area,
           wu,
+          qty,
+          qtyFromDefault: qInfo.fromDefault,
           pctKadar,
           mgPerUnit
         };
@@ -2435,7 +2497,7 @@ function computeAssayResults(){
   // 5. Sample Points Criteria Rows
   groupResults.forEach(gr => {
     gr.pointResults.forEach(pr => {
-      const compLabel = (gr.pointResults.length === 1 && pr.point.name === 'Utama')
+      const compLabel = groupHasNoPoints(gr.group)
         ? gr.group.name
         : `${gr.group.name} ${pr.point.name}`;
       criteriaRows.push({
@@ -2461,6 +2523,8 @@ function computeAssayResults(){
   return {
     pot,
     L,
+    mode,
+    dCfg,
     isPowder,
     isUv,
     defDuParsed,
@@ -2961,7 +3025,7 @@ function openEmptyStructureModal(){
         h('label', { class: 'f' }, 'Struktur Kelompok & Titik Sampling',
           h('select', { value: presetType, onchange: e => { presetType = e.target.value; render(); } },
             h('option', { value: 'core_coat', selected: presetType === 'core_coat' }, 'Master Template Lengkap: Sampel Core (Awal, Tengah, Akhir) + Sampel Coat (Atas, Tengah, Bawah)'),
-            h('option', { value: 'single', selected: presetType === 'single' }, 'Sampel Tunggal (1 Kelompok · 1 Titik Utama)'),
+            h('option', { value: 'single', selected: presetType === 'single' }, 'Sampel Tunggal — Tanpa Titik Sampling'),
             h('option', { value: 'core_only', selected: presetType === 'core_only' }, 'Hanya Sampel Core (Awal, Tengah, Akhir)'),
             h('option', { value: 'coat_only', selected: presetType === 'coat_only' }, 'Hanya Sampel Coat (Atas, Tengah, Bawah)')
           )
@@ -2994,7 +3058,7 @@ function openEmptyStructureModal(){
                 reps: Array.from({ length: repCount }, (_, rIdx) => ({
                   rowKey: `mrep_${Date.now()}_${gName}_${pName}_${rIdx+1}`,
                   rep: rIdx + 1,
-                  name: `${gName} ${pName} ${rIdx + 1}`,
+                  name: isNoPointName(pName) ? `${gName} ${rIdx + 1}` : `${gName} ${pName} ${rIdx + 1}`,
                   rt: NaN, area: NaN
                 }))
               }))
@@ -3086,8 +3150,8 @@ function addManualSampleGroup(){
       id: 'mpt_' + Math.random().toString(36).slice(2, 8),
       name: pt,
       reps: [
-        { rowKey: `mrep_${Date.now()}_${pt}_1`, rep: 1, name: `${cleanName} ${pt} 1`, rt: NaN, area: NaN },
-        { rowKey: `mrep_${Date.now()}_${pt}_2`, rep: 2, name: `${cleanName} ${pt} 2`, rt: NaN, area: NaN }
+        { rowKey: `mrep_${Date.now()}_${pt}_1`, rep: 1, name: isNoPointName(pt) ? `${cleanName} 1` : `${cleanName} ${pt} 1`, rt: NaN, area: NaN },
+        { rowKey: `mrep_${Date.now()}_${pt}_2`, rep: 2, name: isNoPointName(pt) ? `${cleanName} 2` : `${cleanName} ${pt} 2`, rt: NaN, area: NaN }
       ]
     }))
   });
@@ -3125,6 +3189,7 @@ function addPointToGroup(groupObj){
 
 function addReplicateToPoint(groupObj, ptObj){
   const nextRep = ptObj.reps.length + 1;
+  const noPt = isNoPointName(ptObj.name);
   const cg = S.customGroups.find(x => x.id === groupObj.id || x.name === groupObj.origName);
   if (cg){
     const cpt = cg.points.find(p => p.id === ptObj.id || p.name === ptObj.name);
@@ -3132,7 +3197,7 @@ function addReplicateToPoint(groupObj, ptObj){
       cpt.reps.push({
         rowKey: `mrep_${Date.now()}_${ptObj.name}_${nextRep}`,
         rep: nextRep,
-        name: `${groupObj.name} ${ptObj.name} ${nextRep}`,
+        name: noPt ? `${groupObj.name} ${nextRep}` : `${groupObj.name} ${ptObj.name} ${nextRep}`,
         rt: NaN, area: NaN
       });
       rebuild();
@@ -3144,7 +3209,7 @@ function addReplicateToPoint(groupObj, ptObj){
     mf = { id: 'manual_f', kind: 'text', name: 'Input Manual', rows: [], meta: {} };
     S.files.push(mf);
   }
-  const nm = `${groupObj.origName} ${ptObj.name} ${nextRep}`;
+  const nm = noPt ? `${groupObj.origName} ${nextRep}` : `${groupObj.origName} ${ptObj.name} ${nextRep}`;
   S.sessionAiNameMap['Input Manual::' + nm] = { type: 'sample', group: groupObj.origName, point: ptObj.name, rep: nextRep };
   mf.rows.push({ name: nm, rt: NaN, area: NaN, areaStr: '', tail: NaN, plates: NaN });
   rebuild();
@@ -3541,7 +3606,7 @@ function renderCheck(){
         h('div', { class: 'point-box' },
           h('div', { class: 'point-head' },
             h('div', { class: 'row' },
-              h('b', { style: 'font-size:13px' }, `Titik Sampling: ${pt.name}`),
+              h('b', { style: 'font-size:13px' }, groupHasNoPoints(g) ? 'Replikat Sampel (tanpa titik sampling)' : `Titik Sampling: ${pt.name}`),
               h('span', { class: 'badge info small' }, `${pt.reps.length} replikat`),
               ...ptPdfBtns
             ),
@@ -3636,6 +3701,257 @@ function renderCheck(){
   }
 }
 
+// ===================== 8b. Database Standar RS (AD 10.2) & WS (AD 10.1) — hanya-baca, live dari Google Sheets =====================
+const STD_DB = {
+  RS: { status: 'idle', items: [], error: '', loadedAt: 0, tab: '', forId: '' },
+  WS: { status: 'idle', items: [], error: '', loadedAt: 0, tab: '', forId: '' }
+};
+const STD_DB_LABEL = { RS: 'Reference Standard (AD 10.2)', WS: 'Working Standard (AD 10.1)' };
+const STD_DB_TAB_RE = { RS: /^\s*KARTU\s*STO(C)?K\s*RS\s*$/i, WS: /^\s*KARTU\s*STO(C)?K\s*$/i };
+
+function parseSheetIdFromInput(v){
+  const s = String(v || '').trim();
+  const m = s.match(/\/d\/([a-zA-Z0-9_-]{20,})/);
+  if (m) return m[1];
+  return /^[a-zA-Z0-9_-]{20,}$/.test(s) ? s : '';
+}
+function getStdDbId(kind){
+  const saved = (lsGet(kind === 'RS' ? 'andev_rs_db_id' : 'andev_ws_db_id') || '').trim();
+  return saved || (kind === 'RS' ? DEFAULT_RS_DB_ID : DEFAULT_WS_DB_ID);
+}
+function isStdDbId(id){ return !!id && (id === getStdDbId('RS') || id === getStdDbId('WS')); }
+function setStdDbId(kind, id){
+  if (id && id !== (kind === 'RS' ? DEFAULT_RS_DB_ID : DEFAULT_WS_DB_ID)) lsSet(kind === 'RS' ? 'andev_rs_db_id' : 'andev_ws_db_id', id);
+  else lsDel(kind === 'RS' ? 'andev_rs_db_id' : 'andev_ws_db_id');
+  STD_DB[kind] = { status: 'idle', items: [], error: '', loadedAt: 0, tab: '', forId: '' };
+}
+
+const cellStr = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+function findCol(row, re){ return (row || []).findIndex(c => re.test(cellStr(c))); }
+function stdStatusWarn(status){ return /HABIS|DIMUSNAH|^ED$|KADALUARSA|EXPIRED/i.test(cellStr(status)); }
+
+// Parser tab "KARTU STOK RS": KODE | SUB KODE | ZAT AKTIF | LOKASI | SUMBER | ... | LOT | POTENSI (MG) | ED | STOK | ... | STATUS
+function parseRsDbValues(values){
+  const rows = values || [];
+  const hIdx = rows.findIndex(r => findCol(r, /^ZAT AKTIF$|^NAMA (RS|ZAT AKTIF|REFERENCE)/i) >= 0 && findCol(r, /^LOT$/i) >= 0);
+  if (hIdx < 0) throw new Error('Header tab RS tidak dikenali (kolom ZAT AKTIF / LOT tidak ditemukan).');
+  const hd = rows[hIdx];
+  const c = {
+    kode: findCol(hd, /^KODE$/i), sub: findCol(hd, /^SUB\s*KODE$/i),
+    name: findCol(hd, /^ZAT AKTIF$|^NAMA (RS|ZAT AKTIF|REFERENCE)/i), loc: findCol(hd, /^LOKASI/i),
+    src: findCol(hd, /^SUMBER$/i), lot: findCol(hd, /^LOT$/i), ed: findCol(hd, /^ED$/i),
+    stock: findCol(hd, /^STOK$/i), unit: findCol(hd, /^SATUAN$/i), status: findCol(hd, /^STATUS$/i)
+  };
+  const items = [];
+  rows.slice(hIdx + 1).forEach((r, i) => {
+    const name = cellStr(r[c.name]), lot = cellStr(r[c.lot]);
+    if (!name || !lot) return;
+    const kode = cellStr(r[c.kode]), sub = cellStr(r[c.sub]);
+    const status = c.status >= 0 ? cellStr(r[c.status]) : '';
+    items.push({
+      kind: 'RS', key: `RS|${kode}|${sub}|${lot}|${hIdx + 2 + i}`, kode, sub, name, lot,
+      potency: '', potencyNote: 'Potensi tidak tersedia di database RS — isi dari CoA',
+      ed: cellStr(r[c.ed]), manufacturer: cellStr(r[c.src]), location: cellStr(r[c.loc]),
+      stock: [cellStr(r[c.stock]), cellStr(r[c.unit])].filter(Boolean).join(' '),
+      status, warn: stdStatusWarn(status)
+    });
+  });
+  return items;
+}
+
+// Parser tab "KARTU STOCK" (WS): KODE | SUB KODE | NAMA ZAT AKTIF | LOKASI | LSA | POTENSI [ANH | AS IS] | ED | ... | STATUS
+function parseWsDbValues(values){
+  const rows = values || [];
+  const hIdx = rows.findIndex(r => findCol(r, /^NAMA ZAT AKTIF$|^ZAT AKTIF$/i) >= 0 && findCol(r, /^LSA$/i) >= 0);
+  if (hIdx < 0) throw new Error('Header tab WS tidak dikenali (kolom NAMA ZAT AKTIF / LSA tidak ditemukan).');
+  const hd = rows[hIdx], sub = rows[hIdx + 1] || [];
+  const c = {
+    kode: 0, sub: findCol(hd, /^SUB\s*KODE$/i), name: findCol(hd, /^NAMA ZAT AKTIF$|^ZAT AKTIF$/i),
+    loc: findCol(hd, /^LOKASI/i), lot: findCol(hd, /^LSA$/i), ed: findCol(hd, /^ED$/i),
+    asIs: findCol(sub, /^AS\s*IS$/i), status: findCol(hd, /^STATUS$/i), init: findCol(hd, /^JUMLAH AWAL$/i)
+  };
+  if (c.asIs < 0) throw new Error('Kolom Potensi "AS IS" pada tab WS tidak ditemukan.');
+  const items = [];
+  rows.slice(hIdx + 1).forEach((r, i) => {
+    const name = cellStr(r[c.name]), lot = cellStr(r[c.lot]);
+    if (!name || !lot) return;
+    const kode = cellStr(r[c.kode]), sb = cellStr(r[c.sub]);
+    const asIsRaw = cellStr(r[c.asIs]);
+    const asIsNum = /^-?\d+([.,]\d+)?$/.test(asIsRaw) ? asIsRaw.replace(',', '.') : '';
+    const status = c.status >= 0 ? cellStr(r[c.status]) : '';
+    items.push({
+      kind: 'WS', key: `WS|${kode}|${sb}|${lot}|${hIdx + 2 + i}`, kode, sub: sb, name, lot,
+      potency: asIsNum,
+      potencyNote: asIsNum ? '' : (asIsRaw && asIsRaw !== '-' ? `Potensi AS IS tidak tunggal ("${asIsRaw}") — isi manual` : 'Potensi AS IS kosong di database — isi manual'),
+      ed: cellStr(r[c.ed]), manufacturer: '', location: cellStr(r[c.loc]),
+      stock: '', status, warn: stdStatusWarn(status)
+    });
+  });
+  return items;
+}
+
+async function loadStdDb(kind, force = false){
+  const st = STD_DB[kind];
+  const id = getStdDbId(kind);
+  if (!force && st.forId === id && (st.status === 'ready' || st.status === 'loading')) return st;
+  STD_DB[kind] = Object.assign(st, { status: 'loading', error: '', forId: id });
+  refreshStdDbPicker();
+  try {
+    const meta = await call(SHEETS, 'get_spreadsheet', { spreadsheetId: id, fields: 'properties.title,sheets.properties(title)' });
+    const tabs = (meta?.sheets || []).map(s => s.properties?.title || '');
+    const tab = tabs.find(t => STD_DB_TAB_RE[kind].test(t));
+    if (!tab) throw new Error(`Tab ${kind === 'RS' ? '"KARTU STOK RS"' : '"KARTU STOCK"'} tidak ditemukan di spreadsheet ${meta?.properties?.title || id}.`);
+    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `'${tab.replace(/'/g, "''")}'` });
+    const values = data?.values || data?.valueRanges?.[0]?.values || [];
+    const items = kind === 'RS' ? parseRsDbValues(values) : parseWsDbValues(values);
+    if (STD_DB[kind].forId !== id) return STD_DB[kind];
+    Object.assign(STD_DB[kind], { status: 'ready', items, tab, title: meta?.properties?.title || '', loadedAt: Date.now() });
+  } catch(err){
+    if (STD_DB[kind].forId === id) Object.assign(STD_DB[kind], { status: 'error', error: err.message || String(err), items: [] });
+  }
+  refreshStdDbPicker();
+  return STD_DB[kind];
+}
+
+function searchStdDb(kind, q){
+  const items = STD_DB[kind].items || [];
+  const terms = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const list = terms.length
+    ? items.filter(it => { const hay = `${it.kode}-${it.sub} ${it.kode} ${it.name} ${it.lot} ${it.status}`.toLowerCase(); return terms.every(t => hay.includes(t)); })
+    : items;
+  // Yang masih aktif (bukan HABIS/ED/DIMUSNAHKAN) diurutkan lebih dulu
+  return list.slice().sort((a, b) => (a.warn - b.warn)).slice(0, 60);
+}
+
+function applyStdDbItem(it){
+  const p = S.params;
+  const prevFromDb = !!p.stdSource;
+  p.stdSource = it.kind;
+  p.stdDbKey = it.key;
+  p.stdName = it.name;
+  p.stdLsa = it.lot;
+  p.stdEd = it.ed;
+  if (it.kind === 'RS'){
+    p.stdManufacturer = it.manufacturer || '';
+    if (prevFromDb) p.stdPotency = '';   // potensi RS diisi manual dari CoA
+  } else {
+    p.stdBasis = 'as is basis';           // WS selalu memakai potensi AS IS
+    p.stdPotency = it.potency || '';
+    if (prevFromDb) p.stdManufacturer = '';
+  }
+  p._stdDbItem = { kind: it.kind, kode: it.kode, sub: it.sub, status: it.status, warn: it.warn, potencyNote: it.potencyNote };
+  S._stdDbQuery = '';
+  renderParams();
+}
+
+let _stdDbPickerRefresh = null;
+function refreshStdDbPicker(){ if (typeof _stdDbPickerRefresh === 'function') _stdDbPickerRefresh(); }
+
+function buildStdDbPicker(){
+  const p = S.params;
+  S._stdDbKind = S._stdDbKind || (p.stdSource === 'RS' ? 'RS' : 'WS');
+  const kind = S._stdDbKind;
+  const listBox = h('div');
+  const statusLine = h('span', { class: 'small muted' });
+  const searchInp = h('input', {
+    type: 'text', placeholder: `Cari nama zat aktif / kode / no. ${kind === 'WS' ? 'LSA' : 'lot'}…`,
+    value: S._stdDbQuery || '', style: 'flex:1;min-width:200px',
+    onfocus: () => { loadStdDb(kind); },
+    oninput: e => { S._stdDbQuery = e.target.value; drawList(); }
+  });
+
+  function drawList(){
+    const st = STD_DB[kind];
+    listBox.innerHTML = '';
+    if (st.status === 'loading'){ statusLine.textContent = 'Memuat database…'; return; }
+    if (st.status === 'error'){
+      statusLine.textContent = '';
+      listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Gagal memuat database ${kind}: ${st.error}`));
+      return;
+    }
+    if (st.status !== 'ready'){ statusLine.textContent = 'Klik kolom pencarian untuk memuat database.'; return; }
+    statusLine.textContent = `${st.items.length} entri · tab "${st.tab}"`;
+    const q = (S._stdDbQuery || '').trim();
+    if (!q) return;
+    const hits = searchStdDb(kind, q);
+    if (!hits.length){ listBox.append(h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Tidak ada entri yang cocok.')); return; }
+    listBox.append(h('div', { class: 'stddb-list' },
+      h('table', null,
+        h('thead', null, h('tr', null,
+          h('th', null, 'Kode'), h('th', null, 'Nama'), h('th', null, kind === 'WS' ? 'LSA' : 'Lot'),
+          h('th', null, kind === 'WS' ? 'Potensi AS IS' : 'Sumber'), h('th', null, 'ED'), h('th', null, 'Status')
+        )),
+        h('tbody', null, hits.map(it => h('tr', { class: 'pick' + (it.warn ? ' is-warn' : ''), title: 'Klik untuk memilih', onclick: () => {
+          if (it.warn && !confirm(`Status standar ini "${it.status}". Tetap gunakan?`)) return;
+          applyStdDbItem(it);
+        } },
+          h('td', null, it.sub ? `${it.kode}-${it.sub}` : it.kode),
+          h('td', null, it.name),
+          h('td', null, it.lot),
+          h('td', null, kind === 'WS' ? (it.potency || '–') : (it.manufacturer || '–')),
+          h('td', null, it.ed || '–'),
+          h('td', null, it.status ? h('span', { class: 'badge small ' + (it.warn ? 'err' : (/AKAN ED/i.test(it.status) ? 'warn' : 'ok')) }, (it.warn ? '⚠ ' : '') + it.status) : '–')
+        )))
+      )
+    ));
+  }
+
+  // Pengaturan link database (bisa diganti saat file tahun baru dibuat)
+  const linkInputs = {};
+  const settings = h('details', { style: 'margin-top:8px' },
+    h('summary', { class: 'small muted', style: 'cursor:pointer' }, 'Atur link spreadsheet database RS / WS'),
+    h('div', { class: 'grid', style: 'grid-template-columns:1fr;margin-top:6px' },
+      ['WS', 'RS'].map(k => {
+        linkInputs[k] = h('input', { type: 'text', value: `https://docs.google.com/spreadsheets/d/${getStdDbId(k)}/edit`, style: 'font-family:monospace;font-size:11.5px' });
+        return h('label', { class: 'f' }, `Link ${STD_DB_LABEL[k]}`, linkInputs[k]);
+      }),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => {
+          for (const k of ['WS', 'RS']){
+            const id = parseSheetIdFromInput(linkInputs[k].value);
+            if (!id){ alert(`Link ${k} tidak valid.`); return; }
+            if (id !== getStdDbId(k)) setStdDbId(k, id);
+          }
+          renderParams();
+        } }, 'Simpan Link'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => {
+          setStdDbId('RS', ''); setStdDbId('WS', ''); renderParams();
+        } }, 'Kembalikan ke Default'),
+        h('span', { class: 'small muted' }, 'Database hanya dibaca, tidak pernah ditulis.')
+      )
+    )
+  );
+
+  const sel = p._stdDbItem && p.stdSource ? h('div', { class: 'stddb-sel' },
+    h('span', { class: 'badge ref small' }, `Dipilih dari ${p.stdSource}`),
+    h('b', null, `${p._stdDbItem.sub ? p._stdDbItem.kode + '-' + p._stdDbItem.sub : p._stdDbItem.kode} · ${p.stdName} · ${p.stdLsa}`),
+    p._stdDbItem.status ? h('span', { class: 'badge small ' + (p._stdDbItem.warn ? 'err' : 'ok') }, (p._stdDbItem.warn ? '⚠ ' : '') + p._stdDbItem.status) : null,
+    p._stdDbItem.potencyNote ? h('span', { class: 'small', style: 'color:var(--warn)' }, p._stdDbItem.potencyNote) : null,
+    h('button', { type: 'button', class: 'link small', onclick: () => { p.stdSource = ''; p.stdDbKey = ''; p._stdDbItem = null; renderParams(); } }, 'Lepas pilihan')
+  ) : null;
+
+  const box = h('div', { class: 'stddb' },
+    h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center' },
+      h('b', { style: 'font-size:12.5px' }, 'Pilih dari Database'),
+      h('div', { class: 'seg' },
+        ['WS', 'RS'].map(k => h('button', { type: 'button', class: k === kind ? 'on' : '', onclick: () => {
+          if (S._stdDbKind === k) return;
+          S._stdDbKind = k; S._stdDbQuery = ''; renderParams(); loadStdDb(k);
+        } }, STD_DB_LABEL[k]))
+      ),
+      h('button', { type: 'button', class: 'btn small', title: 'Muat ulang data terbaru dari Google Sheets', onclick: () => loadStdDb(kind, true) }, '↻ Muat Ulang'),
+      statusLine
+    ),
+    h('div', { class: 'row', style: 'margin-top:8px' }, searchInp),
+    listBox,
+    sel,
+    settings
+  );
+  _stdDbPickerRefresh = () => { if (document.body.contains(box)) drawList(); };
+  drawList();
+  return box;
+}
+
 // ===================== 9. Step 3: Parameter & Penimbangan (Master Template Kadar) =====================
 function resetAllParams(){
   if (!confirm('Kosongkan seluruh isian identitas, pengenceran, dan bobot penimbangan kembali ke kondisi bersih?')) return;
@@ -3643,6 +3959,7 @@ function resetAllParams(){
   S.stdParams = {};
   S.pointParams = {};
   S.repWeights = {};
+  S.repQty = { unit: {}, liquid: {} };
   renderParams();
 }
 
@@ -3693,7 +4010,9 @@ function renderParams(){
   const model = S.model;
   const p = S.params;
   const isUv = /uv|spektro/i.test(p.instrument || '');
-  const isPowder = p.dosageMode !== 'unit';
+  const mode = getDosageMode(p);
+  const dCfg = dosageCfg(mode);
+  const isPowder = mode === 'powder';
 
   // KARTU 1: Identitas Analisa, Informasi Standar & Informasi Sampel (Persis Baris 6-15 Master Template)
   const cardIdentity = h('div', { class: 'card' },
@@ -3721,11 +4040,12 @@ function renderParams(){
     h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px' },
       // Kiri: Informasi Standar
       h('div', { class: 'role-card is-ref' },
-        h('h3', { style: 'margin:0 0 10px' }, 'Informasi Standar (Working Standard)'),
+        h('h3', { style: 'margin:0 0 10px' }, `Informasi Standar${p.stdSource === 'RS' ? ' (Reference Standard)' : (p.stdSource === 'WS' ? ' (Working Standard)' : ' (RS / WS)')}`),
+        buildStdDbPicker(),
         h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(180px,1fr))' },
           makeBoundInput(p, 'stdName', 'Nama Standar (Zat Aktif)', { placeholder: 'Nama baku pembanding' }),
-          makeBoundInput(p, 'stdLsa', 'No. LSA / Batch / Lot', { placeholder: 'Nomor kontrol WS' }),
-          makeBoundInput(p, 'stdPotency', 'Potensi Standar — P (%)', { numeric: true, placeholder: 'Misal: 99,32' }),
+          makeBoundInput(p, 'stdLsa', 'No. LSA / Batch / Lot', { placeholder: 'Nomor kontrol / lot standar' }),
+          makeBoundInput(p, 'stdPotency', p.stdSource === 'WS' ? 'Potensi Standar — P (%) · AS IS' : 'Potensi Standar — P (%)', { numeric: true, placeholder: p.stdSource === 'RS' ? 'Isi dari CoA RS' : 'Misal: 99,32' }),
           h('label', { class: 'f' }, 'Basis Potensi Sertifikat',
             h('select', {
               onchange: e => { p.stdBasis = e.target.value; renderParams(); }
@@ -3811,45 +4131,84 @@ function renderParams(){
         h('select', {
           onchange: e => { p.dosageMode = e.target.value; renderParams(); }
         },
-          h('option', { value: 'powder', selected: isPowder }, 'Sediaan Padat Tergerus — Pakai Avg. Wt & Wu (Master Template)'),
-          h('option', { value: 'unit', selected: !isPowder }, 'Unit Utuh / Cairan — Tanpa Avg. Wt')
+          h('option', { value: 'powder', selected: mode === 'powder' }, 'Sediaan Padat Tergerus — Pakai Avg. Wt & Wu (Master Template)'),
+          h('option', { value: 'unit', selected: mode === 'unit' }, 'Sediaan Unit Utuh (Tanpa Digerus) — Pakai N Unit, Tanpa Wu & Avg. Wt'),
+          h('option', { value: 'liquid', selected: mode === 'liquid' }, 'Sediaan Cair — Pakai Volume Pipet Vu (mL) & L (mg/mL)')
         )
       ),
-      makeBoundInput(p, 'labelClaim', 'L — Klaim Label / Kekuatan Sediaan (mg)', { numeric: true, placeholder: 'Misal: 25' }),
-      makeDilutionInput(p, 'defaultDu', 'Du — Faktor Pengenceran Sampel Default', 'Contoh: 100 atau 20/5*50')
+      makeBoundInput(p, 'labelClaim', `L — Klaim Label / Kekuatan Sediaan (${dCfg.lUnit})`, { numeric: true, placeholder: mode === 'liquid' ? 'Misal: 5 (mg/mL)' : 'Misal: 25' }),
+      makeDilutionInput(p, 'defaultDu', 'Du — Faktor Pengenceran Sampel Default', 'Contoh: 100 atau 20/5*50'),
+      mode === 'unit'
+        ? makeBoundInput(p, 'defaultUnits', 'N Default — Jumlah Unit Utuh ke Labu (unit)', {
+            numeric: true, placeholder: 'Default: 1',
+            onUpdate: () => {
+              // Segarkan placeholder & validasi input N per replikat
+              document.querySelectorAll('input[data-repqty-mode="unit"]').forEach(el => {
+                const rk = el.getAttribute('data-rowkey');
+                el.placeholder = p.defaultUnits ? `Default: ${p.defaultUnits}` : 'N (unit)';
+                const q = getRepQty(rk, 'unit');
+                el.classList.toggle('miss', !isFinite(q.value) || q.value <= 0);
+              });
+            }
+          })
+        : null,
+      mode === 'liquid'
+        ? makeBoundInput(p, 'defaultVu', 'Vu Default — Volume Sampel Dipipet (mL)', {
+            numeric: true, placeholder: 'Misal: 5,0',
+            onUpdate: () => {
+              document.querySelectorAll('input[data-repqty-mode="liquid"]').forEach(el => {
+                const rk = el.getAttribute('data-rowkey');
+                el.placeholder = p.defaultVu ? `Default: ${p.defaultVu} mL` : 'Vu (mL)';
+                const q = getRepQty(rk, 'liquid');
+                el.classList.toggle('miss', !isFinite(q.value) || q.value <= 0);
+              });
+            }
+          })
+        : null
     ),
     stdBox
   );
   box.append(cardCalcCommon);
 
-  // KARTU 3: Penimbangan Sampel (Avg. Wt per Titik Sampling & Wu per Replikat)
+  // KARTU 3: Preparasi & Kuantitas Sampel sesuai Mode Sediaan
+  const cardTitle3 = isPowder
+    ? '3. Bobot Rata-Rata (Avg. Wt) & Penimbangan Sampel (Wu)'
+    : (mode === 'unit'
+        ? '3. Preparasi Sediaan Unit Utuh (Tanpa Digerus — Tanpa Wu & Avg. Wt)'
+        : '3. Preparasi Sediaan Cair (Volume Sampel Dipipet Vu)');
+  const formulaNote3 = isPowder
+    ? 'Rumus Padat Tergerus (Master Template): %Kadar = (Area Sampel / Rata-rata Area Std) × (Ws / Wu) × (Du / Ds) × (Avg. Wt / L) × P'
+    : (mode === 'unit'
+        ? 'Rumus Unit Utuh (Tanpa Digerus): %Kadar = (Area Sampel / Rata-rata Area Std) × (Ws / Ds) × (Du / (N × L)) × P'
+        : 'Rumus Sediaan Cair: %Kadar = (Area Sampel / Rata-rata Area Std) × (Ws / Ds) × (Du / (Vu × L)) × P  [L dalam mg/mL]');
+  const pasteBtnLabel = isPowder ? 'Tempel Daftar Wu dari Clipboard' : (mode === 'unit' ? 'Tempel Daftar N dari Clipboard' : 'Tempel Daftar Vu dari Clipboard');
+
   const cardWeights = h('div', { class: 'card' },
     h('div', { class: 'mhead', style: 'margin-bottom:8px' },
       h('div', null,
-        h('h2', null, '3. Bobot Rata-Rata (Avg. Wt) & Penimbangan Sampel (Wu) per Titik Sampling'),
-        h('p', { class: 'small muted', style: 'margin:2px 0 0' },
-          isPowder
-            ? 'Rumus Master Template: %Kadar = (Area Sampel / Rata-rata Area Std) × (Ws / Wu) × (Du / Ds) × (Avg. Wt / L) × P'
-            : 'Mode Unit Utuh / Cairan: %Kadar = (Area Sampel / Rata-rata Area Std) × (Ws / Wu) × (Du / Ds) × (1 / L) × P')
+        h('h2', null, cardTitle3),
+        h('p', { class: 'small muted', style: 'margin:2px 0 0' }, formulaNote3)
       ),
       model.groups.length ? h('button', {
         type: 'button', class: 'btn small',
         onclick: () => openPasteWeightsModal()
-      }, 'Tempel Daftar Wu dari Clipboard') : null
+      }, pasteBtnLabel) : null
     )
   );
 
   if (!model.groups.length){
     cardWeights.append(h('div', { class: 'banner warn' }, 'Belum ada Kelompok Sampel pada Langkah 2.'));
   } else {
+    const qMap = repQtyMap(mode);
     model.groups.forEach(g => {
+      const noPts = groupHasNoPoints(g);
       const isCore = /core|inti/i.test(g.name);
       const isCoat = /coat|salut/i.test(g.name);
       const grpEl = h('div', { class: 'assay-group-card' + (isCore ? ' is-core' : (isCoat ? ' is-coat' : '')) },
         h('div', { class: 'mhead', style: 'margin-bottom:8px' },
           h('div', { class: 'row' },
             h('span', { class: 'badge ' + (isCore ? 'test' : (isCoat ? 'ref' : 'info')) }, `*${g.name.toUpperCase()}`),
-            h('span', { class: 'small muted' }, `${g.points.length} titik sampling`)
+            h('span', { class: 'small muted' }, noPts ? `${g.points[0].reps.length} replikat` : `${g.points.length} titik sampling`)
           ),
           isPowder && g.points.length > 1 ? h('button', {
             type: 'button', class: 'link small',
@@ -3865,22 +4224,33 @@ function renderParams(){
 
       g.points.forEach(pt => {
         const pp = getPointParamObj(pt.id);
+        const avgLabel = noPts ? 'Avg. Wt — Bobot Rata-Rata Sampel (mg)' : `Avg. Wt — Bobot Rata-Rata ${pt.name} (mg)`;
+        const duLabel = noPts
+          ? 'Du Khusus Kelompok Ini (kosongkan = ikut Du Default)'
+          : `Du Khusus ${pt.name} (kosongkan = ikut Du Default)`;
+        const copyRepLabel = isPowder
+          ? `Samakan Wu Replikat 1 ke semua replikat${noPts ? '' : ' titik ini'}`
+          : `Samakan ${mode === 'unit' ? 'N' : 'Vu'} Replikat 1 ke semua replikat${noPts ? '' : ' titik ini'}`;
+
         const ptEl = h('div', { class: 'point-box' },
-          h('div', { class: 'point-head' },
-            h('b', { style: 'font-size:13px' }, `Titik Sampling: ${pt.name}`),
+          (!noPts || pt.reps.length > 1) ? h('div', { class: 'point-head' },
+            h('b', { style: 'font-size:13px' }, noPts ? 'Replikat Sampel' : `Titik Sampling: ${pt.name}`),
             pt.reps.length > 1 ? h('button', {
               type: 'button', class: 'link small',
               onclick: () => {
-                const w0 = S.repWeights[pt.reps[0].rowKey];
-                if (!w0){ alert('Isi Wu pada Replikat 1 terlebih dahulu.'); return; }
-                pt.reps.forEach(rp => { S.repWeights[rp.rowKey] = w0; });
+                const w0 = qMap[pt.reps[0].rowKey];
+                if (w0 === undefined || String(w0).trim() === ''){
+                  alert(`Isi ${dCfg.qtyLabel} pada Replikat 1 terlebih dahulu.`);
+                  return;
+                }
+                pt.reps.forEach(rp => { qMap[rp.rowKey] = w0; });
                 renderParams();
               }
-            }, 'Samakan Wu Replikat 1 ke semua replikat titik ini') : null
-          ),
+            }, copyRepLabel) : null
+          ) : null,
           h('div', { class: 'grid', style: 'margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))' },
-            isPowder ? makeBoundInput(pp, 'avgWt', `Avg. Wt — Bobot Rata-Rata ${pt.name} (mg)`, { numeric: true, placeholder: 'Misal: 198,54' }) : null,
-            makeDilutionInput(pp, 'du', `Du Khusus ${pt.name} (kosongkan = ikut Du Default)`, p.defaultDu ? `Ikut Default (${p.defaultDu})` : 'Contoh: 100')
+            isPowder ? makeBoundInput(pp, 'avgWt', avgLabel, { numeric: true, placeholder: 'Misal: 198,54' }) : null,
+            makeDilutionInput(pp, 'du', duLabel, p.defaultDu ? `Ikut Default (${p.defaultDu})` : 'Contoh: 100')
           ),
           h('div', { class: 'tblwrap', style: 'margin:0' },
             h('table', { class: 'tbl' },
@@ -3888,27 +4258,42 @@ function renderParams(){
                 h('th', { class: 'ctr' }, 'Replikat'),
                 h('th', { class: 'lft' }, 'Nama Injeksi'),
                 h('th', null, 'Area Sampel'),
-                h('th', null, isPowder ? 'Wu — Bobot Sampel Ditimbang (mg)' : 'Ukuran / Volume Sampel (Wu)')
+                h('th', null, isPowder
+                  ? 'Wu — Bobot Sampel Ditimbang (mg)'
+                  : (mode === 'unit'
+                      ? 'N — Jumlah Unit Utuh (kosong = ikut N Default)'
+                      : 'Vu — Volume Sampel Dipipet (mL)'))
               )),
               h('tbody', null,
-                pt.reps.map(rp => h('tr', null,
-                  h('td', { class: 'ctr', style: 'font-weight:600' }, `Rep ${rp.rep}`),
-                  h('td', { class: 'lft' }, rp.name),
-                  h('td', null, isFinite(toNum(rp.area)) ? fmt(toNum(rp.area), 4) : '–'),
-                  h('td', null,
-                    h('input', {
-                      type: 'text', inputmode: 'decimal',
-                      class: 'num' + (!isFinite(toNum(S.repWeights[rp.rowKey])) ? ' miss' : ''),
-                      style: 'width:130px',
-                      placeholder: isPowder ? 'Wu (mg)' : 'Wu',
-                      value: S.repWeights[rp.rowKey] ?? '',
-                      oninput: e => {
-                        S.repWeights[rp.rowKey] = e.target.value;
-                        e.target.classList.toggle('miss', !isFinite(toNum(e.target.value)));
-                      }
-                    })
-                  )
-                ))
+                pt.reps.map(rp => {
+                  const qNow = getRepQty(rp.rowKey, mode);
+                  const ph = isPowder
+                    ? 'Wu (mg)'
+                    : (mode === 'unit'
+                        ? (p.defaultUnits ? `Default: ${p.defaultUnits}` : 'N (unit)')
+                        : (p.defaultVu ? `Default: ${p.defaultVu} mL` : 'Vu (mL)'));
+                  return h('tr', null,
+                    h('td', { class: 'ctr', style: 'font-weight:600' }, `Rep ${rp.rep}`),
+                    h('td', { class: 'lft' }, rp.name),
+                    h('td', null, isFinite(toNum(rp.area)) ? fmt(toNum(rp.area), 4) : '–'),
+                    h('td', null,
+                      h('input', {
+                        type: 'text', inputmode: 'decimal',
+                        'data-repqty-mode': mode,
+                        'data-rowkey': rp.rowKey,
+                        class: 'num' + ((!isFinite(qNow.value) || qNow.value <= 0) ? ' miss' : ''),
+                        style: 'width:150px',
+                        placeholder: ph,
+                        value: qMap[rp.rowKey] ?? '',
+                        oninput: e => {
+                          qMap[rp.rowKey] = e.target.value;
+                          const qUpd = getRepQty(rp.rowKey, mode);
+                          e.target.classList.toggle('miss', !isFinite(qUpd.value) || qUpd.value <= 0);
+                        }
+                      })
+                    )
+                  );
+                })
               )
             )
           )
@@ -3964,26 +4349,32 @@ function renderParams(){
 function openPasteWeightsModal(){
   const root = $('#resModalRoot');
   if (!root || !S.model) return;
+  const mode = getDosageMode(S.params);
+  const dCfg = dosageCfg(mode);
+  const qMap = repQtyMap(mode);
   const allReps = [];
-  S.model.groups.forEach(g => g.points.forEach(pt => pt.reps.forEach(rp => {
-    allReps.push({ group: g.name, point: pt.name, rep: rp.rep, name: rp.name, rowKey: rp.rowKey });
-  })));
+  S.model.groups.forEach(g => {
+    const noPts = groupHasNoPoints(g);
+    g.points.forEach(pt => pt.reps.forEach(rp => {
+      allReps.push({ group: g.name, point: noPts ? '' : pt.name, rep: rp.rep, name: rp.name, rowKey: rp.rowKey });
+    }));
+  });
   let txt = '';
   root.innerHTML = '';
   const backdrop = h('div', { class: 'udt-modal-backdrop', onclick: e => { if (e.target === backdrop) root.innerHTML = ''; } });
   const modal = h('div', { class: 'udt-modal', style: 'max-width:520px' },
     h('div', { class: 'udt-modal-head' },
       h('div', null,
-        h('h3', null, 'Tempel Daftar Bobot Sampel (Wu) Berurutan'),
-        h('p', null, `Tempel ${allReps.length} angka bobot Wu (mg) dari kolom Excel/catatan timbang (satu angka per baris).`)
+        h('h3', null, `Tempel Daftar ${dCfg.qtyLabel} Berurutan`),
+        h('p', null, `Tempel ${allReps.length} angka ${dCfg.qtyLong} dari kolom Excel/catatan (satu angka per baris).`)
       ),
       h('button', { type: 'button', class: 'btn small', onclick: () => { root.innerHTML = ''; } }, 'Tutup')
     ),
     h('div', { class: 'udt-modal-body' },
-      h('div', { class: 'small muted' }, 'Urutan target: ' + allReps.map(r => `${r.group} ${r.point} (${r.rep})`).join(' → ')),
+      h('div', { class: 'small muted' }, 'Urutan target: ' + allReps.map(r => `${r.group}${r.point ? ' ' + r.point : ''} (${r.rep})`).join(' → ')),
       h('textarea', {
         style: 'min-height:150px;font-family:monospace',
-        placeholder: 'Tempel daftar angka Wu di sini...',
+        placeholder: `Tempel daftar angka ${dCfg.qtyLabel} di sini...`,
         oninput: e => { txt = e.target.value; }
       })
     ),
@@ -3994,12 +4385,12 @@ function openPasteWeightsModal(){
         onclick: () => {
           const vals = txt.split(/[\r\n\t;]+/).map(s => s.trim()).filter(Boolean);
           vals.forEach((v, idx) => {
-            if (allReps[idx] && isFinite(toNum(v))) S.repWeights[allReps[idx].rowKey] = v;
+            if (allReps[idx] && isFinite(toNum(v))) qMap[allReps[idx].rowKey] = v;
           });
           root.innerHTML = '';
           renderParams();
         }
-      }, 'Terapkan Bobot Wu')
+      }, `Terapkan ${dCfg.qtyLabel}`)
     )
   );
   backdrop.append(modal);
@@ -4215,7 +4606,10 @@ function renderResults(){
       ),
       h('div', { class: 'p4-chart-panel' },
         h('div', { class: 'mhead', style: 'margin-bottom:6px' },
-          h('b', { style: 'font-size:13px' }, 'Profil %Kadar per Titik Sampling vs Batas Spesifikasi'),
+          h('b', { style: 'font-size:13px' },
+            res.groupResults.length && res.groupResults.every(gr => groupHasNoPoints(gr.group))
+              ? 'Profil %Kadar Sampel vs Batas Spesifikasi'
+              : 'Profil %Kadar per Titik Sampling vs Batas Spesifikasi'),
           h('span', { class: 'small muted' }, 'Titik bulat = replikat individu')
         ),
         buildAssaySvgChart(res)
@@ -4270,7 +4664,7 @@ function renderResults(){
       h('div', { class: 'card' },
         h('div', { class: 'mhead' },
           h('h2', null, `*STANDAR — ${s.name}`),
-          h('span', { class: 'small muted' }, res.pot.displayStr ? `Potensi WS: ${res.pot.displayStr}` : '')
+          h('span', { class: 'small muted' }, res.pot.displayStr ? `Potensi ${p.stdSource || 'Standar'}: ${res.pot.displayStr}` : '')
         ),
         h('div', { class: 'tblwrap', style: 'margin-bottom:0' },
           h('table', { class: 'tbl' },
@@ -4292,8 +4686,13 @@ function renderResults(){
     );
   });
 
-  // TABEL 2: *SAMPEL per Kelompok (Persis Kolom Master Template Baris 27-43)
+  // TABEL 2: *SAMPEL per Kelompok (Otomatis menyesuaikan titik sampling & mode sediaan)
+  const qtyColHdr = res.isPowder ? 'Wu (mg)' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
+  const lColHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
+  const fmtQty = v => !isFinite(v) ? '–' : (res.mode === 'unit' && Number.isInteger(v) ? String(v) : fmt(v, 2));
+
   res.groupResults.forEach(gr => {
+    const noPts = groupHasNoPoints(gr.group);
     const stdSt = gr.stdSt;
     const totalRowsInGrp = gr.pointResults.reduce((acc, pr) => acc + Math.max(1, pr.repResults.length), 0);
     const tbody = h('tbody');
@@ -4303,7 +4702,7 @@ function renderResults(){
       const nReps = Math.max(1, pr.repResults.length);
       pr.repResults.forEach((rp, rIdx) => {
         const tr = h('tr');
-        if (rIdx === 0){
+        if (!noPts && rIdx === 0){
           tr.append(h('td', { rowSpan: nReps, class: 'merged-cell lft' }, pr.point.name));
         }
         tr.append(h('td', null, isFinite(rp.area) ? fmt(rp.area, 4) : '–'));
@@ -4311,14 +4710,16 @@ function renderResults(){
           tr.append(h('td', { rowSpan: totalRowsInGrp, class: 'merged-cell ctr' }, (stdSt && isFinite(stdSt.ws)) ? fmt(stdSt.ws, 2) : '–'));
           grpFirstRow = false;
         }
-        tr.append(h('td', null, isFinite(rp.wu) ? fmt(rp.wu, 2) : '–'));
+        tr.append(h('td', null, fmtQty(res.isPowder ? rp.wu : rp.qty)));
         if (rIdx === 0){
+          if (res.isPowder){
+            tr.append(h('td', { rowSpan: nReps, class: 'merged-cell' }, isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '–'));
+          }
           tr.append(
-            h('td', { rowSpan: nReps, class: 'merged-cell' }, res.isPowder ? (isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '–') : 'N/A'),
             h('td', { rowSpan: nReps, class: 'merged-cell' }, (stdSt && isFinite(stdSt.ds)) ? fmt(stdSt.ds, 0) : '–'),
             h('td', { rowSpan: nReps, class: 'merged-cell' }, isFinite(pr.du) ? fmt(pr.du, 0) : '–'),
             h('td', { rowSpan: nReps, class: 'merged-cell' }, isFinite(res.L) ? fmt(res.L, 2) : '–'),
-            h('td', { rowSpan: nReps, class: 'merged-cell' }, isFinite(res.pot.pEff) ? fmt(res.pot.pEff, 2) : '–')
+            h('td', { rowSpan: nReps, class: 'merged-cell' }, isFinite(res.pot.pEff) ? fmt(res.pot.pEff * res.pot.mrFactor, 2) : '–')
           );
         }
         const repOutSpec = isFinite(rp.pctKadar) && (rp.pctKadar < toNum(p.specMin) || rp.pctKadar > toNum(p.specMax));
@@ -4337,10 +4738,11 @@ function renderResults(){
       });
     });
 
+    const preAvgColSpan = (noPts ? 0 : 1) + (res.isPowder ? 9 : 8);
     if (gr.pointResults.length > 1){
       tbody.append(
         h('tr', { class: 'stat-avg' },
-          h('td', { colSpan: 10, class: 'lft' }, `Ringkasan Keseluruhan ${gr.group.name}`),
+          h('td', { colSpan: preAvgColSpan, class: 'lft' }, `Ringkasan Keseluruhan ${gr.group.name}`),
           h('td', null, isFinite(gr.groupAvg) ? `${fmt(gr.groupAvg, 2)}%` : '–'),
           h('td', null, isFinite(gr.groupRsd) ? `RSD ${fmt(gr.groupRsd, 2)}%` : '–')
         )
@@ -4356,14 +4758,14 @@ function renderResults(){
         h('div', { class: 'tblwrap', style: 'margin-bottom:0' },
           h('table', { class: 'tbl' },
             h('thead', null, h('tr', null,
-              h('th', { class: 'lft' }, 'Titik Sampling'),
+              !noPts ? h('th', { class: 'lft' }, 'Titik Sampling') : null,
               h('th', null, 'Area Sampel'),
               h('th', { class: 'ctr' }, 'Ws (mg)'),
-              h('th', null, 'Wu (mg)'),
-              h('th', null, 'Avg. Wt'),
+              h('th', null, qtyColHdr),
+              res.isPowder ? h('th', null, 'Avg. Wt') : null,
               h('th', null, 'Ds'),
               h('th', null, 'Du'),
-              h('th', null, 'L'),
+              h('th', null, lColHdr),
               h('th', null, 'P'),
               h('th', null, '%Kadar'),
               h('th', null, 'Avg %Kadar'),
@@ -4452,25 +4854,42 @@ function buildDelimitedExport(sep){
     row([]);
   });
 
+  const qtyHdr = res.isPowder ? 'Wu (mg)' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
+  const lHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
+  const fmtQtyDot = v => !isFinite(v) ? '' : (res.mode === 'unit' && Number.isInteger(v) ? String(v) : fmtDot(v, 2));
+
   res.groupResults.forEach(gr => {
+    const noPts = groupHasNoPoints(gr.group);
     const stdSt = gr.stdSt;
     row([`*${gr.group.name.toUpperCase()}`]);
-    row(['Titik Sampling', 'Area Sampel', 'Ws (mg)', 'Wu (mg)', 'Avg. Wt', 'Ds', 'Du', 'L', 'P', '%Kadar', 'Avg %Kadar']);
+    const hdr = [];
+    if (!noPts) hdr.push('Titik Sampling');
+    hdr.push('Area Sampel', 'Ws (mg)', qtyHdr);
+    if (res.isPowder) hdr.push('Avg. Wt');
+    hdr.push('Ds', 'Du', lHdr, 'P', '%Kadar', 'Avg %Kadar');
+    row(hdr);
+
+    let firstGrpRow = true;
     gr.pointResults.forEach(pr => {
       pr.repResults.forEach((rp, idx) => {
-        row([
-          idx === 0 ? pr.point.name : '',
+        const rArr = [];
+        if (!noPts) rArr.push(idx === 0 ? pr.point.name : '');
+        rArr.push(
           isFinite(rp.area) ? fmtDot(rp.area, 4) : '',
-          idx === 0 && stdSt && isFinite(stdSt.ws) ? fmtDot(stdSt.ws, 2) : '',
-          isFinite(rp.wu) ? fmtDot(rp.wu, 2) : '',
-          idx === 0 && isFinite(pr.avgWt) ? fmtDot(pr.avgWt, 2) : '',
+          firstGrpRow && stdSt && isFinite(stdSt.ws) ? fmtDot(stdSt.ws, 2) : '',
+          fmtQtyDot(res.isPowder ? rp.wu : rp.qty)
+        );
+        if (res.isPowder) rArr.push(idx === 0 && isFinite(pr.avgWt) ? fmtDot(pr.avgWt, 2) : '');
+        rArr.push(
           idx === 0 && stdSt && isFinite(stdSt.ds) ? fmtDot(stdSt.ds, 2) : '',
           idx === 0 && isFinite(pr.du) ? fmtDot(pr.du, 2) : '',
           idx === 0 && isFinite(res.L) ? fmtDot(res.L, 2) : '',
-          idx === 0 && isFinite(res.pot.pEff) ? fmtDot(res.pot.pEff, 2) : '',
+          idx === 0 && isFinite(res.pot.pEff) ? fmtDot(res.pot.pEff * res.pot.mrFactor, 2) : '',
           isFinite(rp.pctKadar) ? fmtDot(rp.pctKadar, 2) : '',
           idx === 0 && isFinite(pr.avgKadar) ? fmtDot(pr.avgKadar, 2) : ''
-        ]);
+        );
+        firstGrpRow = false;
+        row(rArr);
       });
     });
     row([]);
@@ -4521,6 +4940,9 @@ function printReportWindow(){
   const p = S.params;
   const chartUrl = drawAssayCanvasChart(res, 620, 195);
   const printDate = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
+  const qtyHdr = res.isPowder ? 'Wu (mg)' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
+  const lHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
+  const fmtQtyP = v => !isFinite(v) ? '-' : (res.mode === 'unit' && Number.isInteger(v) ? String(v) : fmt(v, 2));
 
   let stdHtml = '';
   S.model.stdSets.forEach(s => {
@@ -4545,6 +4967,7 @@ function printReportWindow(){
 
   let grpHtml = '';
   res.groupResults.forEach(gr => {
+    const noPts = groupHasNoPoints(gr.group);
     const stdSt = gr.stdSt;
     const totalRows = gr.pointResults.reduce((a, pr) => a + Math.max(1, pr.repResults.length), 0);
     let firstG = true;
@@ -4553,16 +4976,16 @@ function printReportWindow(){
       const nR = Math.max(1, pr.repResults.length);
       pr.repResults.forEach((rp, idx) => {
         rowsStr += `<tr>
-          ${idx === 0 ? `<td rowspan="${nR}" style="font-weight:600">${escHtml(pr.point.name)}</td>` : ''}
+          ${!noPts && idx === 0 ? `<td rowspan="${nR}" style="font-weight:600">${escHtml(pr.point.name)}</td>` : ''}
           <td class="num">${isFinite(rp.area) ? fmt(rp.area, 4) : '-'}</td>
           ${firstG ? `<td rowspan="${totalRows}" style="text-align:center">${stdSt && isFinite(stdSt.ws) ? fmt(stdSt.ws, 2) : '-'}</td>` : ''}
-          <td class="num">${isFinite(rp.wu) ? fmt(rp.wu, 2) : '-'}</td>
+          <td class="num">${fmtQtyP(res.isPowder ? rp.wu : rp.qty)}</td>
           ${idx === 0 ? `
-            <td rowspan="${nR}" class="num">${res.isPowder && isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '-'}</td>
+            ${res.isPowder ? `<td rowspan="${nR}" class="num">${isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '-'}</td>` : ''}
             <td rowspan="${nR}" class="num">${stdSt && isFinite(stdSt.ds) ? fmt(stdSt.ds, 0) : '-'}</td>
             <td rowspan="${nR}" class="num">${isFinite(pr.du) ? fmt(pr.du, 0) : '-'}</td>
             <td rowspan="${nR}" class="num">${isFinite(res.L) ? fmt(res.L, 2) : '-'}</td>
-            <td rowspan="${nR}" class="num">${isFinite(res.pot.pEff) ? fmt(res.pot.pEff, 2) : '-'}</td>
+            <td rowspan="${nR}" class="num">${isFinite(res.pot.pEff) ? fmt(res.pot.pEff * res.pot.mrFactor, 2) : '-'}</td>
           ` : ''}
           <td class="num">${isFinite(rp.pctKadar) ? fmt(rp.pctKadar, 2) + '%' : '-'}</td>
           ${idx === 0 ? `<td rowspan="${nR}" class="num" style="font-weight:700">${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 2) + '%' : '-'}</td>` : ''}
@@ -4572,7 +4995,7 @@ function printReportWindow(){
     });
     grpHtml += `<div class="sec-title">*${escHtml(gr.group.name.toUpperCase())}</div>
     <table class="sheet-table">
-      <thead><tr><th>Titik Sampling</th><th>Area Sampel</th><th>Ws (mg)</th><th>Wu (mg)</th><th>Avg. Wt</th><th>Ds</th><th>Du</th><th>L</th><th>P</th><th>%Kadar</th><th>Avg %Kadar</th></tr></thead>
+      <thead><tr>${!noPts ? '<th>Titik Sampling</th>' : ''}<th>Area Sampel</th><th>Ws (mg)</th><th>${escHtml(qtyHdr)}</th>${res.isPowder ? '<th>Avg. Wt</th>' : ''}<th>Ds</th><th>Du</th><th>${escHtml(lHdr)}</th><th>P</th><th>%Kadar</th><th>Avg %Kadar</th></tr></thead>
       <tbody>${rowsStr}</tbody>
     </table>`;
   });
@@ -4655,6 +5078,9 @@ function exportPDF(){
   const doc = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const p = S.params;
   const printDate = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
+  const qtyPdfHdr = res.isPowder ? 'Wu' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
+  const lPdfHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
+  const fmtQtyPdf = v => !isFinite(v) ? '-' : (res.mode === 'unit' && Number.isInteger(v) ? String(v) : fmt(v, 2));
 
   doc.setFillColor(244, 249, 255);
   doc.setDrawColor(203, 213, 225);
@@ -4737,10 +5163,17 @@ function exportPDF(){
   // Tabel Kelompok Sampel
   res.groupResults.forEach(gr => {
     if (curY > 245){ doc.addPage(); curY = 15; }
+    const noPts = groupHasNoPoints(gr.group);
     const stdSt = gr.stdSt;
     const totalRows = gr.pointResults.reduce((a, pr) => a + Math.max(1, pr.repResults.length), 0);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8.2); doc.setTextColor(29, 78, 216);
     doc.text(`*${gr.group.name.toUpperCase()}`, 14, curY);
+
+    const gHeadRow = [];
+    if (!noPts) gHeadRow.push('Titik Sampling');
+    gHeadRow.push('Area Sampel', 'Ws', qtyPdfHdr);
+    if (res.isPowder) gHeadRow.push('Avg. Wt');
+    gHeadRow.push('Ds', 'Du', lPdfHdr, 'P', '%Kadar', 'Avg %Kadar');
 
     const gBody = [];
     let firstG = true;
@@ -4748,19 +5181,21 @@ function exportPDF(){
       const nR = Math.max(1, pr.repResults.length);
       pr.repResults.forEach((rp, idx) => {
         const row = [];
-        if (idx === 0) row.push({ content: pr.point.name, rowSpan: nR, styles: { valign: 'middle', fontStyle: 'bold' } });
+        if (!noPts && idx === 0) row.push({ content: pr.point.name, rowSpan: nR, styles: { valign: 'middle', fontStyle: 'bold' } });
         row.push({ content: isFinite(rp.area) ? fmt(rp.area, 4) : '-', styles: { halign: 'right' } });
         if (firstG){
           row.push({ content: stdSt && isFinite(stdSt.ws) ? fmt(stdSt.ws, 2) : '-', rowSpan: totalRows, styles: { valign: 'middle', halign: 'center' } });
           firstG = false;
         }
-        row.push({ content: isFinite(rp.wu) ? fmt(rp.wu, 2) : '-', styles: { halign: 'right' } });
+        row.push({ content: fmtQtyPdf(res.isPowder ? rp.wu : rp.qty), styles: { halign: 'right' } });
         if (idx === 0){
-          row.push({ content: res.isPowder && isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
+          if (res.isPowder){
+            row.push({ content: isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
+          }
           row.push({ content: stdSt && isFinite(stdSt.ds) ? fmt(stdSt.ds, 0) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
           row.push({ content: isFinite(pr.du) ? fmt(pr.du, 0) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
           row.push({ content: isFinite(res.L) ? fmt(res.L, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
-          row.push({ content: isFinite(res.pot.pEff) ? fmt(res.pot.pEff, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
+          row.push({ content: isFinite(res.pot.pEff) ? fmt(res.pot.pEff * res.pot.mrFactor, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
         }
         row.push({ content: isFinite(rp.pctKadar) ? fmt(rp.pctKadar, 2) + '%' : '-', styles: { halign: 'right' } });
         if (idx === 0){
@@ -4772,7 +5207,7 @@ function exportPDF(){
 
     doc.autoTable({
       startY: curY + 1.5,
-      head: [['Titik Sampling', 'Area Sampel', 'Ws', 'Wu', 'Avg. Wt', 'Ds', 'Du', 'L', 'P', '%Kadar', 'Avg %Kadar']],
+      head: [gHeadRow],
       body: gBody,
       theme: 'grid',
       styles: { fontSize: 6.9, cellPadding: 1.2, lineColor: [203, 213, 225], lineWidth: 0.2 },
@@ -4858,6 +5293,7 @@ function assertTemplate(id){
 }
 function assertWritable(id){
   if (MASTER_TEMPLATE_IDS.has(id)) throw new Error('DITOLAK: File Master Template asli dilindungi dari penulisan langsung.');
+  if (READONLY_SHEET_IDS.has(id) || isStdDbId(id)) throw new Error('DITOLAK: Database RS/WS hanya-baca dan dilindungi dari penulisan.');
   if (!S.created.has(id)) throw new Error('DITOLAK: File tujuan belum terdaftar pada sesi aplikasi ini.');
 }
 
@@ -4891,6 +5327,16 @@ async function callGoogleRestAPI(server, tool, input, token){
     const qs = params.toString();
     if (qs) url += '?' + qs;
     const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
+    if (!res.ok){
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error?.message || `HTTP ${res.status}`);
+    }
+    return await res.json();
+  }
+  if (tool === 'get_values'){
+    const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${input.spreadsheetId}/values/${encodeURIComponent(input.range)}`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
     if (!res.ok){
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error?.message || `HTTP ${res.status}`);
@@ -5366,13 +5812,14 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
   const st = res.stdStatsMap[primaryStd.id];
   const nStd = Math.max(1, primaryStd.stdRows.length);
 
-  // Check if geometry matches exact Master Template native 2-group × 3-point × 2-rep + 5-std layout
+  // Check if geometry matches exact Master Template native 2-group × 3-point × 2-rep + 5-std POWDER layout
   const isExactNativeGeometry = (
+    res.isPowder &&
     nStd === 5 &&
     !st.bmAreas.length &&
     !st.beAreas.length &&
     selectedGroups.length === 2 &&
-    selectedGroups.every(gr => gr.pointResults.length === 3 && gr.pointResults.every(pr => pr.repResults.length === 2))
+    selectedGroups.every(gr => !groupHasNoPoints(gr.group) && gr.pointResults.length === 3 && gr.pointResults.every(pr => pr.repResults.length === 2))
   );
 
   const writes = [];
@@ -5517,63 +5964,105 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     ]]);
 
     r = stdAvgRow + 2;
-    const pointAvgCellMap = {}; // pointId -> K<row>
+    const pointAvgCellMap = {}; // pointId -> <AvgCol><row>
+    const qtySheetHdr = res.isPowder ? 'Wu (mg)' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
+    const lSheetHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
+    const pEffVal = isFinite(res.pot.pEff) ? Number((res.pot.pEff * res.pot.mrFactor).toFixed(4)) : '';
+    const colLetter = cIdx => String.fromCharCode(65 + cIdx);
 
     for (const gr of selectedGroups){
+      const noPts = groupHasNoPoints(gr.group);
       w(`A${r}`, [[`*${gr.group.name.toUpperCase()}`]]);
       r++;
-      w(`A${r}:K${r}`, [['Titik Sampling', 'Area Sampel', 'Ws (mg)', 'Wu (mg)', 'Avg. Wt', 'Ds', 'Du', 'L', 'P', '%Kadar', 'Avg %Kadar']]);
-      styleRange(r, r, 0, 10, { bg: { red: 0.93, green: 0.95, blue: 0.98 }, bold: true, align: 'CENTER' });
+
+      // Susunan kolom fleksibel:
+      // 1) Padat + Titik (A..K, 11 kol): Titik Sampling | Area Sampel | Ws (mg) | Wu (mg) | Avg. Wt | Ds | Du | L | P | %Kadar | Avg %Kadar
+      // 2) Padat Tanpa Titik (A..J, 10 kol — persis Kadar_10 Nov 2026): Area Sampel | Ws (mg) | Wu (mg) | Avg. Wt | Ds | Du | L | P | %Kadar | Avg %Kadar
+      // 3) Unit Utuh / Cairan + Titik (A..J, 10 kol, tanpa Wu & Avg. Wt): Titik Sampling | Area Sampel | Ws (mg) | N/Vu | Ds | Du | L | P | %Kadar | Avg %Kadar
+      // 4) Unit Utuh / Cairan Tanpa Titik (A..I, 9 kol, tanpa Titik, Wu & Avg. Wt): Area Sampel | Ws (mg) | N/Vu | Ds | Du | L | P | %Kadar | Avg %Kadar
+      const hdrCols = [];
+      if (!noPts) hdrCols.push('Titik Sampling');
+      const cArea = hdrCols.length; hdrCols.push('Area Sampel');
+      const cWs   = hdrCols.length; hdrCols.push('Ws (mg)');
+      const cQty  = hdrCols.length; hdrCols.push(qtySheetHdr);
+      const cAvgW = res.isPowder ? hdrCols.length : -1;
+      if (res.isPowder) hdrCols.push('Avg. Wt');
+      const cDs   = hdrCols.length; hdrCols.push('Ds');
+      const cDu   = hdrCols.length; hdrCols.push('Du');
+      const cL    = hdrCols.length; hdrCols.push(lSheetHdr);
+      const cP    = hdrCols.length; hdrCols.push('P');
+      const cKad  = hdrCols.length; hdrCols.push('%Kadar');
+      const cAvgK = hdrCols.length; hdrCols.push('Avg %Kadar');
+      const lastColIdx = hdrCols.length - 1;
+
+      w(`A${r}:${colLetter(lastColIdx)}${r}`, [hdrCols]);
+      styleRange(r, r, 0, lastColIdx, { bg: { red: 0.93, green: 0.95, blue: 0.98 }, bold: true, align: 'CENTER' });
       const grpStartRow = r + 1;
       let curRow = grpStartRow;
       const gStd = gr.stdSt || st;
+
+      const lArea = colLetter(cArea), lWs = colLetter(cWs), lQty = colLetter(cQty);
+      const lAvgW = cAvgW >= 0 ? colLetter(cAvgW) : '';
+      const lDs = colLetter(cDs), lDu = colLetter(cDu), lL = colLetter(cL), lP = colLetter(cP);
+      const lKad = colLetter(cKad), lAvgK = colLetter(cAvgK);
 
       for (const pr of gr.pointResults){
         const nR = Math.max(1, pr.repResults.length);
         const ptStart = curRow;
         const ptEnd = ptStart + nR - 1;
-        pointAvgCellMap[pr.point.id] = `K${ptStart}`;
+        pointAvgCellMap[pr.point.id] = `${lAvgK}${ptStart}`;
 
-        w(`A${ptStart}`, [[pr.point.name]]);
-        w(`E${ptStart}:I${ptStart}`, [[
-          res.isPowder && isFinite(pr.avgWt) ? pr.avgWt : (res.isPowder ? '' : 1),
-          gStd.dsFormula !== '' ? gStd.dsFormula : '',
-          pr.duFormula !== '' ? pr.duFormula : '',
-          isFinite(res.L) ? res.L : '',
-          isFinite(res.pot.pEff) ? Number((res.pot.pEff * res.pot.mrFactor).toFixed(4)) : ''
-        ]]);
+        if (!noPts) w(`A${ptStart}`, [[pr.point.name]]);
+        if (res.isPowder){
+          w(`${lAvgW}${ptStart}:${lP}${ptStart}`, [[
+            isFinite(pr.avgWt) ? pr.avgWt : '',
+            gStd.dsFormula !== '' ? gStd.dsFormula : '',
+            pr.duFormula !== '' ? pr.duFormula : '',
+            isFinite(res.L) ? res.L : '',
+            pEffVal
+          ]]);
+        } else {
+          w(`${lDs}${ptStart}:${lP}${ptStart}`, [[
+            gStd.dsFormula !== '' ? gStd.dsFormula : '',
+            pr.duFormula !== '' ? pr.duFormula : '',
+            isFinite(res.L) ? res.L : '',
+            pEffVal
+          ]]);
+        }
 
         for (let idx = 0; idx < nR; idx++){
           const rRow = ptStart + idx;
           const rp = pr.repResults[idx] || {};
-          w(`B${rRow}`, [[isFinite(rp.area) ? rp.area : '']]);
-          w(`D${rRow}`, [[isFinite(rp.wu) ? rp.wu : '']]);
+          const qVal = res.isPowder ? rp.wu : rp.qty;
+          w(`${lArea}${rRow}`, [[isFinite(rp.area) ? rp.area : '']]);
+          w(`${lQty}${rRow}`, [[isFinite(qVal) ? qVal : '']]);
           const kadarFormula = res.isPowder
-            ? `=(B${rRow}/$E$${stdStart})*($C$${grpStartRow}/D${rRow})*($G$${ptStart}/$F$${ptStart})*($E$${ptStart}/$H$${ptStart})*$I$${ptStart}`
-            : `=(B${rRow}/$E$${stdStart})*($C$${grpStartRow}/D${rRow})*($G$${ptStart}/$F$${ptStart})*(1/$H$${ptStart})*$I$${ptStart}`;
-          w(`J${rRow}`, [[kadarFormula]]);
+            ? `=(${lArea}${rRow}/$E$${stdStart})*($${lWs}$${grpStartRow}/${lQty}${rRow})*($${lDu}$${ptStart}/$${lDs}$${ptStart})*($${lAvgW}$${ptStart}/$${lL}$${ptStart})*$${lP}$${ptStart}`
+            : `=(${lArea}${rRow}/$E$${stdStart})*($${lWs}$${grpStartRow}/$${lDs}$${ptStart})*($${lDu}$${ptStart}/(${lQty}${rRow}*$${lL}$${ptStart}))*$${lP}$${ptStart}`;
+          w(`${lKad}${rRow}`, [[kadarFormula]]);
         }
-        w(`K${ptStart}`, [[`=AVERAGE(J${ptStart}:J${ptEnd})`]]);
+        w(`${lAvgK}${ptStart}`, [[`=AVERAGE(${lKad}${ptStart}:${lKad}${ptEnd})`]]);
 
         if (nR > 1){
-          addMerge(ptStart, ptEnd, 0, 0);
-          addMerge(ptStart, ptEnd, 4, 4);
-          addMerge(ptStart, ptEnd, 5, 5);
-          addMerge(ptStart, ptEnd, 6, 6);
-          addMerge(ptStart, ptEnd, 7, 7);
-          addMerge(ptStart, ptEnd, 8, 8);
-          addMerge(ptStart, ptEnd, 10, 10);
+          if (!noPts) addMerge(ptStart, ptEnd, 0, 0);
+          if (res.isPowder) addMerge(ptStart, ptEnd, cAvgW, cAvgW);
+          addMerge(ptStart, ptEnd, cDs, cDs);
+          addMerge(ptStart, ptEnd, cDu, cDu);
+          addMerge(ptStart, ptEnd, cL, cL);
+          addMerge(ptStart, ptEnd, cP, cP);
+          addMerge(ptStart, ptEnd, cAvgK, cAvgK);
         }
         curRow = ptEnd + 1;
       }
 
       const grpEndRow = curRow - 1;
-      w(`C${grpStartRow}`, [[isFinite(gStd.ws) ? gStd.ws : '']]);
-      if (grpEndRow > grpStartRow) addMerge(grpStartRow, grpEndRow, 2, 2);
+      w(`${lWs}${grpStartRow}`, [[isFinite(gStd.ws) ? gStd.ws : '']]);
+      if (grpEndRow > grpStartRow) addMerge(grpStartRow, grpEndRow, cWs, cWs);
 
-      styleRange(grpStartRow, grpEndRow, 0, 10, { align: 'RIGHT' });
-      styleRange(grpStartRow, grpEndRow, 0, 0, { align: 'CENTER', bold: true });
-      styleRange(grpStartRow, grpEndRow, 9, 10, { numFmt: { type: 'NUMBER', pattern: '0.00' }, bold: true });
+      styleRange(grpStartRow, grpEndRow, 0, lastColIdx, { align: 'RIGHT' });
+      if (!noPts) styleRange(grpStartRow, grpEndRow, 0, 0, { align: 'CENTER', bold: true });
+      styleRange(grpStartRow, grpEndRow, cWs, cWs, { align: 'CENTER' });
+      styleRange(grpStartRow, grpEndRow, cKad, cAvgK, { numFmt: { type: 'NUMBER', pattern: '0.00' }, bold: true });
 
       r = grpEndRow + 2;
     }
@@ -5734,21 +6223,23 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     const coreGrp = selectedGroups.find(g => /core|inti/i.test(g.group.name));
     const coatGrp = selectedGroups.find(g => /coat|salut/i.test(g.group.name));
     if (coreGrp && coreGrp.pointResults.length <= 3){
+      const coreNoPts = groupHasNoPoints(coreGrp.group);
       coreGrp.pointResults.forEach((pr, idx) => {
         const repLines = pr.repResults.map((r, ri) => `(${ri + 1})${isFinite(r.pctKadar) ? fmt(r.pctKadar, 1) + '%' : '-'}`).join('\n');
         writes.push({
           range: `${cov}!B${22 + idx}:D${22 + idx}`,
-          values: [[pr.point.name, repLines, `Rata-rata: ${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-'}`]]
+          values: [[coreNoPts ? coreGrp.group.name : pr.point.name, repLines, `Rata-rata: ${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-'}`]]
         });
       });
       writes.push({ range: `${cov}!E22`, values: [[specCover]] });
     }
     if (coatGrp && coatGrp.pointResults.length <= 3){
+      const coatNoPts = groupHasNoPoints(coatGrp.group);
       coatGrp.pointResults.forEach((pr, idx) => {
         const repLines = pr.repResults.map((r, ri) => `(${ri + 1})${isFinite(r.pctKadar) ? fmt(r.pctKadar, 1) + '%' : '-'}`).join('\n');
         writes.push({
           range: `${cov}!B${33 + idx}:D${33 + idx}`,
-          values: [[pr.point.name, repLines, `Rata-rata: ${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-'}`]]
+          values: [[coatNoPts ? coatGrp.group.name : pr.point.name, repLines, `Rata-rata: ${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-'}`]]
         });
       });
       writes.push({ range: `${cov}!E33`, values: [[specCover]] });
@@ -5796,8 +6287,8 @@ async function executeSheetsExport(mode){
       if (!targetId){
         throw new Error('Tempelkan URL atau ID Google Spreadsheet tujuan terlebih dahulu pada kotak Opsi 2.');
       }
-      if (MASTER_TEMPLATE_IDS.has(targetId)){
-        throw new Error('DITOLAK: Anda menempelkan URL Master Template asli. Gunakan Opsi 1 untuk menyalin Master Template atau tempelkan file salinan milik produk.');
+      if (MASTER_TEMPLATE_IDS.has(targetId) || READONLY_SHEET_IDS.has(targetId) || isStdDbId(targetId)){
+        throw new Error('DITOLAK: Spreadsheet Master Template dan Database RS/WS dilindungi dari penulisan langsung. Gunakan Opsi 1 atau tempelkan file salinan milik produk.');
       }
       markCreated(targetId);
       targetTitle = `Pembaruan Tab Kadar — ${prod}${batch ? ' (' + batch + ')' : ''}`;
@@ -6097,6 +6588,7 @@ function saveSessionJson(){
     stdParams: S.stdParams,
     pointParams: S.pointParams,
     repWeights: S.repWeights,
+    repQty: S.repQty,
     rowEdits: S.rowEdits,
     customGroups: S.customGroups,
     manualStdRows: S.manualStdRows || [],
@@ -6137,6 +6629,7 @@ async function loadSessionJson(fileList){
     S.stdParams = data.stdParams || {};
     S.pointParams = data.pointParams || {};
     S.repWeights = data.repWeights || {};
+    S.repQty = Object.assign({ unit: {}, liquid: {} }, data.repQty || {});
     S.rowEdits = data.rowEdits || {};
     S.customGroups = data.customGroups || [];
     S.manualStdRows = data.manualStdRows || [];
