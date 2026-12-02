@@ -273,6 +273,12 @@ section.panel.active { display: block; }
 .stddb-list tr.pick:hover { background: var(--ref-soft); }
 .stddb-list tr.is-warn td { color: var(--muted); }
 .stddb-sel { margin-top: 8px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* Database Master Metode Produk & Progressive Disclosure */
+.mdb-card { border-left: 3.5px solid var(--accent); background: linear-gradient(180deg, var(--surface) 0%, var(--card) 100%); }
+.pd-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 7px; background: var(--surface); border: 1px solid var(--line); font-size: 12.5px; }
+.pd-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.preset-pill { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.preset-pill:hover { border-color: var(--accent); color: var(--accent); }
 
 /* Role & Group Cards */
 .role-card {
@@ -887,7 +893,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 
 <script>
 // ===================== 1. Pure Helpers & Dilution Expression Evaluator =====================
-const APP_VERSION = 'AndevStudio Assay v1.1.0';
+const APP_VERSION = 'AndevStudio Assay v1.2.0';
 const MON_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 
 function escHtml(s){
@@ -3952,6 +3958,546 @@ function buildStdDbPicker(){
   return box;
 }
 
+// ===================== 8c. Database Master Metode Produk (Google Sheets: Baca, Simpan, & Auto-Fill) =====================
+const METHOD_DB_TITLE = 'Database Master Metode Produk - Andev Studio';
+const METHOD_DB_TAB = 'Master Metode Assay';
+const METHOD_DB_HEADERS = [
+  'Nama Produk', 'Zat Aktif (Nama Standar)', 'Instrumen', 'Referensi Metode',
+  'Manufacturer Sampel', 'Nama Proyek', 'Basis Potensi', 'Koreksi Mr', 'Mr Zat Aktif', 'Mr Baku Kerja',
+  'Mode Sediaan', 'L (Klaim Label)', 'Ds (Pengenceran Std)', 'Du Default', 'N Default (Unit)', 'Vu Default (mL)',
+  'RSD Max (%)', 'Spec Min (%)', 'Spec Max (%)', 'Bracketing Min (%)', 'Bracketing Max (%)',
+  'Eval Tailing', 'Mode Tailing', 'Tailing Min', 'Tailing Max', 'Eval Plates', 'Plates Min',
+  'Diperbarui Oleh', 'Waktu Update'
+];
+const METHOD_DB = { status: 'idle', items: [], error: '', forId: '', tab: METHOD_DB_TAB, title: '', busy: false, notice: '' };
+
+function getMethodDbId(){ return (lsGet('andev_method_db_id') || '').trim(); }
+function setMethodDbId(id){
+  const clean = String(id || '').trim();
+  if (clean && (MASTER_TEMPLATE_IDS.has(clean) || READONLY_SHEET_IDS.has(clean) || isStdDbId(clean))){
+    throw new Error('ID tersebut adalah Master Template atau Database RS/WS (hanya-baca) dan tidak boleh dipakai sebagai Database Metode Produk.');
+  }
+  if (clean) lsSet('andev_method_db_id', clean);
+  else lsDel('andev_method_db_id');
+  Object.assign(METHOD_DB, { status: 'idle', items: [], error: '', forId: clean, notice: '' });
+}
+
+function unquoteSheetExpr(v){
+  const s = cellStr(v);
+  return s.startsWith("'") ? s.slice(1).trim() : s;
+}
+function sheetTextCell(v){
+  const s = String(v ?? '').trim();
+  if (!s) return '';
+  // Pertahankan ekspresi seperti 10*10/1 atau 20/5*50 sebagai teks utuh di Google Sheets
+  if (/^[=+\-]/.test(s) || /[*\/]/.test(s)) return "'" + s;
+  return s;
+}
+function toBoolFlag(v, def = true){
+  const s = cellStr(v).toUpperCase();
+  if (!s) return def;
+  return !/^(TIDAK|NO|FALSE|0|OFF)$/.test(s);
+}
+
+function parseMethodDbValues(values){
+  const rows = values || [];
+  if (!rows.length) return [];
+  const hIdx = rows.findIndex(r => findCol(r, /^NAMA PRODUK$/i) >= 0);
+  if (hIdx < 0) return [];
+  const hd = rows[hIdx];
+  const col = (re, fallbackIdx) => { const i = findCol(hd, re); return i >= 0 ? i : fallbackIdx; };
+  const c = {
+    product: col(/^NAMA PRODUK$/i, 0),
+    stdName: col(/ZAT AKTIF|NAMA STANDAR/i, 1),
+    instrument: col(/^INSTRUMEN$/i, 2),
+    methodRef: col(/REFERENSI METODE/i, 3),
+    sampleMfg: col(/MANUFACTURER/i, 4),
+    project: col(/PROYEK/i, 5),
+    stdBasis: col(/BASIS POTENSI/i, 6),
+    useMr: col(/KOREKSI MR/i, 7),
+    mrActive: col(/MR ZAT AKTIF/i, 8),
+    mrWs: col(/MR BAKU KERJA/i, 9),
+    mode: col(/MODE SEDIAAN/i, 10),
+    labelClaim: col(/^L\b|KLAIM LABEL/i, 11),
+    ds: col(/^DS\b|PENGENCERAN STD/i, 12),
+    du: col(/^DU\b|DU DEFAULT/i, 13),
+    defN: col(/^N DEFAULT/i, 14),
+    defVu: col(/^VU DEFAULT/i, 15),
+    rsdMax: col(/RSD MAX/i, 16),
+    specMin: col(/SPEC MIN/i, 17),
+    specMax: col(/SPEC MAX/i, 18),
+    bsMin: col(/BRACKETING MIN/i, 19),
+    bsMax: col(/BRACKETING MAX/i, 20),
+    useTail: col(/EVAL TAILING/i, 21),
+    tailMode: col(/MODE TAILING/i, 22),
+    tailMin: col(/TAILING MIN/i, 23),
+    tailMax: col(/TAILING MAX/i, 24),
+    usePlates: col(/EVAL PLATES/i, 25),
+    platesMin: col(/PLATES MIN/i, 26),
+    updatedBy: col(/DIPERBARUI OLEH/i, 27),
+    updatedAt: col(/WAKTU UPDATE/i, 28)
+  };
+  const items = [];
+  rows.slice(hIdx + 1).forEach((r, idx) => {
+    const product = cellStr(r[c.product]);
+    if (!product) return;
+    const rawMode = cellStr(r[c.mode]).toLowerCase();
+    const mode = (rawMode === 'unit' || rawMode === 'liquid') ? rawMode : 'powder';
+    items.push({
+      rowNumber: hIdx + 2 + idx,
+      product,
+      stdName: cellStr(r[c.stdName]),
+      instrument: cellStr(r[c.instrument]) || 'HPLC',
+      methodRef: cellStr(r[c.methodRef]),
+      sampleManufacturer: cellStr(r[c.sampleMfg]),
+      projectName: cellStr(r[c.project]),
+      stdBasis: /anhydrous/i.test(cellStr(r[c.stdBasis])) ? 'anhydrous basis' : 'as is basis',
+      useMr: toBoolFlag(r[c.useMr], false),
+      mrActive: cellStr(r[c.mrActive]),
+      mrWs: cellStr(r[c.mrWs]),
+      dosageMode: mode,
+      labelClaim: cellStr(r[c.labelClaim]),
+      ds: unquoteSheetExpr(r[c.ds]),
+      defaultDu: unquoteSheetExpr(r[c.du]),
+      defaultUnits: cellStr(r[c.defN]) || '1',
+      defaultVu: cellStr(r[c.defVu]),
+      critRsdMax: cellStr(r[c.rsdMax]) || '2.0',
+      specMin: cellStr(r[c.specMin]) || '90.0',
+      specMax: cellStr(r[c.specMax]) || '110.0',
+      critBsMin: cellStr(r[c.bsMin]) || '98.0',
+      critBsMax: cellStr(r[c.bsMax]) || '102.0',
+      useTailCrit: toBoolFlag(r[c.useTail], true),
+      critTailMode: /max/i.test(cellStr(r[c.tailMode])) ? 'max' : 'range',
+      critTailMin: cellStr(r[c.tailMin]) || '0.8',
+      critTailMax: cellStr(r[c.tailMax]) || '1.8',
+      usePlatesCrit: toBoolFlag(r[c.usePlates], true),
+      critPlatesMin: cellStr(r[c.platesMin]) || '5000',
+      updatedBy: cellStr(r[c.updatedBy]),
+      updatedAt: cellStr(r[c.updatedAt])
+    });
+  });
+  return items;
+}
+
+function buildMethodDbRowFromState(){
+  const p = S.params;
+  const firstStd = S.model && S.model.stdSets && S.model.stdSets[0];
+  const dsRaw = firstStd ? (getStdParamObj(firstStd.id).ds || '') : '';
+  const nowStr = new Date().toLocaleString('id-ID', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return [
+    String(p.sampleName || '').trim(),
+    String(p.stdName || '').trim(),
+    p.instrument || 'HPLC',
+    String(p.methodRef || '').trim(),
+    String(p.sampleManufacturer || '').trim(),
+    String(p.projectName || '').trim(),
+    p.stdBasis || 'as is basis',
+    p.useMr ? 'YA' : 'TIDAK',
+    p.useMr ? String(p.mrActive || '').trim() : '',
+    p.useMr ? String(p.mrWs || '').trim() : '',
+    getDosageMode(p),
+    String(p.labelClaim || '').trim(),
+    sheetTextCell(dsRaw),
+    sheetTextCell(p.defaultDu),
+    String(p.defaultUnits || '1').trim(),
+    String(p.defaultVu || '').trim(),
+    String(p.critRsdMax || '2.0').trim(),
+    String(p.specMin || '90.0').trim(),
+    String(p.specMax || '110.0').trim(),
+    String(p.critBsMin || '98.0').trim(),
+    String(p.critBsMax || '102.0').trim(),
+    p.useTailCrit ? 'YA' : 'TIDAK',
+    p.critTailMode || 'range',
+    String(p.critTailMin || '0.8').trim(),
+    String(p.critTailMax || '1.8').trim(),
+    p.usePlatesCrit ? 'YA' : 'TIDAK',
+    String(p.critPlatesMin || '5000').trim(),
+    String(p.scientist || '').trim(),
+    nowStr
+  ];
+}
+
+async function ensureMethodDbTab(spreadsheetId){
+  const meta = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: 'properties.title,sheets.properties(title,sheetId)' });
+  const sheets = (meta?.sheets || []).map(s => s.properties);
+  let tabObj = sheets.find(s => /^\s*Master Metode Assay\s*$/i.test(s.title));
+  if (!tabObj){
+    const addRes = await call(SHEETS, 'update_spreadsheet', {
+      spreadsheetId,
+      requests: [{
+        addSheet: {
+          properties: {
+            title: METHOD_DB_TAB,
+            gridProperties: { rowCount: 500, columnCount: METHOD_DB_HEADERS.length + 2, frozenRowCount: 1 }
+          }
+        }
+      }]
+    });
+    const newId = addRes?.replies?.[0]?.addSheet?.properties?.sheetId;
+    tabObj = { title: METHOD_DB_TAB, sheetId: newId };
+    await call(SHEETS, 'batch_update_values', {
+      spreadsheetId,
+      data: [{ range: `${quoteTab(METHOD_DB_TAB)}!A1:AC1`, values: [METHOD_DB_HEADERS] }]
+    });
+    if (typeof newId === 'number'){
+      await call(SHEETS, 'update_spreadsheet', {
+        spreadsheetId,
+        requests: [{
+          repeatCell: {
+            range: { sheetId: newId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: METHOD_DB_HEADERS.length },
+            cell: {
+              userEnteredFormat: {
+                backgroundColor: { red: 0.91, green: 0.95, blue: 0.99 },
+                textFormat: { bold: true, fontSize: 10 },
+                horizontalAlignment: 'CENTER',
+                verticalAlignment: 'MIDDLE'
+              }
+            },
+            fields: 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)'
+          }
+        }]
+      }).catch(() => {});
+    }
+  }
+  return { title: meta?.properties?.title || METHOD_DB_TITLE, tab: tabObj.title, sheetId: tabObj.sheetId, sheets };
+}
+
+async function createMethodDbSheet(){
+  if (METHOD_DB.busy) return null;
+  METHOD_DB.busy = true;
+  METHOD_DB.error = '';
+  METHOD_DB.notice = 'Membuat spreadsheet Database Master Metode Produk di folder Andev-Studio…';
+  refreshMethodDbCard();
+  try {
+    assertTemplate(CONFIG.masterTemplate);
+    const destFolder = (S.outputFolderId || '').trim() || CONFIG.outputFolder;
+    const cp = await call(DRIVE, 'copy_file', {
+      fileId: CONFIG.masterTemplate,
+      parentId: destFolder,
+      title: METHOD_DB_TITLE
+    });
+    const newId = cp && cp.id;
+    if (!newId) throw new Error('Gagal membuat spreadsheet Database Metode Produk.');
+    const info = await ensureMethodDbTab(newId);
+    // Hapus tab-tab bawaan Master Template agar spreadsheet database bersih (hanya tab Master Metode Assay)
+    const oldTabs = (info.sheets || []).filter(s => s.title !== info.tab);
+    if (oldTabs.length){
+      await call(SHEETS, 'update_spreadsheet', {
+        spreadsheetId: newId,
+        requests: oldTabs.map(s => ({ deleteSheet: { sheetId: s.sheetId } }))
+      }).catch(() => {});
+    }
+    setMethodDbId(newId);
+    Object.assign(METHOD_DB, {
+      status: 'ready', items: [], forId: newId, tab: info.tab, title: METHOD_DB_TITLE,
+      notice: 'Database Master Metode Produk berhasil dibuat & terhubung (siap diisi).'
+    });
+    return newId;
+  } catch(err){
+    METHOD_DB.status = 'error';
+    METHOD_DB.error = err.message || String(err);
+    METHOD_DB.notice = '';
+    return null;
+  } finally {
+    METHOD_DB.busy = false;
+    refreshMethodDbCard();
+  }
+}
+
+async function loadMethodDb(force = false){
+  let id = getMethodDbId();
+  if (!force && id && METHOD_DB.forId === id && (METHOD_DB.status === 'ready' || METHOD_DB.status === 'loading')){
+    return METHOD_DB;
+  }
+  METHOD_DB.status = 'loading';
+  METHOD_DB.error = '';
+  refreshMethodDbCard();
+  try {
+    if (!id){
+      // Cari otomatis spreadsheet bersama di folder Andev-Studio (agar rekan satu tim langsung tersambung)
+      const destFolder = (S.outputFolderId || '').trim() || CONFIG.outputFolder;
+      let found = await call(DRIVE, 'find_file', { title: METHOD_DB_TITLE, parentId: destFolder }).catch(() => null);
+      if (!found?.files?.length){
+        found = await call(DRIVE, 'find_file', { title: METHOD_DB_TITLE }).catch(() => null);
+      }
+      if (found?.files?.length && found.files[0].id){
+        id = found.files[0].id;
+        lsSet('andev_method_db_id', id);
+      } else {
+        Object.assign(METHOD_DB, { status: 'unlinked', items: [], forId: '', error: '' });
+        refreshMethodDbCard();
+        return METHOD_DB;
+      }
+    }
+    const info = await ensureMethodDbTab(id);
+    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `${quoteTab(info.tab)}!A1:AC1000` });
+    const values = data?.values || data?.valueRanges?.[0]?.values || [];
+    const items = parseMethodDbValues(values);
+    Object.assign(METHOD_DB, { status: 'ready', items, forId: id, tab: info.tab, title: info.title, error: '' });
+  } catch(err){
+    Object.assign(METHOD_DB, { status: 'error', error: err.message || String(err), items: [] });
+  }
+  refreshMethodDbCard();
+  return METHOD_DB;
+}
+
+function searchMethodDb(q){
+  const items = METHOD_DB.items || [];
+  const terms = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = terms.length
+    ? items.filter(it => {
+        const hay = `${it.product} ${it.stdName} ${it.methodRef} ${it.dosageMode} ${it.labelClaim}`.toLowerCase();
+        return terms.every(t => hay.includes(t));
+      })
+    : items;
+  return hits.slice(0, 50);
+}
+
+function applyMethodDbItem(it){
+  const p = S.params;
+  // Bagian 1 (parameter metode/produk statis; tidak menimpa Batch, Tanggal, Scientist, atau Lot/Potensi RS/WS)
+  p.sampleName = it.product;
+  if (it.sampleManufacturer) p.sampleManufacturer = it.sampleManufacturer;
+  p.instrument = it.instrument || 'HPLC';
+  p.methodRef = it.methodRef || '';
+  if (it.projectName) p.projectName = it.projectName;
+  if (!p.stdSource && it.stdName) p.stdName = it.stdName;
+  if (!p.stdSource) p.stdBasis = it.stdBasis || 'as is basis';
+  p.useMr = !!it.useMr;
+  p.mrActive = it.mrActive || '';
+  p.mrWs = it.mrWs || '';
+  // Bagian 2 (Mode, L, Du Default, N/Vu Default, dan Ds Standar — Ws tetap kosong karena ditimbang per analisa)
+  p.dosageMode = it.dosageMode || 'powder';
+  p.labelClaim = it.labelClaim || '';
+  p.defaultDu = it.defaultDu || '';
+  p.defaultUnits = it.defaultUnits || '1';
+  p.defaultVu = it.defaultVu || '';
+  if (it.ds && S.model && S.model.stdSets){
+    S.model.stdSets.forEach(s => { getStdParamObj(s.id).ds = it.ds; });
+  }
+  // Bagian 4 (Kriteria Penerimaan SST & Spesifikasi %Kadar)
+  p.critRsdMax = it.critRsdMax || '2.0';
+  p.specMin = it.specMin || '90.0';
+  p.specMax = it.specMax || '110.0';
+  p.critBsMin = it.critBsMin || '98.0';
+  p.critBsMax = it.critBsMax || '102.0';
+  p.useTailCrit = it.useTailCrit !== false;
+  p.critTailMode = it.critTailMode || 'range';
+  p.critTailMin = it.critTailMin || '0.8';
+  p.critTailMax = it.critTailMax || '1.8';
+  p.usePlatesCrit = it.usePlatesCrit !== false;
+  p.critPlatesMin = it.critPlatesMin || '5000';
+  p._loadedMethodName = it.product;
+  S._methodDbQuery = '';
+  METHOD_DB.notice = `Parameter metode "${it.product}" berhasil dimuat otomatis (Bagian 1, 2 & 4). Tinggal lengkapi bobot penimbangan.`;
+  renderParams();
+}
+
+async function saveCurrentMethodToDb(){
+  if (METHOD_DB.busy) return;
+  let prod = String(S.params.sampleName || '').trim();
+  if (!prod){
+    const asked = prompt('Masukkan Nama Produk untuk disimpan ke Database Master Metode Produk (mis. Dulcolax 5 mg):', '');
+    if (!asked || !asked.trim()) return;
+    prod = asked.trim();
+    S.params.sampleName = prod;
+  }
+  let id = getMethodDbId();
+  if (!id){
+    await loadMethodDb(false);
+    id = getMethodDbId();
+  }
+  if (!id){
+    if (!confirm(`Belum ada spreadsheet "${METHOD_DB_TITLE}". Buat otomatis sekarang di folder Google Drive Andev-Studio lalu simpan metode "${prod}"?`)) return;
+    id = await createMethodDbSheet();
+    if (!id) return;
+  }
+  if (MASTER_TEMPLATE_IDS.has(id) || READONLY_SHEET_IDS.has(id) || isStdDbId(id)){
+    alert('DITOLAK: ID database metode tidak valid (terdaftar sebagai file hanya-baca).');
+    return;
+  }
+  METHOD_DB.busy = true;
+  METHOD_DB.error = '';
+  METHOD_DB.notice = `Menyimpan metode "${prod}" ke Google Sheets…`;
+  refreshMethodDbCard();
+  try {
+    const info = await ensureMethodDbTab(id);
+    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `${quoteTab(info.tab)}!A1:AC1000` });
+    const values = data?.values || data?.valueRanges?.[0]?.values || [];
+    const existingItems = parseMethodDbValues(values);
+    const match = existingItems.find(it => it.product.toLowerCase() === prod.toLowerCase());
+    let targetRow = Math.max(2, values.length + 1);
+    let actionTxt = 'disimpan sebagai entri baru';
+    if (match){
+      if (!confirm(`Metode untuk produk "${match.product}" sudah ada di baris ke-${match.rowNumber}. Perbarui data metode yang sudah ada?`)){
+        METHOD_DB.notice = '';
+        METHOD_DB.busy = false;
+        refreshMethodDbCard();
+        return;
+      }
+      targetRow = match.rowNumber;
+      actionTxt = `diperbarui pada baris ${targetRow}`;
+    }
+    const rowVals = buildMethodDbRowFromState();
+    const writes = [];
+    if (!values.length){
+      writes.push({ range: `${quoteTab(info.tab)}!A1:AC1`, values: [METHOD_DB_HEADERS] });
+      targetRow = 2;
+    }
+    writes.push({ range: `${quoteTab(info.tab)}!A${targetRow}:AC${targetRow}`, values: [rowVals] });
+    await call(SHEETS, 'batch_update_values', { spreadsheetId: id, data: writes });
+    S.params._loadedMethodName = prod;
+    await loadMethodDb(true);
+    METHOD_DB.notice = `Metode "${prod}" berhasil ${actionTxt} di Database Master Metode Produk.`;
+  } catch(err){
+    METHOD_DB.error = err.message || String(err);
+    METHOD_DB.notice = '';
+    alert('Gagal menyimpan metode produk: ' + METHOD_DB.error);
+  } finally {
+    METHOD_DB.busy = false;
+    refreshMethodDbCard();
+  }
+}
+
+let _methodDbCardRefresh = null;
+function refreshMethodDbCard(){ if (typeof _methodDbCardRefresh === 'function') _methodDbCardRefresh(); }
+
+function buildMethodDbCard(){
+  const listBox = h('div');
+  const statusEl = h('span', { class: 'small muted' });
+  const noticeBox = h('div');
+  const openLinkSlot = h('span');
+  const modeShort = m => m === 'unit' ? 'Unit Utuh' : (m === 'liquid' ? 'Cairan' : 'Padat Tergerus');
+
+  const searchInp = h('input', {
+    type: 'text',
+    placeholder: 'Cari & pilih produk tersimpan untuk auto-fill Bagian 1, 2 & 4 (klik untuk memuat)…',
+    value: S._methodDbQuery || '',
+    style: 'flex:1;min-width:240px',
+    onfocus: () => { if (METHOD_DB.status === 'idle') loadMethodDb(false); else drawBody(); },
+    oninput: e => { S._methodDbQuery = e.target.value; drawBody(); }
+  });
+
+  function drawBody(){
+    const id = getMethodDbId();
+    listBox.innerHTML = '';
+    noticeBox.innerHTML = '';
+    openLinkSlot.innerHTML = '';
+    if (id){
+      openLinkSlot.append(h('a', {
+        href: `https://docs.google.com/spreadsheets/d/${id}/edit`,
+        target: '_blank', rel: 'noopener', class: 'link small'
+      }, 'Buka Spreadsheet ↗'));
+    }
+    if (METHOD_DB.notice){
+      noticeBox.append(h('div', { class: 'banner info', style: 'margin:8px 0 0;padding:7px 10px;font-size:12px' }, METHOD_DB.notice));
+    }
+    if (METHOD_DB.status === 'loading' || METHOD_DB.busy){
+      statusEl.textContent = METHOD_DB.busy ? 'Menyimpan…' : 'Memuat database metode…';
+      return;
+    }
+    if (METHOD_DB.status === 'error'){
+      statusEl.textContent = '';
+      listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Database Metode: ${METHOD_DB.error}`));
+      return;
+    }
+    if (METHOD_DB.status === 'unlinked'){
+      statusEl.textContent = 'Belum ada spreadsheet database metode';
+      listBox.append(
+        h('div', { class: 'row', style: 'margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center' },
+          h('span', { class: 'small muted' }, 'Belum ada database tersimpan di folder Andev-Studio.'),
+          h('button', { type: 'button', class: 'btn small primary', onclick: () => createMethodDbSheet() }, '＋ Buat Spreadsheet Database Metode (Kosong)')
+        )
+      );
+      return;
+    }
+    if (METHOD_DB.status !== 'ready'){
+      statusEl.textContent = id ? 'Klik kolom pencarian untuk memuat' : 'Otomatis mencari di folder Andev-Studio';
+      return;
+    }
+    statusEl.textContent = `${METHOD_DB.items.length} metode tersimpan`;
+    const q = (S._methodDbQuery || '').trim();
+    const showAllIfSmall = !q && METHOD_DB.items.length > 0 && METHOD_DB.items.length <= 15 && document.activeElement === searchInp;
+    if (!q && !showAllIfSmall){
+      if (!METHOD_DB.items.length){
+        listBox.append(h('div', { class: 'small muted', style: 'margin-top:6px' }, 'Database masih kosong. Isi parameter produk Anda lalu klik "Simpan Metode Ini" agar lain kali bisa auto-fill 1 klik.'));
+      }
+      return;
+    }
+    const hits = searchMethodDb(q);
+    if (!hits.length){
+      listBox.append(h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Tidak ada metode produk yang cocok.'));
+      return;
+    }
+    listBox.append(h('div', { class: 'stddb-list' },
+      h('table', null,
+        h('thead', null, h('tr', null,
+          h('th', null, 'Nama Produk'), h('th', null, 'Zat Aktif'), h('th', null, 'Mode'),
+          h('th', null, 'L'), h('th', null, 'Ds'), h('th', null, 'Du'), h('th', null, 'Spec %Kadar')
+        )),
+        h('tbody', null, hits.map(it => h('tr', {
+          class: 'pick', title: 'Klik untuk auto-fill Bagian 1, 2 & 4',
+          onclick: () => applyMethodDbItem(it)
+        },
+          h('td', null, h('b', null, it.product)),
+          h('td', null, it.stdName || '–'),
+          h('td', null, modeShort(it.dosageMode)),
+          h('td', null, it.labelClaim || '–'),
+          h('td', null, it.ds || '–'),
+          h('td', null, it.defaultDu || '–'),
+          h('td', null, `${it.specMin}–${it.specMax}%`)
+        )))
+      )
+    ));
+  }
+
+  const linkInp = h('input', {
+    type: 'text',
+    value: getMethodDbId() ? `https://docs.google.com/spreadsheets/d/${getMethodDbId()}/edit` : '',
+    placeholder: 'Tempel URL Google Spreadsheet Database Master Metode Produk…',
+    style: 'font-family:monospace;font-size:11.5px'
+  });
+  const settings = h('details', { style: 'margin-top:8px' },
+    h('summary', { class: 'small muted', style: 'cursor:pointer' }, 'Atur / buat link spreadsheet Database Master Metode Produk'),
+    h('div', { class: 'grid', style: 'grid-template-columns:1fr;margin-top:6px' },
+      h('label', { class: 'f' }, 'Link Spreadsheet Database Metode Produk', linkInp),
+      h('div', { class: 'row', style: 'flex-wrap:wrap' },
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => {
+          const parsed = parseSheetIdFromInput(linkInp.value);
+          if (!parsed){ alert('URL atau ID spreadsheet tidak valid.'); return; }
+          try { setMethodDbId(parsed); loadMethodDb(true); }
+          catch(e){ alert(e.message); }
+        } }, 'Hubungkan Link'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => createMethodDbSheet() }, '＋ Buat Spreadsheet Baru di Andev-Studio'),
+        getMethodDbId() ? h('button', { type: 'button', class: 'btn small', onclick: () => { setMethodDbId(''); renderParams(); } }, 'Putuskan Link') : null
+      )
+    )
+  );
+
+  const card = h('div', { class: 'card mdb-card' },
+    h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:8px' },
+      h('div', { class: 'row', style: 'flex-wrap:wrap' },
+        h('h2', null, 'Database Master Metode Produk'),
+        S.params._loadedMethodName ? h('span', { class: 'badge ok small' }, `Aktif: ${S.params._loadedMethodName}`) : null,
+        statusEl,
+        openLinkSlot
+      ),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => saveCurrentMethodToDb() }, 'Simpan Metode Ini ke Database'),
+        h('button', { type: 'button', class: 'btn small', title: 'Muat ulang daftar metode dari Google Sheets', onclick: () => loadMethodDb(true) }, '↻ Muat Ulang')
+      )
+    ),
+    h('div', { class: 'row' }, searchInp),
+    noticeBox,
+    listBox,
+    settings
+  );
+
+  _methodDbCardRefresh = () => { if (document.body.contains(card)) drawBody(); };
+  drawBody();
+  return card;
+}
+
 // ===================== 9. Step 3: Parameter & Penimbangan (Master Template Kadar) =====================
 function resetAllParams(){
   if (!confirm('Kosongkan seluruh isian identitas, pengenceran, dan bobot penimbangan kembali ke kondisi bersih?')) return;
@@ -4013,6 +4559,9 @@ function renderParams(){
   const mode = getDosageMode(p);
   const dCfg = dosageCfg(mode);
   const isPowder = mode === 'powder';
+
+  // KARTU 0: Database Master Metode Produk (Auto-Fill & Simpan ke Google Sheets)
+  box.append(buildMethodDbCard());
 
   // KARTU 1: Identitas Analisa, Informasi Standar & Informasi Sampel (Persis Baris 6-15 Master Template)
   const cardIdentity = h('div', { class: 'card' },
@@ -4222,6 +4771,9 @@ function renderParams(){
         )
       );
 
+      S._expandPts = S._expandPts || {};
+      S._expandDuPts = S._expandDuPts || {};
+
       g.points.forEach(pt => {
         const pp = getPointParamObj(pt.id);
         const avgLabel = noPts ? 'Avg. Wt — Bobot Rata-Rata Sampel (mg)' : `Avg. Wt — Bobot Rata-Rata ${pt.name} (mg)`;
@@ -4232,26 +4784,70 @@ function renderParams(){
           ? `Samakan Wu Replikat 1 ke semua replikat${noPts ? '' : ' titik ini'}`
           : `Samakan ${mode === 'unit' ? 'N' : 'Vu'} Replikat 1 ke semua replikat${noPts ? '' : ' titik ini'}`;
 
+        const hasCustomDu = String(pp.du || '').trim() !== '';
+        const hasCustomRepQty = pt.reps.some(rp => String(qMap[rp.rowKey] ?? '').trim() !== '');
+        const effDuRaw = hasCustomDu ? pp.du : p.defaultDu;
+        const effDuVal = parseDilutionExpr(effDuRaw).value;
+        const defQtyVal = mode === 'unit' ? toNum(p.defaultUnits) : toNum(p.defaultVu);
+        const canCollapseNonPowder = !isPowder && !hasCustomDu && !hasCustomRepQty && !S._expandPts[pt.id];
+
+        if (canCollapseNonPowder){
+          const qtyReady = isFinite(defQtyVal) && defQtyVal > 0;
+          const duReady = isFinite(effDuVal) && effDuVal > 0;
+          const allReady = qtyReady && duReady;
+          const qtyTxt = mode === 'unit'
+            ? (qtyReady ? `N = ${p.defaultUnits} unit` : 'N belum diisi')
+            : (qtyReady ? `Vu = ${p.defaultVu} mL` : 'Vu Default belum diisi di Bagian 2');
+          const duTxt = duReady ? `Du = ${effDuRaw}` : 'Du Default belum diisi di Bagian 2';
+          const ptSummary = h('div', { class: 'point-box' },
+            h('div', { class: 'pd-bar' },
+              h('div', { class: 'pd-chips' },
+                !noPts ? h('b', null, `Titik Sampling: ${pt.name}`) : null,
+                h('span', { class: 'badge small ' + (allReady ? 'ok' : 'warn') }, allReady ? '✓ Mengikuti Default' : 'Perlu Lengkapi Bagian 2'),
+                h('span', { class: 'small muted' }, `${pt.reps.length} replikat · ${qtyTxt} · ${duTxt}`)
+              ),
+              h('button', {
+                type: 'button', class: 'btn small',
+                onclick: () => { S._expandPts[pt.id] = true; renderParams(); }
+              }, `Ubah ${mode === 'unit' ? 'N' : 'Vu'} / Du per replikat ▾`)
+            )
+          );
+          grpEl.append(ptSummary);
+          return;
+        }
+
+        const showDuInput = !isPowder || hasCustomDu || !String(p.defaultDu || '').trim() || !!S._expandDuPts[pt.id];
+
         const ptEl = h('div', { class: 'point-box' },
-          (!noPts || pt.reps.length > 1) ? h('div', { class: 'point-head' },
+          (!noPts || pt.reps.length > 1 || !isPowder) ? h('div', { class: 'point-head' },
             h('b', { style: 'font-size:13px' }, noPts ? 'Replikat Sampel' : `Titik Sampling: ${pt.name}`),
-            pt.reps.length > 1 ? h('button', {
-              type: 'button', class: 'link small',
-              onclick: () => {
-                const w0 = qMap[pt.reps[0].rowKey];
-                if (w0 === undefined || String(w0).trim() === ''){
-                  alert(`Isi ${dCfg.qtyLabel} pada Replikat 1 terlebih dahulu.`);
-                  return;
+            h('div', { class: 'row', style: 'gap:10px' },
+              isPowder && !showDuInput ? h('button', {
+                type: 'button', class: 'link small',
+                onclick: () => { S._expandDuPts[pt.id] = true; renderParams(); }
+              }, '+ Du khusus') : null,
+              pt.reps.length > 1 ? h('button', {
+                type: 'button', class: 'link small',
+                onclick: () => {
+                  const w0 = qMap[pt.reps[0].rowKey];
+                  if (w0 === undefined || String(w0).trim() === ''){
+                    alert(`Isi ${dCfg.qtyLabel} pada Replikat 1 terlebih dahulu.`);
+                    return;
+                  }
+                  pt.reps.forEach(rp => { qMap[rp.rowKey] = w0; });
+                  renderParams();
                 }
-                pt.reps.forEach(rp => { qMap[rp.rowKey] = w0; });
-                renderParams();
-              }
-            }, copyRepLabel) : null
+              }, copyRepLabel) : null,
+              !isPowder && !hasCustomDu && !hasCustomRepQty ? h('button', {
+                type: 'button', class: 'link small',
+                onclick: () => { S._expandPts[pt.id] = false; renderParams(); }
+              }, 'Lipat ▴') : null
+            )
           ) : null,
-          h('div', { class: 'grid', style: 'margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))' },
+          (isPowder || showDuInput) ? h('div', { class: 'grid', style: 'margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))' },
             isPowder ? makeBoundInput(pp, 'avgWt', avgLabel, { numeric: true, placeholder: 'Misal: 198,54' }) : null,
-            makeDilutionInput(pp, 'du', duLabel, p.defaultDu ? `Ikut Default (${p.defaultDu})` : 'Contoh: 100')
-          ),
+            showDuInput ? makeDilutionInput(pp, 'du', duLabel, p.defaultDu ? `Ikut Default (${p.defaultDu})` : 'Contoh: 100') : null
+          ) : null,
           h('div', { class: 'tblwrap', style: 'margin:0' },
             h('table', { class: 'tbl' },
               h('thead', null, h('tr', null,
@@ -4306,41 +4902,87 @@ function renderParams(){
   }
   box.append(cardWeights);
 
-  // KARTU 4: Kriteria Penerimaan SST & Spesifikasi Kadar (Baris 46-56 Master Template)
+  // KARTU 4: Kriteria Penerimaan SST & Spesifikasi Kadar (Progressive Disclosure + Preset Cepat)
+  const hasBracketing = (model.stdSets || []).some(s => (s.bsMidRows && s.bsMidRows.length) || (s.bsEndRows && s.bsEndRows.length));
+  const critSummaryParts = [
+    `RSD ≤ ${p.critRsdMax || '2.0'}%`,
+    `Kadar ${p.specMin || '90.0'}–${p.specMax || '110.0'}%`
+  ];
+  if (!isUv && p.useTailCrit){
+    critSummaryParts.push(p.critTailMode === 'max' ? `TF ≤ ${p.critTailMax || '1.8'}` : `TF ${p.critTailMin || '0.8'}–${p.critTailMax || '1.8'}`);
+  }
+  if (!isUv && p.usePlatesCrit){
+    critSummaryParts.push(`N ≥ ${p.critPlatesMin || '5000'}`);
+  }
+  if (hasBracketing){
+    critSummaryParts.push(`BS ${p.critBsMin || '98.0'}–${p.critBsMax || '102.0'}%`);
+  }
+
+  const applyCritPreset = (preset) => {
+    if (preset === 'hplc_std'){
+      p.critRsdMax = '2.0'; p.specMin = '90.0'; p.specMax = '110.0';
+      p.useTailCrit = true; p.critTailMode = 'range'; p.critTailMin = '0.8'; p.critTailMax = '1.8';
+      p.usePlatesCrit = true; p.critPlatesMin = '5000';
+      p.critBsMin = '98.0'; p.critBsMax = '102.0';
+    } else if (preset === 'tight'){
+      p.critRsdMax = '2.0'; p.specMin = '95.0'; p.specMax = '105.0';
+    } else if (preset === 'uv'){
+      p.critRsdMax = '2.0'; p.specMin = '90.0'; p.specMax = '110.0';
+      p.useTailCrit = false; p.usePlatesCrit = false;
+    }
+    renderParams();
+  };
+
   const cardCrit = h('div', { class: 'card' },
-    h('div', { class: 'mhead', style: 'margin-bottom:10px' },
+    h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:8px' },
       h('h2', null, '4. Kriteria Penerimaan SST & Spesifikasi %Kadar'),
-      h('span', { class: 'badge info small' }, 'Otomatis Dievaluasi pada Langkah 4 & Sheet Kadar')
-    ),
-    h('div', { class: 'grid' },
-      makeBoundInput(p, 'critRsdMax', 'Batas Maksimum %RSD Standar (NMT %)', { numeric: true, placeholder: '2.0' }),
-      makeBoundInput(p, 'specMin', 'Spesifikasi %Kadar Minimum (%)', { numeric: true, placeholder: '90.0' }),
-      makeBoundInput(p, 'specMax', 'Spesifikasi %Kadar Maksimum (%)', { numeric: true, placeholder: '110.0' }),
-      makeBoundInput(p, 'critBsMin', 'Bracketing %Recovery Min (%)', { numeric: true, placeholder: '98.0' }),
-      makeBoundInput(p, 'critBsMax', 'Bracketing %Recovery Max (%)', { numeric: true, placeholder: '102.0' })
-    ),
-    !isUv ? h('div', { style: 'margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)' },
-      h('div', { class: 'row', style: 'gap:18px;margin-bottom:8px' },
-        h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer' },
-          h('input', { type: 'checkbox', checked: p.useTailCrit, onchange: e => { p.useTailCrit = e.target.checked; renderParams(); } }),
-          h('b', null, 'Evaluasi Tailing Factor')
-        ),
-        h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer' },
-          h('input', { type: 'checkbox', checked: p.usePlatesCrit, onchange: e => { p.usePlatesCrit = e.target.checked; renderParams(); } }),
-          h('b', null, 'Evaluasi Theoretical Plates')
-        )
-      ),
-      h('div', { class: 'grid' },
-        p.useTailCrit ? h('label', { class: 'f' }, 'Format Syarat Tailing Factor',
-          h('select', { onchange: e => { p.critTailMode = e.target.value; renderParams(); } },
-            h('option', { value: 'range', selected: p.critTailMode === 'range' }, 'Rentang Min – Max (mis. 0,8 - 1,8)'),
-            h('option', { value: 'max', selected: p.critTailMode === 'max' }, 'Batas Maksimum NMT (mis. ≤ 2,0)')
-          )
-        ) : null,
-        (p.useTailCrit && p.critTailMode === 'range') ? makeBoundInput(p, 'critTailMin', 'Tailing Factor Min', { numeric: true, placeholder: '0.8' }) : null,
-        p.useTailCrit ? makeBoundInput(p, 'critTailMax', 'Tailing Factor Max', { numeric: true, placeholder: '1.8' }) : null,
-        p.usePlatesCrit ? makeBoundInput(p, 'critPlatesMin', 'Theoretical Plates Minimum (NLT)', { numeric: true, placeholder: '5000' }) : null
+      h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' },
+        h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('hplc_std') }, 'HPLC Standar (90–110%)'),
+        h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('tight') }, 'Ketat (95–105%)'),
+        h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('uv') }, 'UV-Vis (90–110%)'),
+        h('button', {
+          type: 'button', class: 'btn small',
+          onclick: () => { S._critExpanded = !S._critExpanded; renderParams(); }
+        }, S._critExpanded ? 'Lipat Detail ▴' : 'Ubah Kriteria ▾')
       )
+    ),
+    h('div', { class: 'pd-bar' },
+      h('div', { class: 'pd-chips' },
+        critSummaryParts.map(txt => h('span', { class: 'badge info small' }, txt))
+      ),
+      h('span', { class: 'small muted' }, 'Otomatis dievaluasi di Langkah 4 & Sheet Kadar')
+    ),
+    S._critExpanded ? h('div', { style: 'margin-top:12px' },
+      h('div', { class: 'grid' },
+        makeBoundInput(p, 'critRsdMax', 'Batas Maksimum %RSD Standar (NMT %)', { numeric: true, placeholder: '2.0' }),
+        makeBoundInput(p, 'specMin', 'Spesifikasi %Kadar Minimum (%)', { numeric: true, placeholder: '90.0' }),
+        makeBoundInput(p, 'specMax', 'Spesifikasi %Kadar Maksimum (%)', { numeric: true, placeholder: '110.0' }),
+        hasBracketing ? makeBoundInput(p, 'critBsMin', 'Bracketing %Recovery Min (%)', { numeric: true, placeholder: '98.0' }) : null,
+        hasBracketing ? makeBoundInput(p, 'critBsMax', 'Bracketing %Recovery Max (%)', { numeric: true, placeholder: '102.0' }) : null
+      ),
+      !isUv ? h('div', { style: 'margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)' },
+        h('div', { class: 'row', style: 'gap:18px;margin-bottom:8px' },
+          h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer' },
+            h('input', { type: 'checkbox', checked: p.useTailCrit, onchange: e => { p.useTailCrit = e.target.checked; renderParams(); } }),
+            h('b', null, 'Evaluasi Tailing Factor')
+          ),
+          h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer' },
+            h('input', { type: 'checkbox', checked: p.usePlatesCrit, onchange: e => { p.usePlatesCrit = e.target.checked; renderParams(); } }),
+            h('b', null, 'Evaluasi Theoretical Plates')
+          )
+        ),
+        h('div', { class: 'grid' },
+          p.useTailCrit ? h('label', { class: 'f' }, 'Format Syarat Tailing Factor',
+            h('select', { onchange: e => { p.critTailMode = e.target.value; renderParams(); } },
+              h('option', { value: 'range', selected: p.critTailMode === 'range' }, 'Rentang Min – Max (mis. 0,8 - 1,8)'),
+              h('option', { value: 'max', selected: p.critTailMode === 'max' }, 'Batas Maksimum NMT (mis. ≤ 2,0)')
+            )
+          ) : null,
+          (p.useTailCrit && p.critTailMode === 'range') ? makeBoundInput(p, 'critTailMin', 'Tailing Factor Min', { numeric: true, placeholder: '0.8' }) : null,
+          p.useTailCrit ? makeBoundInput(p, 'critTailMax', 'Tailing Factor Max', { numeric: true, placeholder: '1.8' }) : null,
+          p.usePlatesCrit ? makeBoundInput(p, 'critPlatesMin', 'Theoretical Plates Minimum (NLT)', { numeric: true, placeholder: '5000' }) : null
+        )
+      ) : null
     ) : null
   );
   box.append(cardCrit);
