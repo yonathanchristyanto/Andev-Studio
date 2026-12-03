@@ -693,6 +693,39 @@ async function handleTool(tool, input = {}, env) {
     return { files: (data && Array.isArray(data.files)) ? data.files : [] };
   }
 
+  if (tool === 'list_folder') {
+    const folderId = assertGoogleId(input.folderId, 'Folder Drive');
+    const qParts = [`'${folderId}' in parents`, 'trashed = false'];
+    if (input.mimeType) {
+      const mt = String(input.mimeType).replace(/'/g, "\\'");
+      qParts.push(`mimeType = '${mt}'`);
+    }
+    const allFiles = [];
+    let pageToken = '';
+    for (let page = 0; page < 5; page++) {
+      const params = [
+        { name: 'q', value: qParts.join(' and '), type: 'query' },
+        { name: 'fields', value: 'nextPageToken,files(id,name,mimeType,size,modifiedTime)', type: 'query' },
+        { name: 'pageSize', value: '500', type: 'query' },
+        { name: 'orderBy', value: 'name', type: 'query' },
+        { name: 'supportsAllDrives', value: 'true', type: 'query' },
+        { name: 'includeItemsFromAllDrives', value: 'true', type: 'query' }
+      ];
+      if (pageToken) params.push({ name: 'pageToken', value: pageToken, type: 'query' });
+      const data = await proxyGoogle(
+        env,
+        'googledrive',
+        'https://www.googleapis.com/drive/v3/files',
+        'GET',
+        { parameters: params }
+      );
+      if (data && Array.isArray(data.files)) allFiles.push(...data.files);
+      pageToken = (data && data.nextPageToken) || '';
+      if (!pageToken) break;
+    }
+    return { files: allFiles };
+  }
+
   if (tool === 'copy_file') {
     const fileId = assertGoogleId(input.fileId, 'File Template');
     const title = String(input.title || 'UDT Output').trim();

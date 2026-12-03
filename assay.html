@@ -893,7 +893,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 
 <script>
 // ===================== 1. Pure Helpers & Dilution Expression Evaluator =====================
-const APP_VERSION = 'AndevStudio Assay v1.2.0';
+const APP_VERSION = 'AndevStudio Assay v1.3.0';
 const MON_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 
 function escHtml(s){
@@ -1719,6 +1719,7 @@ const CONFIG = {
 // Database Standar (hanya-baca). RS = AD 10.2 Kartu Pemakaian Reference Standards, WS = AD 10.1 Kartu Pemakaian Working Standar.
 const DEFAULT_RS_DB_ID = '1zMhh6qjbRX5MmMhheeK4lXWcIIoRf4FAuuHYN1rNVf8';
 const DEFAULT_WS_DB_ID = '1t7bZkXI74WIjTcz1wU-ymP_V00C5crrSirn3nhUhGO8';
+const DEFAULT_COA_WS_FOLDER_ID = '1gi4e3NL-_pmNIxzGyNmfHA7tAAZ5CmDo';
 // Spreadsheet yang TIDAK BOLEH ditulis (Master Template + database RS/WS default).
 const MASTER_TEMPLATE_IDS = new Set([CONFIG.masterTemplate]);
 const READONLY_SHEET_IDS = new Set([CONFIG.masterTemplate, DEFAULT_RS_DB_ID, DEFAULT_WS_DB_ID]);
@@ -2584,8 +2585,8 @@ document.addEventListener('click', e => {
   if (b) go(parseInt(b.dataset.go, 10));
 });
 
-// Side-by-Side PDF Preview Pane
-const PDF_PREVIEW = { active: false, fileName: '', entryId: '', customWidth: null };
+// Side-by-Side PDF Preview Pane (mendukung PDF Kromatogram lokal & Dokumen CoA WS Google Drive)
+const PDF_PREVIEW = { active: false, mode: 'local', fileName: '', entryId: '', driveId: '', badge: 'PDF Sumber', customWidth: null };
 
 function getAllPdfEntries(){
   return (S.files || []).filter(f => f && f.kind === 'pdf');
@@ -2597,10 +2598,15 @@ function findPdfEntry(fileName){
 function syncPdfPreviewBtns(){
   document.querySelectorAll('.pdf-preview-btn[data-pdf-file]').forEach(btn => {
     const fn = btn.getAttribute('data-pdf-file') || '';
-    const isMatch = PDF_PREVIEW.active && fn === PDF_PREVIEW.fileName;
+    const isMatch = PDF_PREVIEW.active && PDF_PREVIEW.mode === 'local' && fn === PDF_PREVIEW.fileName;
     btn.classList.toggle('is-active', isMatch);
     const rowEl = btn.closest('.file');
     if (rowEl) rowEl.classList.toggle('is-active-pdf', isMatch);
+  });
+  document.querySelectorAll('.pdf-preview-btn[data-drive-id]').forEach(btn => {
+    const did = btn.getAttribute('data-drive-id') || '';
+    const isMatch = PDF_PREVIEW.active && PDF_PREVIEW.mode === 'drive' && did === PDF_PREVIEW.driveId;
+    btn.classList.toggle('is-active', isMatch);
   });
 }
 function renderPdfPreviewPane(){
@@ -2609,8 +2615,9 @@ function renderPdfPreviewPane(){
   pane.innerHTML = '';
   if (!PDF_PREVIEW.active) return;
 
-  const entry = findPdfEntry(PDF_PREVIEW.fileName);
-  const activeName = entry ? entry.name : (PDF_PREVIEW.fileName || 'Pratinjau PDF');
+  const isDrive = PDF_PREVIEW.mode === 'drive' && !!PDF_PREVIEW.driveId;
+  const entry = isDrive ? null : findPdfEntry(PDF_PREVIEW.fileName);
+  const activeName = isDrive ? (PDF_PREVIEW.fileName || 'Dokumen CoA WS') : (entry ? entry.name : (PDF_PREVIEW.fileName || 'Pratinjau PDF'));
   const allPdfs = getAllPdfEntries();
 
   let frameEl = null;
@@ -2635,7 +2642,7 @@ function renderPdfPreviewPane(){
     window.addEventListener('mouseup', onUp);
   });
 
-  const selEl = allPdfs.length > 1 ? h('select', {
+  const selEl = (!isDrive && allPdfs.length > 1) ? h('select', {
     class: 'pdf-pane-sel',
     onchange: e => {
       const chosen = allPdfs[parseInt(e.target.value, 10)];
@@ -2643,20 +2650,32 @@ function renderPdfPreviewPane(){
     }
   }, allPdfs.map((p, idx) => h('option', { value: String(idx), selected: p.name === activeName }, p.name))) : null;
 
+  const newTabHref = isDrive
+    ? `https://drive.google.com/file/d/${encodeURIComponent(PDF_PREVIEW.driveId)}/view`
+    : (entry && entry.blobUrl ? entry.blobUrl : '');
+
   const head = h('div', { class: 'pdf-pane-head' },
     h('div', { class: 'pdf-pane-title' },
-      h('span', { class: 'badge info small' }, 'PDF Sumber'),
+      h('span', { class: 'badge small ' + (isDrive ? 'ref' : 'info') }, isDrive ? (PDF_PREVIEW.badge || 'CoA WS') : 'PDF Sumber'),
       h('span', { class: 'pdf-pane-name', title: activeName }, activeName)
     ),
     h('div', { class: 'pdf-pane-actions' },
       selEl,
-      entry && entry.blobUrl ? h('a', { class: 'btn small', href: entry.blobUrl, target: '_blank', rel: 'noopener' }, 'Tab Baru') : null,
+      newTabHref ? h('a', { class: 'btn small', href: newTabHref, target: '_blank', rel: 'noopener' }, 'Tab Baru') : null,
       h('button', { type: 'button', class: 'btn small', onclick: closePdfPreview }, 'Tutup')
     )
   );
 
   const body = h('div', { class: 'pdf-pane-body' });
-  if (entry && entry.blobUrl){
+  if (isDrive){
+    frameEl = h('iframe', {
+      class: 'pdf-pane-frame',
+      src: `https://drive.google.com/file/d/${encodeURIComponent(PDF_PREVIEW.driveId)}/preview`,
+      allow: 'autoplay',
+      title: 'Pratinjau CoA: ' + activeName
+    });
+    body.append(frameEl);
+  } else if (entry && entry.blobUrl){
     frameEl = h('iframe', { class: 'pdf-pane-frame', src: entry.blobUrl + '#navpanes=0&view=FitH', title: 'Pratinjau PDF: ' + activeName });
     body.append(frameEl);
   } else {
@@ -2671,14 +2690,35 @@ function renderPdfPreviewPane(){
 function openPdfPreview(fileName){
   const entry = findPdfEntry(fileName);
   PDF_PREVIEW.active = true;
+  PDF_PREVIEW.mode = 'local';
+  PDF_PREVIEW.driveId = '';
+  PDF_PREVIEW.badge = 'PDF Sumber';
   PDF_PREVIEW.fileName = entry ? entry.name : String(fileName || '').trim();
+  document.body.classList.add('has-pdf-preview');
+  renderPdfPreviewPane();
+  syncPdfPreviewBtns();
+}
+function openDrivePdfPreview(driveId, fileName, badge = 'CoA WS'){
+  const cleanId = String(driveId || '').trim();
+  if (!cleanId) return;
+  if (PDF_PREVIEW.active && PDF_PREVIEW.mode === 'drive' && PDF_PREVIEW.driveId === cleanId){
+    closePdfPreview();
+    return;
+  }
+  PDF_PREVIEW.active = true;
+  PDF_PREVIEW.mode = 'drive';
+  PDF_PREVIEW.driveId = cleanId;
+  PDF_PREVIEW.fileName = String(fileName || 'Dokumen CoA WS').trim();
+  PDF_PREVIEW.badge = badge || 'CoA WS';
   document.body.classList.add('has-pdf-preview');
   renderPdfPreviewPane();
   syncPdfPreviewBtns();
 }
 function closePdfPreview(){
   PDF_PREVIEW.active = false;
+  PDF_PREVIEW.mode = 'local';
   PDF_PREVIEW.fileName = '';
+  PDF_PREVIEW.driveId = '';
   document.body.classList.remove('has-pdf-preview');
   renderPdfPreviewPane();
   syncPdfPreviewBtns();
@@ -3850,6 +3890,135 @@ function applyStdDbItem(it){
   renderParams();
 }
 
+// ===================== Database CoA Working Standard (Folder Google Drive COA WS NEW) =====================
+const COA_WS_FALLBACK_INDEX = [["14HaONFKrECBMpum3rfqtydNVE7rLif2D","2-ETHOXYETHANOL_LRAE1188_APRIL 2029.pdf"],["1YZpt4YDhJrj95r5zjqeONKEYobQeTQxo","4-AMINOPHENOL_LRAD8507_OKTOBER 2028.pdf"],["1u9hzRg9WkPEmLVmmaMU75Vck086z5XdZ","A-AMINOSALICYLIC ACID_LRAD9526_DESEMBER 2028.pdf"],["1mCujbIamOSCizB09LHu6rFngjWOEURbN","BECLOMETHASONE DIPROPIONATE_LRAD9721_APRIL 2029.pdf"],["1DY8RcnRdS0ZEH7W4ubfMxlEJIK2EIfdY","BENZOIC ACID PHARMACEUTICAL SECONDARY STANDARD PHR1050 1GR - LRAD3314.pdf"],["1zMamuD4jBnY1suu4BU27nDFTinNcgPwP","BENZOIC ACID PHARMACEUTICAL SECONDARY STANDARD PHR1050 1GR - LRAD9992.pdf"],["1aUM-uKuKc1OC95y_E_OzWpUtMxEdONB8","DICLOFENAC SODIUM SALT_LRAD6790_DESEMBER 2027.pdf"],["1s72Dg_FjgHqxSu3e4nTqfNinDTTT5cNB","HESPERIDIN_LRAD9156_SEPTEMBER 2028.pdf"],["1K2HhFoz0YkkkI7Ev14hV_gIhU1Y4IdKA","L-PHENYLALANINE_LRAD6791_FEBRUARI 2028.pdf"],["1EtCl5m6lcTpDTE1aLGdWiJ0y8QQ_ZUpp","METHYL CAPRATE_LRAD8884_MEI 2028.pdf"],["1MJ7qbbsmmEScaF8sVwxCAYku-YlwqztL","OMEPRAZOL SIGMA_LRAC6515_SEPTEMBER 2024.pdf"],["1GgAOiQdzlRLQRN-gI42cyVCZwhyUMouD","PREDNISON_LRAD8521_SEPTEMBER 2028.pdf"],["1hBWYUv-zwdDceMhw3bcHs0wo1yJmiaKz","PROPILEN GLIKOL - LRAC6494_OKTOBER 2024.pdf"],["1bndJC2_fLIG-Zld8Wt-IjYK2rDvu2Ymv","WS_ACETYLSALICYLIC ACID_B4501556_JANUARI 2028.pdf"],["1zRVvwnwdSzkGtNn7bIJdoKjsyarRPU5E","WS_ACETYLSALICYLIC ACID_B4501556_JULI 2027.pdf"],["1gt6dnXxIuLdXiEwScDDtqhBjz99-HNIK","WS_ACYCLOVIR_B4539370_DESEMBER 2027.pdf"],["1xFH555ZYBtq0ZudkETZPHVFDx49BLK4Z","WS_AFATINIB DIMALEATE_O4600052_MEI 2028.pdf"],["1tR3A1qkuWrE0lnI-GS_pRpzj5RZDhEp3","WS_ALLOPURINOL_B4449331_JUNI 2027.pdf"],["1Hy2sGRTpmsNuwpuY2fs5IZHIuv8UpD_G","WS_ALLOPURINOL_B4519462_OCTOBER 2027.pdf"],["1Zj-3tqJ2UUpvK89bJUiL1svBHIbKUWaC","WS_ALPHA LIPOIC ACID_B4620249_JANUARI 2028.pdf"],["1bw6dPap0Q9XiT_FsQaME6JlIFRGE57rR","WS_AMBROXOL HCL_B4203113_AGUSTUS 2026.pdf"],["1IckxsETNpr7pd0xIKb4qRT3YieLXQgUn","WS_AMBROXOL HCL_B4520251_OCTOBER 2027.pdf"],["1Lhx6sW5tSNnmbj-T5kus4rLXcRaWHvGp","WS_AMBROXOL HCL_B4610604_JULI 2028.pdf"],["17CSmMcfHyYYqK3HX-DMYsPw3iC43PwDw","WS_AMLODIPINE BESYLATE_B4500177_AUGUST 2027.pdf"],["11GMB02JI_EK4CBMjO6ddcdyA6AA4H2p1","WS_APIXABAN_O4500185_JANUARI 2028.pdf"],["1utcvRdc_nRiB9MyXKQHBlAuCaTheobt9","WS_APIXABAN_O4600024_FEBRUARI 2028.pdf"],["11TmbUinLijIAGlVlfhHv0TzLkgXM2Xub","WS_ARIPIPRAZOLE_B4302821_MEI 2027.pdf"],["1ADpVZirJ0jGWz7j168Hc6q5OVzSKLrWR","WS_ASAM SALISILAT_B4341724_AGUSTUS 2026.pdf"],["1xzpH2qri3-X0vcbpGVt12gtCgttGbOj0","WS_ASCORBIC ACID COATED_B4543204_NOVEMBER 2026.pdf"],["1ywjEa0lIWErg052-hT5jP14NPOdZjUQw","WS_ASCORBIC ACID PUREWAY_B4038129_AGUSTUS 2026.pdf"],["1IacvrZedFDEV82qp7P02sPTs6rY8mhCx","WS_ASCORBIC ACID_B4614418_MARET 2027.pdf"],["1-QvUfONBNGJrny04Tj-_P07m-kt1gsP1","WS_ATOMOXETINE HCL_O4600058_MEI 2028.pdf"],["1NL9kbU-kRdDBW0vSbHmYhQgcKD_enGAA","WS_ATORVASTATIN CALCIUM_B4405250_MEI 2027.pdf"],["1KwVpQAHVTkgs8bjK7soaVyoAEv03gMjK","WS_ATORVASTATIN CALCIUM_B4506005_FEBRUARI 2028.pdf"],["17B0YCXfiz8UYco0rQmOZ9Z7WFWVJQzbQ","WS_AZITHROMYCIN 7.5_ GRANULES_B4402268_JANUARI 2027.pdf"],["1_WqqN4VkVaL4qiAre6q1tfCQLplSh6b8","WS_AZITHROMYCIN DIHYDRATE_B4602521_JULI 2028.pdf"],["1LOktZxZ3gCTTikegFvOWRZwpEq9TKptn","WS_AZITROMYCIN DIHYDRATE_B4104676_SEPTEMBER 2026.pdf"],["1rmPd57UQCyXSPUsOtRcWgd7DzHfPOvCg","WS_BACITRACIN_B4500727_JUNI 2027.pdf"],["11PN4S0pvHLmNPNOP3rHZKkgoSrBd2tjQ","WS_BETAHISTIN DIMESILAT_B4446874_APRIL 2027.pdf"],["12yhTa2ewubZfLq4EkqkVqH9btEACY-JN","WS_BETAMETHASONE_B4446875_OKTOBER 2027.pdf"],["1khC-Tz72dJXWyQqH-RwdKTDjrJqiU4Th","WS_BISACODYL_B4305079_AGUSTUS 2026.pdf"],["1hdwFNGbdqDcgRTLVlPgJXlCKU6HlcQUA","WS_BISACODYL_B4501550_JULI 2027.pdf"],["1HDyYspZkKJB3YpCUH5ScRLRq_11QIU0L","WS_BISOPROLOL FUMARATE_B4446119_FEBUARI 2027.pdf"],["14cqarnBf2A45-oQKv3Tj2TTwDTIUEuUg","WS_BROMHEXIN HCL_B4501344_APRIL 2027.pdf"],["1_smHByMOejED2at3SKINn1JpLBJk-gtG","WS_CAFFEIN ANH_SEPTEMBER 2026.pdf"],["1AJZ66lm4P3C9_B3jeHht2OmJUeTbOVHP","WS_CANDESARTAN CILEXETIL_B4305864_NOVEMBER 2026.pdf"],["1xir21khp8SiE__Wi0vDxnDSqcQhdmmU7","WS_CANDESARTAN CILEXETIL_B4501543_APRIL 2027.pdf"],["14iwBZufE98Vku4Hm4vCDtd1njOLU8WPZ","WS_CAPSAICIN_B4405522_MARET 2027.pdf"],["1k3bBoLGneRCPqUj-X-uRFWa_4Mt-9u6X","WS_CEFADROXIL_B4502257_NOVEMBER 2027.pdf"],["1ryPSKXRUjZZ1gCEs_-GCi-r9EFz2v0-F","WS_CEFIXIME_B4503140_MARET 2028.pdf"],["1FiMwILL2yo-rPqbwWCxcZOiNe-pwJraV","WS_CEFROZIL_B4401076_NOVEMBER 2026.pdf"],["1Ankydb6tpzKlas7vbubhovUK2gbuThr1","WS_CEFTRIAXON SODIUM_B4402469_OKTOBER 2026.pdf"],["1_uVUlYhdNztHsIYLAjjbI4c_T-M91yFr","WS_CEFTRIAXONE SODIUM_B4604636_JUNI 2027.pdf"],["1B30iYiHiKDbR_qGTftqY32KNVdL1raHB","WS_CELECOXIB_B4509397_JULY 2027.pdf"],["1RC3l2bQiWyfCnqNFmqxqWFqs9KF2CpuS","WS_CELECOXIB_B4616866_JULI 2028.pdf"],["1R6ICehcwcHFGdi7URHexqQ-FAM3pJ7Z3","WS_CETIRIZINE HYDROCHLORIDE_B4502842_JUNE 2027.pdf"],["1ONKxO5352bD_G-KNeFETgpPJwhYF5pvM","WS_CHINCOCAINE HCL_B4406939_JULI 2027.pdf"],["1YGaflWmnK_EtfUfQXlM1N6EJdNZ2GPT7","WS_CHONDROITIN SULFAT SODIUM_B4305080_DESEMBER 2026.pdf"],["15djkzfHh_v9sLyb9pZ-a96Sv78HkxBHd","WS_CHONDROITIN SULFATE SODIUM_B4506426_JUNI 2028.pdf"],["16pLlu07xYkXOtZgvLd_O-OF-FffjUlHa","WS_CIPROFLOXACIN HCL_B4407600_DESEMBER 2026.pdf"],["1jbxtp5myihXpsAYjOMWQFZSCU-YgOtup","WS_CIPROFLOXACIN HCL_B4501327_DESEMBER 2027.pdf"],["1X1e_d_14iep_six1z-okMrihoeGdzd-B","WS_CIPROFLOXACIN LACTATE_B4501921_APRIL 2027.pdf"],["1579T5SuJ1bTKpUJSor4-xDfo8WL41t8h","WS_CITICOLINE SODIUM_B4539121_SEPTEMBER 2027.pdf"],["1FD8Cv04UXtsQy_DLOXH_wHEwJPKDZvl2","WS_CLINDAMYCIN HCL_B4406954_NOVEMBER 2026.pdf"],["1DoyWlvV5qWw-koTjoJUps4c0xl55FB-j","WS_CLINDAMYCIN HCL_B4406954_SEPTEMBER 2028.pdf"],["1eBo0wc2k8mg3Te0wGFp7Vc8OroMErhM6","WS_CLOBETASOL PROPIONATE_B4302819_JULI 2026.pdf"],["1FKCWT63HQ5WOpWTYZ1QiOXUgof_ZahQo","WS_CLOBETASOL PROPIONATE_B4405687_APRIL 2028.pdf"],["1xF8qSgyeecaoMvpjhoS2JINknh1QmxsU","WS_CLOPIDOGREL BISULFAT_B4446288_DESEMBER 2026.pdf"],["1-8gKaSc1px7OfGLZTTCxxHASHB6Uk4OH","WS_CYANOCOBALAMIN_B4442477_DECEMBER 2027.pdf"],["1IyBvMia3OX-64TblqiheJzq32MQ7Tk6d","WS_D-ALPHA TOCOPHEROL 1000 IU_B4515448_APRIL 2027.pdf"],["1SNcBYdkoRIYwtEYw_rsAQRVS1ibCLC4B","WS_D-ALPHA TOCOPHERYL SUCCINATE_B4405982_SEPTEMBER 2026.pdf"],["1B33TYjmzjyxTYMluITHmHCExdhs17gBl","WS_D-ALPHA-TOCOPHERYL ACID SUCCINATE_B4620271_JANUARI 2028.pdf"],["1m94vVTHBvP-_3J18u3l-q_fH-d0GkWEF","WS_D-GLUCOSAMIN HCl_B4202207_AGUSTUS 2026.pdf"],["1LaX7If3PKViJzGyKgbPfv9Emmg7aVdbO","WS_D-GLUCOSAMINE SULFAT_B4401856_JANUARI 2027.pdf"],["1p0hVDyDTEMKnjkiT8E14UMXSwh9VL56u","WS_DAPAGLIFLOZIN PROPANEDIOL_D55123004M2_NOVEMBER 2026.pdf"],["1YY3HQXdh0hXUd53_iZDm2WgLgUtuK7Sb","WS_DEXCHLORPHENIRAMINE MALEAT_B4401770_AGUSTUS 2028.pdf"],["1dEk6ahDiZtrCit9dTsuAYGeNkcYIJjYN","WS_DEXCHLORPHERAMINE MALETE_B4401770_OKTOBER 2026.pdf"],["19PYqlSrruLZsTCsJpvaWYJVBAPK9Pazt","WS_DEXKETOPROFEN TROMETAMOL_B4443287_FEBRUARI 2028.pdf"],["1u17jb2nPYhkkLKFfX1V4BPDuUNaQYN_Z","WS_DEXTROMETHORPHAN HBR_B4501817_SEPTEMBER 2027.pdf"],["1lkXICnrA9mcszIzK_dy8fI1K8XmpD_PC","WS_DICLOFENAC DIETHYLAMIN_B4206126_JANUARI 2027.pdf"],["1xsfxoq5FfS5Ca2GwIHoF1jIBSz8gWbdR","WS_DICLOFENAC POTASIUM_B4406219_OKTOBER 2026.pdf"],["1RuhbgZUzAHjjlqYjDnYtxobzcdkOa9I3","WS_DICLOFENAC POTASSIUM_B4549650_JANUARI 2028.pdf"],["11a2Mz42jBCYudA-2tzlv1DnKAD12tAtu","WS_DIMEHYLPOLYSILOXANE_B4535771_FEBRUARY 2027.pdf"],["1L404Qj6GYH7zK2WE_s5YyV4XVqDsxeZq","WS_DIMETHYLPOLYSILOXANE_B4616610_OKTOBER 2028.pdf"],["1APlzGR-f7p1ulXTOlbA46mn1vH0MphJF","WS_DIPHENHYDRAMINE HCL_B4005018_JANUARI 2027.pdf"],["1dMIKGcSbjOk5Z_mtYvOxaCy2oqueUfVr","WS_DIPHENHYDRAMINE HCL_B4400805_SEPTEMBER 2027.pdf"],["1OBJ4NaMM9UCk66P--l9Y2WtFiz87IEPK","WS_DOBUTAMINE HYDROCHLORIDE_B4600856_JANUARI 2028.pdf"],["1wri80ZMKPRT0fZMuV-yEeL10JH4l2sVY","WS_DOMPERIDON_B4302730_OKTOBER 2026.pdf"],["1g2wHgTVkkNRUCyEsKzDiGLCthTpEa1kz","WS_EMPAGLIFLOZIN_O4600023_APRIL 2028.pdf"],["13OZw9VUMJ0kEHPR0pe_IPbNYT3xD1x_8","WS_EMPAGLIFLOZIN_O4600023_MEI 2028.pdf"],["1NVFCSWtUW1b-1zGgH8oflcxzr6c0Ypn4","WS_ENTACAPONE_O4600075_OKTOBER 2028.pdf"],["1iODgF6WygYzFFLJBt_YlrUw8WfgW2DAl","WS_EPERISONE HCL_B4419108_SEPTEMBER 2026.pdf"],["1GPtth1xotNfEtX6T9WvLobilhOVDlL_g","WS_EPLERENONE_O4600064_SEPTEMBER 2028.pdf"],["132QkD3D8_hV-R94d7Bi6gy0Ed4QYcm1D","WS_ERDOSTEIN_B4519457_MEI 2027.pdf"],["1hRtDZHkud3Vaj05cq7Utk8YyooGEI2iP","WS_ERDOSTEIN_B4619052_JULI 2028.pdf"],["1-BTnnUPDJPt3MTe-je7Nm-fiQhe9Jd6z","WS_ESCITALOPRAM OKSALAT_B4203862_OKTOBER 2026.pdf"],["1WkdbHxjCXfyBNG9oMCNRLpcxJxgH2I0n","WS_ESCITALOPRAM OXALATE_B4505226_OKTOBER 2028.pdf"],["16ffzz5ScUIEMcyDTKrUcYEFdSpx9tJhe","WS_ETORICOXIB_B4502573_SEPTEMBER 2028.pdf"],["1huYsWjlA7Km5LVaoI2eivK4SeAXHBhmH","WS_ETORIXOCIB_B4324785_OKTOBER 2026.pdf"],["1wnRMIRwoiSxP_BG0aA6F0Bzo4w4BTC6y","WS_EZETIMIBE_O4600055_JULI 2028.pdf"],["1cZvlP5sCVHiV9BtjmZj_tXe9sA1gC3yT","WS_FAMOTIDIN_B4100910_SEPTEMBER 2026.pdf"],["1JZAPLS5BgHSivkmqvvlj2dh_yK9rWdL0","WS_FAMOTIDINE_B4602871_AGUSTUS 2028.pdf"],["1jUZ9gCHOwOLzz2xU7h1P2ovxHSUDYe-y","WS_FENOFIBRATE_B4502104_MEI 2027.pdf"],["1P6610eQ9E0KQllQeZCum8YrfBN3uHu6W","WS_FINERENON_O4600046_NOVEMBER 2027.pdf"],["1-mjw2GVFXbPY6lozMb4SbtWfYmCIxjQr","WS_FLUCONAZOLE_B4523095_JULY 2027.pdf"],["1Xa4NAfnYyLgANCqYByqytTl1GWR9V5ki","WS_FLUNARIZIN DIHCL_B4438454_JANUARI 2027.pdf"],["1Wu4a1BiMDctqdoj1Czsiwllkfl9TxAhx","WS_FLUNARIZINE DIHCL_B4612189_SEPTEMBER 2028.pdf"],["1pYp4WxpPma6dXxK9rayT3g9LQKhXoq7V","WS_FLUOXETIN HCL_B4602297_JUNI 2028.pdf"],["13j7DIMb4iH7wCx4dQal3dAgebZV6xLXm","WS_FLUOXETINE HCL_B4304612_AGUSTUS 2026.pdf"],["13BLotGooHt4R-BAU17RQipjuMK7c8DmP","WS_FLUVOXAMINE MALEATE_O4600079_NOVEMBER 2028.pdf"],["1y6TzM-o8gCNUI7x6K4aSAtFYnM3YPHJE","WS_FOLIC ACID_B4009945_NOVEMBER 2026.pdf"],["1wN0fxRiP1qTEfBcebYtPNN8mxNvSc_C1","WS_GLIMEPIRID_B4201382_OKTOBER 2026.pdf"],["1DNKyFCtq4KaWJFjJTv19eqN3hADi5IR1","WS_GLIMEPIRIDE_B4501574_JULI 2028.pdf"],["1yvMqletYKygR9_xf28TpAZ1IVMZMzSq3","WS_GLUCOSAMINE HCL_B4601486_AGUSTUS 2028.pdf"],["1W9UURz770m4KggyVrj3Onx-dzuaijQxJ","WS_GRANISETRON HCL_B4340346_AGUSTUS 2026.pdf"],["1zTYFSmIGn8vkT6C75eym6JJXzBuwT6Ni","WS_GRANISETRON HCL_B4521560_FEBRUARI 2027.pdf"],["1Jh5vMT6BnrVxFZ-VqB0G6sjs3IKzvBH1","WS_GUAIFENESIN_B4405239_NOVEMBER 2026.pdf"],["1o_F2qk_EfJbQS1VUDz7kEJkH94FDRE8j","WS_GUAIFENESIN_B4602280_NOVEMBER 2028.pdf"],["1mbr3TLyv_SLuVB5lxzPQzax3ltQSUy4o","WS_GUMEPIRID_B4201382_OKTOBER 2026.pdf"],["199LIDAWmdGkC6pg-EN0FKd6bposaDguj","WS_HYDROCORTISONE_B4407514_MARET 2027.pdf"],["1zWJoFpLDZVnnFMyMAdtIklXusTIqC_Wd","WS_HYOSCINE-N-BUTYLBROMIDE_B4501141_JUNI 2027.pdf"],["1W0w5ENyCxiCSr918FxJlXcskJqyrYNlT","WS_IBUPROFEN_B4500749_MARET 2027.pdf"],["1V6q6G-b6gWayEk2IE4-zyybJ4OXxT_lz","WS_IBUPROFEN_B4505362_NOVEMBER 2027.pdf"],["1qXqg-Z1hwmIL0stc9CLH19m4xGlxxlU9","WS_KETOROLAC TROMETAMIN_B4553034_NOVEMBER 2028.pdf"],["1n4xhnFJ21qO7IaHS0rJLYRZQXKVCMTuY","WS_KETOROLAK TROMETHAMINE_B4219191_29 NOVEMBER 2026.pdf"],["10WYahooe_3S9i9W0tCuhcKWqJlC8fX4R","WS_L-CYSTEIN_B4434431_FEBUARI 2027.pdf"],["1t4leawRvYxdGbhd8dV6E1NFymAtWfHs8","WS_L-CYSTEINE HCL_B4543120_DESEMBER 2026.pdf"],["1XxfvlCaR-9t4eAULAYBQ3Bv4DqMMSi2E","WS_L-GLUTATHIONE_B4545956_MARET 2028.pdf"],["1qgdl63tukfrH3JIonY2yG9qnUag0IWOe","WS_LAMOTRIGIN_B4405248_DESEMBER 2027.pdf"],["1hnd1dm0j12v9lNpPXrgIq65Drh0lv-Cy","WS_LANSOPRAZOL PELLET 8.5__B4401407_MEI 2027.pdf"],["1aDfLxBnDM2bM_4PiV4am6dstVF-8XGZ2","WS_LEVETIRACETAM_B4405675_FEBUARI 2027.pdf"],["1_LVDdg5eVEamJW8vX10OUJWouyiFG-3q","WS_LEVETIRACETAM_B4505917_FEBRUARI 2028.pdf"],["1YNaCa5ZaDXo9gjBHgpc4Ny7UlIMuT6z9","WS_LEVOCETIRIZINE DIHYDROCHLORIDE_B4305064_AUGUST 2027.pdf"],["1BSrtAQxpx3rkLi0KF0yWcr9G3YMbVn9P","WS_LEVODOPA_O4600072_OKTOBER 2028.pdf"],["1KzuFTreZe6CXsrsJRTvMd3TbRhn7H-JL","WS_LEVOFLOXACIN HEMIHYDRATE_B4501369_SEPTEMBER 2028.pdf"],["1gZgjKZoeYuYfzXxCBHCxkwmsT42lD-7W","WS_LEVOFLOXACIN HENIHIDRAT_B4302454_AGUSTUS 2026.pdf"],["1nYJMAcve4jvhVQkhAMtBYcx-0Y1tnCcF","WS_LIDOCAINE_B4433832_FEBUARI 2027.pdf"],["1tHWv2_6TzL5cph30bvYRuMeFcss5UklF","WS_LINCOMYSIN HCl_B4424274_NOVEMBER 2026.pdf"],["1YpjDX8eE7aiG-GHTot8tvFu38nZ4lwBe","WS_LOPERAMIDE HCL_B4505211_APRIL 2028.pdf"],["1D15MABOfZLrkibIoSv3sIbbywGZv6tSZ","WS_LOPERAMIDE HYDROCHLORIDE_B4204290_DESEMBER 2026.pdf"],["1eoqAZ4sIVMwJZb9XYS0KsVapW1Awdb-s","WS_LORATADIN_B4305683_SEPTEMBER 2026.pdf"],["1T557fmil5YY6n6kU6lMNX4o_e8apBLT9","WS_LORATADINE_B4506269_SEPTEMBER 2028.pdf"],["14aVp9TtShSddEhDSZMuMANL4yCw28SwQ","WS_MEBENDAZOLE_B4502085_MEI 2027.pdf"],["1PLXIdmyQSUDmi5GW-PC1AioqkAJdT5F-","WS_MECOBALAMIN_B4303720_JANUARI 2027.pdf"],["1xpuTMzxOO2WZqKXqR9VjY-aFPcxbut3g","WS_MEFENEMIC ACID_B4528160_NOVEMBER 2027.pdf"],["1Wu04cnFMdJkMba1BrBN7evQqXwQrDfNR","WS_MELATONIN_B4405876_JUNI 2027.pdf"],["1eb3jwwt2fKppf3ET6CTsfAM0YhikwV3Z","WS_MELOXICAM_B4442478_FEBUARI 2027.pdf"],["1DnFUmfUQN-VVlTInZRvr5KgsE5yjgQi3","WS_MESALAMINE_O4600056_JULI 2028.pdf"],["1bH_9ZqghR-DrP9kzzhAps4hRcjSXK-BY","WS_METFORMIN HCL_B4500677_JUNI 2027.pdf"],["1pliAD-YIfVjhYOgnerk68H1xthF3APie","WS_METHISOPRINOL_B4503760_AUGUST 2027.pdf"],["1zt4PrbXgAakAKOw5X3Vkx5q_Q-vNaLHP","WS_METHYL PARABEN (SERVIN)_B4504747_DESEMBER 2027.pdf"],["1KGkFAS1uicLOxy6yGJBrAtd6ENyn8QMc","WS_METHYLPREDNISOLONE_B4405523_FEBRUARI 2027.pdf"],["1YD_ZiIU1cjjWaGVGYFLzDZi1AlFke36T","WS_METHYLPREDNISOLONE_B4503017_JULI 2028.pdf"],["1nNeZhf7jyNm5uEc22CARB4w23-9UnQoC","WS_METIL PREDNISOLON_B4405523_FEBUARI 2027.pdf"],["138d39FlcKLLkJHUI15WdsllQYNlkbETc","WS_METIL SALISILAT_B4305989_JANUARI 2027.pdf"],["1HUJCYYvyosglNUXx61A43E8s1WsGNXLC","WS_METRONIDAZOLE_B4407588_JULI 2027.pdf"],["1fu-pKajX9sncgWI68MyuJsEMnNQb34S8","WS_MICONAZOL NITRAT_B4103283_NOVEMBER 2026.pdf"],["1LfyXGpmMEWsR777A6GT9SLvCkecq9kJm","WS_MICONAZOLE NITRATE_B4406295_NOVEMBER 2028.pdf"],["1ng5n0_FDjRX_dQ0OlDaMXuD4XoBGwTCn","WS_MOMETASONE FUROATE_B4448587_APRIL 2027.pdf"],["1GqoiTaB1Uza4ccun8EGsrl6oFEbai13x","WS_MOXIFLOXACIN HYDROCHLORIDE_B4502255_JULY 2027.pdf"],["1g7mfbqGdEDs112-F-TtSFEIW93VDmUW7","WS_MOXIFLOXACIN HYDROCHLORIDE_B4523095_JULY 2027.pdf"],["1OLHi-AtNvBsJs4gm07BznUhgVqBy5Yy5","WS_MUPIROCIN CALCIUM_B4407665_MEI 2027.pdf"],["1kHlBXRg77U3HBueFUYxIRJWWhH08QwLF","WS_N-ACETYL-L-CYSTEINE_B4200291_DESEMBER 2026.pdf"],["1_qgoMMbEUFfdbGp6Bl9FzX0Z-_tMoNPr","WS_N-ACETYL-L-CYSTEINE_B4504733_DESEMBER 2027.pdf"],["1gkWt-BdOUr0kT2MMJ9uU2M6livewtSnI","WS_NEOMYCIN SULFATE_B4435318_MEI 2027.pdf"],["1dE4RRq3phFzauogBjVAa094VY_F9pVt8","WS_NIACINAMIDE_B4511396_JUNI 2027.pdf"],["1bcLsNEW99KaRGPwFe622-5Ftsr-Fgyqz","WS_NICARDIPINE HYDROCHLORIDE_B4038717_SEPTEMBER 2027.pdf"],["1XpkpwWAqya3XWqHlVbEiEXiOxQhDit5B","WS_NOREPINEPHRINE BITARTRATE_B4624241_DESEMBER 2027.pdf"],["1dz2RGcuzioTtahBV8VyuHb-jT_iyEcu9","WS_NORETHISTERONE_B4501718_AUGUST 2027.pdf"],["115LKwlX4gm-T9pqaYJ2JGcV15uePo6ov","WS_NYSTATIN IU_B4302988_SEPTEMBER 2026.pdf"],["1D6xS1XnvN3XGDnjapWqI2nxZ2K75qDiE","WS_OLANZAPINE_B4502690_MEI 2028.pdf"],["1k9_PWiv6njkIq2PxHv5NWo-rhLjbpRm-","WS_OMEPRAZOL PELLET 8.5__B4401854_MEI 2027.pdf"],["1Gvs5jGP5svo8nCKl8Z74Z6FGY2nQEw3y","WS_OMEPRAZOLE SODIUM STERILE_B4400813_JULY 2026.pdf"],["13zBDIX0DiLqck1iw3LiXkPvCWCwoFgqa","WS_ONDANSETRON HCl_B4401685_MARET 2027.pdf"],["18BHRYZxdG-UOY1I7q92rZRfRYXJVo3NX","WS_ONDANSETRON HCL_B4505918_APRIL 2028.pdf"],["1KHSpifYbUfncTC9BVHOJNvJaPavcDu2S","WS_OXOMEMAZINE HCL_B4404155_DESEMBER 2026.pdf"],["1kRFT_VhTjZCT5Ldkuy-fUzTwpipaKpdi","WS_OXOMEMAZINE_B4404155_SEPTEMBER 2026.pdf"],["1UH73eZFqFpZwZNnh9Eu75ZCT0rm5yVmb","WS_PALBOCICLIB_O4600053_JULI 2028.pdf"],["1cGh6-eVngRGFTy1CaKNSynCAuTzXEiiD","WS_PARACETAMOL MICRONIZED_B4401371_APRIL 2027.pdf"],["1ra_q4LTIyamDznwXuyHCfDI4JsGcS70p","WS_PARACETAMOL MICRONIZED_B4500080_SEPTEMBER 2027.pdf"],["1PQxBi1ENv5W110aUebnDGypT_FiED_vj","WS_PARACETAMOL_B4401371_OKTOBER 2026.pdf"],["1rz2NA7tcAraHWdeSV7d2ndhik8qVX34M","WS_PHENOXYETHANOL_B4305274_OKTOBER 2026.pdf"],["1W3D8XH_e7t0e6PTCcdRzBvR9CwTj7rA1","WS_PHENOXYETHANOL_B4505236_JUNI 2028.pdf"],["1CdnwF0Gcg4IBTi5gPUB-_ttw_wu_6HrG","WS_PIOGLITAZONE HCL_B4435346_APRIL 2028.pdf"],["1DQmhkf1wld50Mjofh9miMdJXuKF1pGfd","WS_PIOGLITAZONE_B4419121_JULI 2026.pdf"],["1-m9OryWVhQQJNmaaPhn2UUjkk8riNMhI","WS_PIROXICAM MICRONIZED_B4407515_MARET 2027.pdf"],["1_aiVJRoCQf8IpOwc_f9FHSzws-Vho0K0","WS_POLICRESULEN 50__B4519115_MAY 2027.pdf"],["1L4e8pX6GHgc1pHiTUKUVM_1f2e6NP820","WS_POLICRESULEN EX RENAN_B4305427_JULI 2026.pdf"],["1xH2C75Jl27eBwWFHShrZTDnvf1GV1j-J","WS_POLYETHYLENE GLYCOL 3350_O4500140_NOVEMBER 2026.pdf"],["1T5SP8VQUAhWzSpNg7f0foqMprgJH6r4O","WS_POLYMIXIN B SULFATE_B4449099_JUNE 2027.pdf"],["1vabxCJKnCjewx02WalpZssRtI4TNrlmF","WS_POTASSIUM SORBATE_B4501700_AUGUST 2027.pdf"],["1FEzehl2aIPlFlq5vOGX5x9-vcxVOtaiK","WS_PRASUGREL HCL_O4600060_JANUARI 2028.pdf"],["1Tp4HqNX9EqyK5THOfB5s2v66Z_Rtry9t","WS_PREMIXED SQUALENE OIL_B4107273_JULI 2026.pdf"],["1kJLWYFQavVh-9GoOeGw4mcKcPYANjhkV","WS_PROBEN_B4601506_MEI 2028.pdf"],["184JuvxRVIU1-Oo184cO5S3uqrvDRW4iV","WS_PROPYLPARABEN_B4501880_JULY 2027.pdf"],["1b4LYNrAKM4xh3ku-Zr7SDx_AuoFJRuqB","WS_PSEUDOEPHEDRINE HCL_B4205599_JANUARI 2027.pdf"],["1nVC4Ii8bdgMzkv5eQweoEYqOsA1kkF-W","WS_PSEUDOEPHEDRINE HYDROCHLORIDE_B4302295_JULY 2027.pdf"],["1XJN2SSy3EalkVk_QKWWoW8TJIB6m2mAB","WS_PYRIDOXINE HCL_B4412082_FEBUARI 2027.pdf"],["1_GA9KoUxiS6lfB2aFflm8DJ4L0O_YKnw","WS_REBAMIPIDE_B4519453_AGUSTUS 2027.pdf"],["1lSa7c2wXo675WzZbtOJH7T-93AUWUea9","WS_REBAMIPIDE_B4611617_JUNI 2028.pdf"],["1LfSEIz2rbmEMkdZolgIpyOfgMFkUKSKr","WS_RISPERIDON_B4402849_NOVEMBER 2026.pdf"],["1S4sj94pTpiXnbo7CLxYPIcS3ma5UcZHF","WS_RISPERIDONE_B4407763_NOVEMBER 2028.pdf"],["1RcC_vJiMIWIXnNNP4lVecZ8uW3lipVmg","WS_RIVAROXABAN_571922006M_OKTOBER 2026.pdf"],["1k6hdoay97eLWzJJpFWk7Jikcpi1rt-3x","WS_ROCURONIUM BROMIDE_B4239823_OKTOBER 2026.pdf"],["1rMGRwczSFzlEHbYpTKzrheOMREclcgoY","WS_ROCURONIUM BROMIDE_B4546038_OKTOBER 2028.pdf"],["1QGP_J9xmkhqpK5e4oMISdT1A_LerB3Ay","WS_ROSUVASTATIN CA_B4305240_SEPTEMBER 2026.pdf"],["1saP37HfEULYpkE3sHcWHTCKp_fiFzoGb","WS_ROSUVASTATIN CA_B4500056_AGUSTUS 2028.pdf"],["1q8ZtLQG_TtyBaZq2C6pqvRJ8TAr7i2w4","WS_SALBUTAMOL SULPHATE_B4105966_OKTOBER 2026.pdf"],["17sjzJInBMWwD55r4L8_OssxsGMQlpCcu","WS_SALBUTAMOL SULPHATE_B4504209_JANUARI 2028.pdf"],["1qKB-ZoU1j2uCrgaaGjgnVyiN_-8sb1ro","WS_SERTRALIN HCL_B4426834_DESEMBER 2026.pdf"],["1BFM4wZDBTNAAN27bNqE2GUKZXWlSKG6x","WS_SILDENAFIL CITRATE_B4516705_NOVEMBER 2027.pdf"],["1J-Xz3tMJ33WHV_cEj08g0Io9tZ9fnL6X","WS_SIMETHICONE_B4417784_FEBRUARI 2027.pdf"],["1dx-tuuzi1rl0ZcIZTZrQ5gN2XJVv18kr","WS_SIMVASTATIN_B4406586_JANUARI 2027.pdf"],["1zr8QC220-MnvNjzfmgiUwjB0bQfzcgcz","WS_SODIUM BENZOATE_B4602514_JANUARI 2028.pdf"],["1wMtrcXIKEQHWgsA8wjJ_SLNVUYAZyz0r","WS_TADALAFIL_B4208841_OKTOBER 2026.pdf"],["1qc4X5GS3QzXirYRwrWaqNB7gts8HHVkx","WS_TADALAFIL_B4402309_MAY 2027.pdf"],["1n18noCGRsQzxxIFOqKh7PQyF8DGMeFBr","WS_THEOPHYLLINE_B4501094_FEBRUARI 2028.pdf"],["1M8_YPzXpQGF16atcYxRCqgMZiWHLcBRi","WS_THIAMINE MONONITRATE_B4521132_MARET 2027.pdf"],["1GB564x2iqt0KVVfxWluHGbAWt5jNy4_U","WS_TRAMADOL HCL_B4531867_OCTOBER 2027.pdf"],["16xFBNs11OZpj_XwaPMEv67-dYdC1nYN3","WS_TRIAMCINOLONE_B4205983_MEI 2027.pdf"],["1niet-W7PFGfUqkgn40oeGe0Vq1dFTnAK","WS_TRIAMCINOLONE_B4406655_JANUARI 2028.pdf"],["1VVeTGDiMCvct6h_1MptfwLhx-qyx9LN4","WS_TRIFLUOPERAZINE HCl_B4206929_NOVEMBER 2026.pdf"],["1TeS8O9XT2Ucc1pQi4DR2ew3Nuiei1N-m","WS_TRIFLUOPERAZINE HCL_B4505992_NOVEMBER 2028.pdf"],["1lic6AvA-PjbBjQCmHnSTjDK_RViO5ONN","WS_TRIPROLIDINE HCL_B4402153_NOVEMBER 2026.pdf"],["1H2mEl7W4EjuSCysOQrDniCQ3mPQoqeOd","WS_TRIPROLIDINE HCL_B4503169_NOVEMBER 2028.pdf"],["1KR28I6yVn188Z1mSTsTKmdr-cCm2-BQN","WS_VALPROIC ACID_B4500353_APRIL 2028.pdf"],["1RF1y4jMUxrMh-RetKIBbIgUr6iwJL6Cn","WS_VONOPRAZAN FUMARATE_O4600006_JULY 2027.pdf"]];
+const COA_WS_DB = { status: 'idle', items: [], error: '', forId: '', source: '' };
+
+function parseDriveFolderIdFromInput(v){
+  const s = String(v || '').trim();
+  const m = s.match(/\/folders\/([a-zA-Z0-9_-]{15,})/) || s.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+  if (m) return m[1];
+  return /^[a-zA-Z0-9_-]{15,}$/.test(s) ? s : '';
+}
+function getCoaWsFolderId(){
+  return (lsGet('andev_coa_ws_folder_id') || '').trim() || DEFAULT_COA_WS_FOLDER_ID;
+}
+function setCoaWsFolderId(id){
+  const clean = String(id || '').trim();
+  if (clean && clean !== DEFAULT_COA_WS_FOLDER_ID) lsSet('andev_coa_ws_folder_id', clean);
+  else lsDel('andev_coa_ws_folder_id');
+  Object.assign(COA_WS_DB, { status: 'idle', items: [], error: '', forId: '', source: '' });
+}
+
+function parseCoaWsFile(id, rawName){
+  const fileName = String(rawName || '').trim();
+  const base = fileName.replace(/\.pdf$/i, '').trim();
+  const lsaMatch = base.match(/(?:^|[\s_-])([A-Z]{1,4}\d{4,}[A-Z0-9]*)(?:$|[\s_-])/i);
+  const lsa = lsaMatch ? lsaMatch[1].toUpperCase() : '';
+  const parts = base.replace(/^WS[_\s-]+/i, '').split('_').map(s => s.trim()).filter(Boolean);
+  let name = parts[0] || base;
+  let ed = '';
+  if (parts.length >= 3 && lsa){
+    const lsaIdx = parts.findIndex(p => p.toUpperCase().includes(lsa));
+    if (lsaIdx > 0){
+      name = parts.slice(0, lsaIdx).join(' ');
+      ed = parts.slice(lsaIdx + 1).join(' ');
+    }
+  } else if (parts.length === 2 && !lsa){
+    ed = parts[1];
+  }
+  return { id, fileName, name, lsa, ed };
+}
+
+function ensureCoaWsFallbackLoaded(){
+  const fid = getCoaWsFolderId();
+  if (COA_WS_DB.items.length && COA_WS_DB.forId === fid) return COA_WS_DB.items;
+  if (fid === DEFAULT_COA_WS_FOLDER_ID && COA_WS_FALLBACK_INDEX.length){
+    COA_WS_DB.items = COA_WS_FALLBACK_INDEX.map(([id, name]) => parseCoaWsFile(id, name));
+    COA_WS_DB.forId = fid;
+    COA_WS_DB.status = 'ready';
+    COA_WS_DB.source = 'index';
+  }
+  return COA_WS_DB.items;
+}
+
+async function loadCoaWsDb(force = false){
+  const fid = getCoaWsFolderId();
+  if (!force && COA_WS_DB.forId === fid && COA_WS_DB.status === 'ready' && COA_WS_DB.source === 'live'){
+    return COA_WS_DB;
+  }
+  if (!force) ensureCoaWsFallbackLoaded();
+  COA_WS_DB.status = 'loading';
+  COA_WS_DB.error = '';
+  COA_WS_DB.forId = fid;
+  refreshStdDbPicker();
+  try {
+    const res = await call(DRIVE, 'list_folder', { folderId: fid, mimeType: 'application/pdf' });
+    const files = (res && Array.isArray(res.files)) ? res.files : [];
+    const items = files.filter(f => f && f.id && f.name).map(f => parseCoaWsFile(f.id, f.name));
+    if (COA_WS_DB.forId !== fid) return COA_WS_DB;
+    Object.assign(COA_WS_DB, { status: 'ready', items, source: 'live', error: '' });
+  } catch(err){
+    if (COA_WS_DB.forId !== fid) return COA_WS_DB;
+    if (fid === DEFAULT_COA_WS_FOLDER_ID && COA_WS_FALLBACK_INDEX.length){
+      const items = COA_WS_FALLBACK_INDEX.map(([id, name]) => parseCoaWsFile(id, name));
+      Object.assign(COA_WS_DB, { status: 'ready', items, source: 'index', error: '' });
+    } else {
+      Object.assign(COA_WS_DB, { status: 'error', error: err.message || String(err), items: [], source: '' });
+    }
+  }
+  refreshStdDbPicker();
+  return COA_WS_DB;
+}
+
+function searchCoaWsDb(q){
+  const items = ensureCoaWsFallbackLoaded();
+  const terms = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = terms.length
+    ? items.filter(it => `${it.fileName} ${it.name} ${it.lsa} ${it.ed}`.toLowerCase().includes(terms[0]) && terms.every(t => `${it.fileName} ${it.name} ${it.lsa} ${it.ed}`.toLowerCase().includes(t)))
+    : items;
+  return hits.slice(0, 60);
+}
+
+function findMatchingCoaWs(lsa, stdName){
+  const items = ensureCoaWsFallbackLoaded();
+  if (!items.length) return [];
+  const normLsa = String(lsa || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (normLsa.length >= 4){
+    const byLsa = items.filter(it => {
+      const fNorm = it.fileName.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      return fNorm.includes(normLsa);
+    });
+    if (byLsa.length) return byLsa;
+  }
+  const normName = String(stdName || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (normName.length >= 4){
+    const words = normName.split(' ').filter(w => w.length >= 3);
+    if (words.length){
+      const byName = items.filter(it => {
+        const hay = it.fileName.toLowerCase();
+        return words.every(w => hay.includes(w));
+      });
+      if (byName.length) return byName.slice(0, 6);
+    }
+  }
+  return [];
+}
+
+function makeCoaPreviewBtn(coaItem, label = 'Preview CoA'){
+  const isAct = PDF_PREVIEW.active && PDF_PREVIEW.mode === 'drive' && PDF_PREVIEW.driveId === coaItem.id;
+  return h('button', {
+    type: 'button',
+    class: 'pdf-preview-btn is-xs' + (isAct ? ' is-active' : ''),
+    'data-drive-id': coaItem.id,
+    title: 'Preview CoA di panel kanan: ' + coaItem.fileName,
+    onclick: e => {
+      e.preventDefault(); e.stopPropagation();
+      openDrivePdfPreview(coaItem.id, coaItem.fileName, 'CoA WS');
+    }
+  }, label);
+}
+
 let _stdDbPickerRefresh = null;
 function refreshStdDbPicker(){ if (typeof _stdDbPickerRefresh === 'function') _stdDbPickerRefresh(); }
 
@@ -3857,18 +4026,63 @@ function buildStdDbPicker(){
   const p = S.params;
   S._stdDbKind = S._stdDbKind || (p.stdSource === 'RS' ? 'RS' : 'WS');
   const kind = S._stdDbKind;
+  ensureCoaWsFallbackLoaded();
   const listBox = h('div');
   const statusLine = h('span', { class: 'small muted' });
   const searchInp = h('input', {
-    type: 'text', placeholder: `Cari nama zat aktif / kode / no. ${kind === 'WS' ? 'LSA' : 'lot'}…`,
+    type: 'text',
+    placeholder: kind === 'COA_WS'
+      ? 'Cari file CoA WS (nama zat aktif / no. LSA / ED)…'
+      : `Cari nama zat aktif / kode / no. ${kind === 'WS' ? 'LSA' : 'lot'}…`,
     value: S._stdDbQuery || '', style: 'flex:1;min-width:200px',
-    onfocus: () => { loadStdDb(kind); },
+    onfocus: () => {
+      if (kind === 'COA_WS') loadCoaWsDb(false);
+      else { loadStdDb(kind); if (kind === 'WS') loadCoaWsDb(false); }
+    },
     oninput: e => { S._stdDbQuery = e.target.value; drawList(); }
   });
 
   function drawList(){
-    const st = STD_DB[kind];
     listBox.innerHTML = '';
+    if (kind === 'COA_WS'){
+      const st = COA_WS_DB;
+      if (st.status === 'loading' && !st.items.length){ statusLine.textContent = 'Memuat folder CoA WS…'; return; }
+      if (st.status === 'error'){
+        statusLine.textContent = '';
+        listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Gagal memuat folder CoA WS: ${st.error}`));
+        return;
+      }
+      statusLine.textContent = `${st.items.length} file PDF · COA WS NEW${st.source === 'live' ? ' (live)' : ''}`;
+      const q = (S._stdDbQuery || '').trim();
+      if (!q){
+        listBox.append(h('div', { class: 'small muted', style: 'margin-top:6px' },
+          'Ketik nama zat aktif atau No. LSA untuk mencari & membuka pratinjau CoA WS di panel sebelah kanan. ',
+          h('a', { href: `https://drive.google.com/drive/folders/${getCoaWsFolderId()}`, target: '_blank', rel: 'noopener', class: 'link small' }, 'Buka Folder Drive ↗')
+        ));
+        return;
+      }
+      const hits = searchCoaWsDb(q);
+      if (!hits.length){ listBox.append(h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Tidak ada file CoA WS yang cocok.')); return; }
+      listBox.append(h('div', { class: 'stddb-list' },
+        h('table', null,
+          h('thead', null, h('tr', null,
+            h('th', null, 'Dokumen CoA WS'), h('th', null, 'No. LSA'), h('th', null, 'ED'), h('th', null, 'Pratinjau')
+          )),
+          h('tbody', null, hits.map(it => h('tr', {
+            class: 'pick', title: 'Klik untuk membuka pratinjau CoA di panel kanan',
+            onclick: () => openDrivePdfPreview(it.id, it.fileName, 'CoA WS')
+          },
+            h('td', null, h('b', null, it.name), h('div', { class: 'small muted', style: 'font-size:10.5px' }, it.fileName)),
+            h('td', null, it.lsa || '–'),
+            h('td', null, it.ed || '–'),
+            h('td', null, makeCoaPreviewBtn(it, 'Preview'))
+          )))
+        )
+      ));
+      return;
+    }
+
+    const st = STD_DB[kind];
     if (st.status === 'loading'){ statusLine.textContent = 'Memuat database…'; return; }
     if (st.status === 'error'){
       statusLine.textContent = '';
@@ -3885,32 +4099,43 @@ function buildStdDbPicker(){
       h('table', null,
         h('thead', null, h('tr', null,
           h('th', null, 'Kode'), h('th', null, 'Nama'), h('th', null, kind === 'WS' ? 'LSA' : 'Lot'),
-          h('th', null, kind === 'WS' ? 'Potensi AS IS' : 'Sumber'), h('th', null, 'ED'), h('th', null, 'Status')
+          h('th', null, kind === 'WS' ? 'Potensi AS IS' : 'Sumber'), h('th', null, 'ED'), h('th', null, 'Status'),
+          kind === 'WS' ? h('th', null, 'CoA') : null
         )),
-        h('tbody', null, hits.map(it => h('tr', { class: 'pick' + (it.warn ? ' is-warn' : ''), title: 'Klik untuk memilih', onclick: () => {
-          if (it.warn && !confirm(`Status standar ini "${it.status}". Tetap gunakan?`)) return;
-          applyStdDbItem(it);
-        } },
-          h('td', null, it.sub ? `${it.kode}-${it.sub}` : it.kode),
-          h('td', null, it.name),
-          h('td', null, it.lot),
-          h('td', null, kind === 'WS' ? (it.potency || '–') : (it.manufacturer || '–')),
-          h('td', null, it.ed || '–'),
-          h('td', null, it.status ? h('span', { class: 'badge small ' + (it.warn ? 'err' : (/AKAN ED/i.test(it.status) ? 'warn' : 'ok')) }, (it.warn ? '⚠ ' : '') + it.status) : '–')
-        )))
+        h('tbody', null, hits.map(it => {
+          const coaHits = kind === 'WS' ? findMatchingCoaWs(it.lot, '') : [];
+          return h('tr', { class: 'pick' + (it.warn ? ' is-warn' : ''), title: 'Klik untuk memilih', onclick: () => {
+            if (it.warn && !confirm(`Status standar ini "${it.status}". Tetap gunakan?`)) return;
+            applyStdDbItem(it);
+          } },
+            h('td', null, it.sub ? `${it.kode}-${it.sub}` : it.kode),
+            h('td', null, it.name),
+            h('td', null, it.lot),
+            h('td', null, kind === 'WS' ? (it.potency || '–') : (it.manufacturer || '–')),
+            h('td', null, it.ed || '–'),
+            h('td', null, it.status ? h('span', { class: 'badge small ' + (it.warn ? 'err' : (/AKAN ED/i.test(it.status) ? 'warn' : 'ok')) }, (it.warn ? '⚠ ' : '') + it.status) : '–'),
+            kind === 'WS' ? h('td', null, coaHits.length ? makeCoaPreviewBtn(coaHits[0], 'CoA') : h('span', { class: 'small muted' }, '–')) : null
+          );
+        }))
       )
     ));
   }
 
-  // Pengaturan link database (bisa diganti saat file tahun baru dibuat)
+  // Pengaturan link database RS / WS / Folder CoA WS
   const linkInputs = {};
+  const coaFolderInp = h('input', {
+    type: 'text',
+    value: `https://drive.google.com/drive/folders/${getCoaWsFolderId()}`,
+    style: 'font-family:monospace;font-size:11.5px'
+  });
   const settings = h('details', { style: 'margin-top:8px' },
-    h('summary', { class: 'small muted', style: 'cursor:pointer' }, 'Atur link spreadsheet database RS / WS'),
+    h('summary', { class: 'small muted', style: 'cursor:pointer' }, 'Atur link database RS / WS / Folder CoA WS'),
     h('div', { class: 'grid', style: 'grid-template-columns:1fr;margin-top:6px' },
       ['WS', 'RS'].map(k => {
         linkInputs[k] = h('input', { type: 'text', value: `https://docs.google.com/spreadsheets/d/${getStdDbId(k)}/edit`, style: 'font-family:monospace;font-size:11.5px' });
         return h('label', { class: 'f' }, `Link ${STD_DB_LABEL[k]}`, linkInputs[k]);
       }),
+      h('label', { class: 'f' }, 'Link Folder CoA WS (Google Drive)', coaFolderInp),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn small primary', onclick: () => {
           for (const k of ['WS', 'RS']){
@@ -3918,15 +4143,23 @@ function buildStdDbPicker(){
             if (!id){ alert(`Link ${k} tidak valid.`); return; }
             if (id !== getStdDbId(k)) setStdDbId(k, id);
           }
+          const fid = parseDriveFolderIdFromInput(coaFolderInp.value);
+          if (!fid){ alert('Link Folder CoA WS tidak valid.'); return; }
+          if (fid !== getCoaWsFolderId()) setCoaWsFolderId(fid);
           renderParams();
         } }, 'Simpan Link'),
         h('button', { type: 'button', class: 'btn small', onclick: () => {
-          setStdDbId('RS', ''); setStdDbId('WS', ''); renderParams();
+          setStdDbId('RS', ''); setStdDbId('WS', ''); setCoaWsFolderId(''); renderParams();
         } }, 'Kembalikan ke Default'),
         h('span', { class: 'small muted' }, 'Database hanya dibaca, tidak pernah ditulis.')
       )
     )
   );
+
+  // Auto-match CoA WS dari No. LSA / Nama Standar yang aktif saat ini
+  const matchedCoas = (p.stdSource !== 'RS' && (p.stdLsa || p.stdName))
+    ? findMatchingCoaWs(p.stdLsa, p.stdName)
+    : [];
 
   const sel = p._stdDbItem && p.stdSource ? h('div', { class: 'stddb-sel' },
     h('span', { class: 'badge ref small' }, `Dipilih dari ${p.stdSource}`),
@@ -3936,21 +4169,40 @@ function buildStdDbPicker(){
     h('button', { type: 'button', class: 'link small', onclick: () => { p.stdSource = ''; p.stdDbKey = ''; p._stdDbItem = null; renderParams(); } }, 'Lepas pilihan')
   ) : null;
 
+  const coaBar = matchedCoas.length ? h('div', { class: 'stddb-sel', style: 'margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)' },
+    h('span', { class: 'small muted' }, matchedCoas.length === 1 ? 'CoA WS ditemukan:' : `CoA WS cocok (${matchedCoas.length}):`),
+    ...matchedCoas.slice(0, 3).map(c => makeCoaPreviewBtn(c, `Preview ${c.lsa || c.name}`)),
+    matchedCoas.length === 1 ? h('span', { class: 'small muted', style: 'font-size:11px' }, matchedCoas[0].fileName) : null
+  ) : null;
+
+  const pickerTabs = [
+    { k: 'WS', label: STD_DB_LABEL.WS },
+    { k: 'RS', label: STD_DB_LABEL.RS },
+    { k: 'COA_WS', label: 'CoA WS (PDF)' }
+  ];
+
   const box = h('div', { class: 'stddb' },
     h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center' },
       h('b', { style: 'font-size:12.5px' }, 'Pilih dari Database'),
       h('div', { class: 'seg' },
-        ['WS', 'RS'].map(k => h('button', { type: 'button', class: k === kind ? 'on' : '', onclick: () => {
-          if (S._stdDbKind === k) return;
-          S._stdDbKind = k; S._stdDbQuery = ''; renderParams(); loadStdDb(k);
-        } }, STD_DB_LABEL[k]))
+        pickerTabs.map(t => h('button', { type: 'button', class: t.k === kind ? 'on' : '', onclick: () => {
+          if (S._stdDbKind === t.k) return;
+          S._stdDbKind = t.k; S._stdDbQuery = ''; renderParams();
+          if (t.k === 'COA_WS') loadCoaWsDb(false);
+          else loadStdDb(t.k);
+        } }, t.label))
       ),
-      h('button', { type: 'button', class: 'btn small', title: 'Muat ulang data terbaru dari Google Sheets', onclick: () => loadStdDb(kind, true) }, '↻ Muat Ulang'),
+      h('button', {
+        type: 'button', class: 'btn small',
+        title: 'Muat ulang data terbaru dari Google Drive / Sheets',
+        onclick: () => { if (kind === 'COA_WS') loadCoaWsDb(true); else loadStdDb(kind, true); }
+      }, '↻ Muat Ulang'),
       statusLine
     ),
     h('div', { class: 'row', style: 'margin-top:8px' }, searchInp),
     listBox,
     sel,
+    coaBar,
     settings
   );
   _stdDbPickerRefresh = () => { if (document.body.contains(box)) drawList(); };
@@ -6020,6 +6272,27 @@ async function callGoogleRestAPI(server, tool, input, token){
     const data = await res.json();
     if (data.mimeType !== 'application/vnd.google-apps.folder') throw new Error('ID tersebut bukan folder Google Drive.');
     return data;
+  }
+  if (tool === 'list_folder'){
+    const qParts = [`'${input.folderId}' in parents`, 'trashed = false'];
+    if (input.mimeType) qParts.push(`mimeType = '${String(input.mimeType).replace(/'/g, "\\'")}'`);
+    const params = new URLSearchParams({
+      q: qParts.join(' and '),
+      fields: 'files(id,name,mimeType,size,modifiedTime)',
+      pageSize: '500',
+      orderBy: 'name',
+      supportsAllDrives: 'true',
+      includeItemsFromAllDrives: 'true'
+    });
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!res.ok){
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error?.message || `HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    return { files: Array.isArray(data.files) ? data.files : [] };
   }
   throw new Error(`Tool ${tool} tidak dikenali pada adaptor REST Google.`);
 }
