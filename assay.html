@@ -508,6 +508,26 @@ td input.txt-in { min-width: 135px; padding: 4px 8px; font-size: 12.5px; }
 .p4-kpi-cell .k-val.err { color: var(--err); }
 .p4-kpi-cell .k-val.warn { color: var(--warn); }
 
+/* Step 3 Compact Review-Style Layout */
+.p3-status-strip {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px; margin-bottom: 12px; border-radius: var(--radius);
+  background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-subtle);
+}
+.p3-status-items { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.p3-calc-split {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 12px; align-items: start;
+}
+@media (max-width: 920px) { .p3-calc-split { grid-template-columns: 1fr; } }
+.p3-compact-form label.f { font-size: 11.5px; margin-bottom: 0; }
+.p3-compact-form label.f input, .p3-compact-form label.f select { padding: 5px 8px; font-size: 12.5px; margin-top: 3px; }
+.p3-compact-form .grid { gap: 8px 11px; }
+.p3-formula-pill {
+  display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px;
+  background: var(--surface); border: 1px solid var(--line); color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 /* Summary Strip & Assay Group Cards */
 .std-stat-strip {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px;
@@ -958,7 +978,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 
 <script>
 // ===================== 1. Pure Helpers & Dilution Expression Evaluator =====================
-const APP_VERSION = 'AndevStudio Assay v1.4.3';
+const APP_VERSION = 'AndevStudio Assay v1.4.4';
 const MON_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 
 function escHtml(s){
@@ -5311,16 +5331,17 @@ function buildMethodDbCard(){
     )
   );
 
-  const card = h('div', { class: 'card mdb-card' },
+  const card = h('div', { class: 'card review-card is-crit mdb-card' },
     h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:8px' },
-      h('div', { class: 'row', style: 'flex-wrap:wrap' },
-        h('h2', null, 'Database Master Metode Produk'),
-        S.params._loadedMethodName ? h('span', { class: 'badge ok small' }, `Aktif: ${S.params._loadedMethodName}`) : null,
+      h('div', { class: 'mhead-title' },
+        h('span', { class: 'sec-chip crt' }, 'DATABASE'),
+        h('h2', { style: 'margin:0' }, 'Database Master Metode Produk'),
+        S.params._loadedMethodName ? h('span', { class: 'badge ok small' }, `✓ Aktif: ${S.params._loadedMethodName}`) : null,
         statusEl,
         openLinkSlot
       ),
-      h('div', { class: 'row' },
-        h('button', { type: 'button', class: 'btn small primary', onclick: () => saveCurrentMethodToDb() }, 'Simpan Metode Ini ke Database'),
+      h('div', { class: 'row', style: 'gap:6px' },
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => saveCurrentMethodToDb() }, 'Simpan Metode Ini'),
         h('button', { type: 'button', class: 'btn small', title: 'Muat ulang daftar metode dari Google Sheets', onclick: () => loadMethodDb(true) }, '↻ Muat Ulang')
       )
     ),
@@ -5400,93 +5421,157 @@ function renderParams(){
   // KARTU 0: Database Master Metode Produk (Auto-Fill & Simpan ke Google Sheets)
   box.append(buildMethodDbCard());
 
+  // Strip Status Kelengkapan Langkah 3 (1 baris ringkas agar langsung tahu bagian mana yang belum diisi)
+  const idReady = Boolean(String(p.sampleName || '').trim() && isFinite(toNum(p.stdPotency)) && toNum(p.stdPotency) > 0);
+  const firstStd = model.stdSets[0];
+  const firstSp = firstStd ? getStdParamObj(firstStd.id) : { ws: '', ds: '' };
+  const calcReady = Boolean(
+    isFinite(toNum(p.labelClaim)) && toNum(p.labelClaim) > 0 &&
+    isFinite(toNum(firstSp.ws)) && toNum(firstSp.ws) > 0 &&
+    parseDilutionExpr(firstSp.ds).valid && parseDilutionExpr(firstSp.ds).value > 0
+  );
+  let missingQtyCnt = 0;
+  (model.groups || []).forEach(g => g.points.forEach(pt => {
+    if (isPowder){
+      const aw = toNum(getPointParamObj(pt.id).avgWt);
+      if (!isFinite(aw) || aw <= 0) missingQtyCnt++;
+    }
+    pt.reps.forEach(rp => {
+      const q = getRepQty(rp.rowKey, mode);
+      if (!isFinite(q.value) || q.value <= 0) missingQtyCnt++;
+    });
+  }));
+  const wtReady = (model.groups || []).length > 0 && missingQtyCnt === 0;
+  const sstCntNow = ensureSstRules(p).length;
+
+  box.append(
+    h('div', { class: 'p3-status-strip' },
+      h('div', { class: 'p3-status-items' },
+        h('span', { class: 'small muted', style: 'font-weight:600;margin-right:2px' }, 'Kelengkapan:'),
+        h('span', { class: 'badge small ' + (idReady ? 'ok' : 'warn') }, idReady ? '✓ 1. Identitas & P%' : '1. Lengkapi Nama / P%'),
+        h('span', { class: 'badge small ' + (calcReady ? 'ok' : 'warn') }, calcReady ? '✓ 2. L, Ws & Ds' : '2. Lengkapi L / Ws / Ds'),
+        h('span', { class: 'badge small ' + (wtReady ? 'ok' : 'warn') }, wtReady ? '✓ 3. Penimbangan' : `3. ${missingQtyCnt} input bobot belum diisi`),
+        h('span', { class: 'badge small info' }, `4. ${sstCntNow} syarat SST · ${p.specMin || '90.0'}–${p.specMax || '110.0'}%`)
+      ),
+      h('span', { class: 'small muted' }, idReady && calcReady && wtReady ? 'Siap lanjut ke Langkah 4 →' : 'Isi kolom bertanda merah/kuning')
+    )
+  );
+
   // KARTU 1: Identitas Analisa, Informasi Standar & Informasi Sampel (Persis Baris 6-15 Master Template)
-  const cardIdentity = h('div', { class: 'card' },
-    h('div', { class: 'mhead', style: 'margin-bottom:10px' },
-      h('h2', null, '1. Identitas Laporan, Standar & Sampel'),
-      h('span', { class: 'badge info small' }, 'Sesuai Header Tab Kadar Master Template')
-    ),
-    h('div', { class: 'grid', style: 'margin-bottom:14px' },
-      makeBoundInput(p, 'analysisDate', 'Tanggal Analisa', { placeholder: 'Misal: 08 September 2026' }),
-      makeBoundInput(p, 'scientist', 'Scientist AD', { placeholder: 'Nama Analis / Scientist' }),
-      h('label', { class: 'f' }, 'Instrumen Analisis',
-        h('select', {
-          onchange: e => {
-            p.instrument = e.target.value;
-            if (/uv/i.test(p.instrument)){ p.useTailCrit = false; p.usePlatesCrit = false; }
-            else { p.useTailCrit = true; p.usePlatesCrit = true; }
-            renderParams();
-          }
-        },
-          ['HPLC', 'UHPLC', 'Spektrofotometer UV-Vis'].map(opt => h('option', { value: opt, selected: p.instrument === opt }, opt))
-        )
+  const idSummaryBits = [
+    p.sampleName || 'Produk belum diisi',
+    p.sampleBatch ? `Batch ${p.sampleBatch}` : null,
+    p.stdName ? `Std: ${p.stdName}` : null,
+    p.stdPotency ? `P = ${p.stdPotency}%` : 'P% belum diisi',
+    p.instrument || 'HPLC'
+  ].filter(Boolean);
+
+  const cardIdentity = h('div', { class: 'card review-card is-std p3-compact-form' },
+    h('div', { class: 'mhead', style: 'margin-bottom:' + (S._idCollapsed ? '6px' : '10px') },
+      h('div', { class: 'mhead-title' },
+        h('span', { class: 'sec-chip std' }, 'IDENTITAS'),
+        h('h2', { style: 'margin:0' }, '1. Identitas Laporan, Standar & Sampel')
       ),
-      makeBoundInput(p, 'methodRef', 'Referensi Metode (Opsional)', { placeholder: 'Misal: MA/AD/PJ/...' })
+      h('div', { class: 'mhead-meta' },
+        h('span', { class: 'badge small ' + (idReady ? 'ok' : 'warn') }, idReady ? '✓ Lengkap' : 'Perlu P% / Nama'),
+        h('button', {
+          type: 'button', class: 'btn small',
+          onclick: () => { S._idCollapsed = !S._idCollapsed; renderParams(); }
+        }, S._idCollapsed ? 'Buka Detail ▾' : 'Lipat ▴')
+      )
     ),
-    h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px' },
-      // Kiri: Informasi Standar
-      h('div', { class: 'role-card is-ref' },
-        h('h3', { style: 'margin:0 0 10px' }, `Informasi Standar${p.stdSource === 'RS' ? ' (Reference Standard)' : (p.stdSource === 'WS' ? ' (Working Standard)' : ' (RS / WS)')}`),
-        buildStdDbPicker(),
-        h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(180px,1fr))' },
-          makeBoundInput(p, 'stdName', 'Nama Standar (Zat Aktif)', { placeholder: 'Nama baku pembanding' }),
-          makeBoundInput(p, 'stdLsa', 'No. LSA / Batch / Lot', { placeholder: 'Nomor kontrol / lot standar' }),
-          makeBoundInput(p, 'stdPotency', p.stdSource === 'WS' ? 'Potensi Standar — P (%) · AS IS' : 'Potensi Standar — P (%)', { numeric: true, placeholder: p.stdSource === 'RS' ? 'Isi dari CoA RS' : 'Misal: 99,32' }),
-          h('label', { class: 'f' }, 'Basis Potensi Sertifikat',
-            h('select', {
-              onchange: e => { p.stdBasis = e.target.value; renderParams(); }
-            },
-              h('option', { value: 'as is basis', selected: p.stdBasis === 'as is basis' }, 'As is basis (langsung pakai P)'),
-              h('option', { value: 'anhydrous basis', selected: p.stdBasis === 'anhydrous basis' }, 'Anhydrous / Dried basis (koreksi KA)')
-            )
-          ),
-          p.stdBasis === 'anhydrous basis'
-            ? makeBoundInput(p, 'stdWaterContent', 'Kadar Air / LOD Standar (%)', { numeric: true, placeholder: 'Misal: 0,45' })
-            : null,
-          makeBoundInput(p, 'stdEd', 'Expired / Retest Date', { placeholder: 'Misal: Mei 2028' }),
-          makeBoundInput(p, 'stdManufacturer', 'Manufacturer Standar', { placeholder: 'Pabrik pembuat WS' })
+    S._idCollapsed ? h('div', { class: 'pd-bar' },
+      h('div', { class: 'pd-chips' }, idSummaryBits.map(t => h('span', { class: 'badge info small' }, t))),
+      h('span', { class: 'small muted' }, `${p.analysisDate || '–'} · ${p.scientist || '–'}`)
+    ) : h('div', null,
+      h('div', { class: 'grid', style: 'margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))' },
+        makeBoundInput(p, 'analysisDate', 'Tanggal Analisa', { placeholder: 'Misal: 08 September 2026' }),
+        makeBoundInput(p, 'scientist', 'Scientist AD', { placeholder: 'Nama Analis / Scientist' }),
+        h('label', { class: 'f' }, 'Instrumen Analisis',
+          h('select', {
+            onchange: e => {
+              p.instrument = e.target.value;
+              if (/uv/i.test(p.instrument)){ p.useTailCrit = false; p.usePlatesCrit = false; }
+              else { p.useTailCrit = true; p.usePlatesCrit = true; }
+              renderParams();
+            }
+          },
+            ['HPLC', 'UHPLC', 'Spektrofotometer UV-Vis'].map(opt => h('option', { value: opt, selected: p.instrument === opt }, opt))
+          )
         ),
-        h('div', { style: 'margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)' },
-          h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:12px;cursor:pointer' },
-            h('input', { type: 'checkbox', checked: p.useMr, onchange: e => { p.useMr = e.target.checked; renderParams(); } }),
-            h('span', null, 'Gunakan Koreksi Bobot Molekul (Mr Basa / Mr Garam WS)')
-          ),
-          p.useMr ? h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr;margin-top:8px' },
-            makeBoundInput(p, 'mrActive', 'Mr Zat Aktif (Klaim Label)', { numeric: true, placeholder: 'Misal: 400,5' }),
-            makeBoundInput(p, 'mrWs', 'Mr Baku Kerja (Bentuk Garam)', { numeric: true, placeholder: 'Misal: 436,9' })
-          ) : null
-        )
+        makeBoundInput(p, 'methodRef', 'Referensi Metode (Opsional)', { placeholder: 'Misal: MA/AD/PJ/...' })
       ),
-      // Kanan: Informasi Sampel
-      h('div', { class: 'role-card is-test' },
-        h('h3', { style: 'margin:0 0 10px' }, 'Informasi Sampel Produk'),
-        h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(180px,1fr))' },
-          makeBoundInput(p, 'sampleName', 'Nama Produk / Sampel', { placeholder: 'Nama produk & kekuatan' }),
-          makeBoundInput(p, 'sampleBatch', 'Batch No.', { placeholder: 'Nomor bets / kode trial' }),
-          makeBoundInput(p, 'sampleMfgDate', 'Manufacturing Date', { placeholder: 'Bulan Tahun pembuatan' }),
-          makeBoundInput(p, 'sampleEd', 'Expired Date', { placeholder: 'Bulan Tahun kedaluwarsa' }),
-          makeBoundInput(p, 'sampleManufacturer', 'Manufacturer Sampel', { placeholder: 'PT. Pharos Indonesia / PML' }),
-          makeBoundInput(p, 'projectName', 'Nama Proyek (untuk Cover)', { placeholder: 'New Product Development' })
+      h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px' },
+        // Kiri: Informasi Standar
+        h('div', { class: 'role-card is-ref', style: 'padding:11px 13px' },
+          h('div', { class: 'mhead', style: 'margin-bottom:8px' },
+            h('h3', { style: 'margin:0' }, `Informasi Standar${p.stdSource === 'RS' ? ' (RS)' : (p.stdSource === 'WS' ? ' (WS)' : ' (RS / WS)')}`),
+            p.stdLsa ? h('span', { class: 'badge ref small' }, p.stdLsa) : null
+          ),
+          buildStdDbPicker(),
+          h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr))' },
+            makeBoundInput(p, 'stdName', 'Nama Standar (Zat Aktif)', { placeholder: 'Nama baku pembanding' }),
+            makeBoundInput(p, 'stdLsa', 'No. LSA / Batch / Lot', { placeholder: 'Nomor kontrol / lot standar' }),
+            makeBoundInput(p, 'stdPotency', p.stdSource === 'WS' ? 'Potensi Standar — P (%) · AS IS' : 'Potensi Standar — P (%)', { numeric: true, placeholder: p.stdSource === 'RS' ? 'Isi dari CoA RS' : 'Misal: 99,32' }),
+            h('label', { class: 'f' }, 'Basis Potensi Sertifikat',
+              h('select', {
+                onchange: e => { p.stdBasis = e.target.value; renderParams(); }
+              },
+                h('option', { value: 'as is basis', selected: p.stdBasis === 'as is basis' }, 'As is basis (langsung pakai P)'),
+                h('option', { value: 'anhydrous basis', selected: p.stdBasis === 'anhydrous basis' }, 'Anhydrous / Dried basis (koreksi KA)')
+              )
+            ),
+            p.stdBasis === 'anhydrous basis'
+              ? makeBoundInput(p, 'stdWaterContent', 'Kadar Air / LOD Standar (%)', { numeric: true, placeholder: 'Misal: 0,45' })
+              : null,
+            makeBoundInput(p, 'stdEd', 'Expired / Retest Date', { placeholder: 'Misal: Mei 2028' }),
+            makeBoundInput(p, 'stdManufacturer', 'Manufacturer Standar', { placeholder: 'Pabrik pembuat WS' })
+          ),
+          h('div', { style: 'margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)' },
+            h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:11.5px;cursor:pointer' },
+              h('input', { type: 'checkbox', checked: p.useMr, onchange: e => { p.useMr = e.target.checked; renderParams(); } }),
+              h('span', null, 'Gunakan Koreksi Bobot Molekul (Mr Basa / Mr Garam WS)')
+            ),
+            p.useMr ? h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr;margin-top:7px' },
+              makeBoundInput(p, 'mrActive', 'Mr Zat Aktif (Klaim Label)', { numeric: true, placeholder: 'Misal: 400,5' }),
+              makeBoundInput(p, 'mrWs', 'Mr Baku Kerja (Bentuk Garam)', { numeric: true, placeholder: 'Misal: 436,9' })
+            ) : null
+          )
+        ),
+        // Kanan: Informasi Sampel
+        h('div', { class: 'role-card is-test', style: 'padding:11px 13px' },
+          h('div', { class: 'mhead', style: 'margin-bottom:8px' },
+            h('h3', { style: 'margin:0' }, 'Informasi Sampel Produk'),
+            p.sampleBatch ? h('span', { class: 'badge test small' }, p.sampleBatch) : null
+          ),
+          h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr))' },
+            makeBoundInput(p, 'sampleName', 'Nama Produk / Sampel', { placeholder: 'Nama produk & kekuatan' }),
+            makeBoundInput(p, 'sampleBatch', 'Batch No.', { placeholder: 'Nomor bets / kode trial' }),
+            makeBoundInput(p, 'sampleMfgDate', 'Manufacturing Date', { placeholder: 'Bulan Tahun pembuatan' }),
+            makeBoundInput(p, 'sampleEd', 'Expired Date', { placeholder: 'Bulan Tahun kedaluwarsa' }),
+            makeBoundInput(p, 'sampleManufacturer', 'Manufacturer Sampel', { placeholder: 'PT. Pharos Indonesia / PML' }),
+            makeBoundInput(p, 'projectName', 'Nama Proyek (untuk Cover)', { placeholder: 'New Product Development' })
+          )
         )
       )
     )
   );
   box.append(cardIdentity);
 
-  // KARTU 2: Parameter Larutan Standar (Ws, Ds) & Parameter Umum Sediaan (L, Du, Mode)
-  const stdBox = h('div', { style: 'display:flex;flex-direction:column;gap:10px;margin-top:12px' });
+  // KARTU 2: Parameter Larutan Standar (Ws, Ds) & Parameter Umum Sediaan (L, Du, Mode) — 2 Kolom Sejajar
+  const stdBox = h('div', { style: 'display:flex;flex-direction:column;gap:8px' });
   if (!model.stdSets.length){
-    stdBox.append(h('div', { class: 'banner warn' }, 'Belum ada Larutan Standar pada Langkah 2.'));
+    stdBox.append(h('div', { class: 'banner warn', style: 'margin:0' }, 'Belum ada Larutan Standar pada Langkah 2.'));
   } else {
     model.stdSets.forEach((s, idx) => {
       const sp = getStdParamObj(s.id);
       stdBox.append(
-        h('div', { class: 'point-box' },
-          h('div', { class: 'point-head' },
-            h('div', { class: 'row' },
+        h('div', { class: 'point-box', style: 'margin-top:0' },
+          h('div', { class: 'point-head', style: 'margin-bottom:6px;padding-bottom:5px' },
+            h('div', { class: 'row', style: 'gap:6px' },
               h('span', { class: 'badge info small' }, `*STANDAR`),
-              h('b', null, s.name),
-              h('span', { class: 'small muted' }, `(${s.stdRows.length} injeksi · Mean Area = ${fmt(mean(fin(s.stdRows.map(r => toNum(r.area)))), 4)})`)
+              h('b', { style: 'font-size:12px' }, s.name),
+              h('span', { class: 'small muted' }, `(${s.stdRows.length} inj · Mean ${fmt(mean(fin(s.stdRows.map(r => toNum(r.area)))), 4)})`)
             ),
             model.stdSets.length > 1 && idx === 0 ? h('button', {
               type: 'button', class: 'link small',
@@ -5496,63 +5581,70 @@ function renderParams(){
                 });
                 renderParams();
               }
-            }, 'Samakan Ws & Ds ke semua standar') : null
+            }, 'Samakan ke semua standar') : null
           ),
-          h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(240px,1fr))' },
-            makeBoundInput(sp, 'ws', 'Ws — Bobot Standar Ditimbang (mg)', { numeric: true, placeholder: 'Masukkan bobot Ws (mg)' }),
-            makeDilutionInput(sp, 'ds', 'Ds — Faktor Pengenceran Standar (angka atau rumus)', 'Contoh: 100 atau 10*10/1')
+          h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(160px,1fr))' },
+            makeBoundInput(sp, 'ws', 'Ws — Bobot Standar (mg)', { numeric: true, placeholder: 'Bobot Ws (mg)' }),
+            makeDilutionInput(sp, 'ds', 'Ds — Pengenceran Standar', 'Contoh: 100 atau 10*10/1')
           )
         )
       );
     });
   }
 
-  const cardCalcCommon = h('div', { class: 'card' },
+  const cardCalcCommon = h('div', { class: 'card review-card is-uks p3-compact-form' },
     h('div', { class: 'mhead', style: 'margin-bottom:10px' },
-      h('h2', null, '2. Parameter Perhitungan & Larutan Standar (Ws, Ds, L, Du)'),
-      h('span', { class: 'small muted' }, 'Mendukung ekspresi labu/pipet seperti 10*10/1 atau 20/5*50')
-    ),
-    h('div', { class: 'grid' },
-      h('label', { class: 'f' }, 'Mode Perhitungan Sediaan',
-        h('select', {
-          onchange: e => { p.dosageMode = e.target.value; renderParams(); }
-        },
-          h('option', { value: 'powder', selected: mode === 'powder' }, 'Sediaan Padat Tergerus — Pakai Avg. Wt & Wu (Master Template)'),
-          h('option', { value: 'unit', selected: mode === 'unit' }, 'Sediaan Unit Utuh (Tanpa Digerus) — Pakai N Unit, Tanpa Wu & Avg. Wt'),
-          h('option', { value: 'liquid', selected: mode === 'liquid' }, 'Sediaan Cair — Pakai Volume Pipet Vu (mL) & L (mg/mL)')
-        )
+      h('div', { class: 'mhead-title' },
+        h('span', { class: 'sec-chip uks' }, 'PERHITUNGAN'),
+        h('h2', { style: 'margin:0' }, '2. Parameter Perhitungan & Larutan Standar (Ws, Ds, L, Du)')
       ),
-      makeBoundInput(p, 'labelClaim', `L — Klaim Label / Kekuatan Sediaan (${dCfg.lUnit})`, { numeric: true, placeholder: mode === 'liquid' ? 'Misal: 5 (mg/mL)' : 'Misal: 25' }),
-      makeDilutionInput(p, 'defaultDu', 'Du — Faktor Pengenceran Sampel Default', 'Contoh: 100 atau 20/5*50'),
-      mode === 'unit'
-        ? makeBoundInput(p, 'defaultUnits', 'N Default — Jumlah Unit Utuh ke Labu (unit)', {
-            numeric: true, placeholder: 'Default: 1',
-            onUpdate: () => {
-              // Segarkan placeholder & validasi input N per replikat
-              document.querySelectorAll('input[data-repqty-mode="unit"]').forEach(el => {
-                const rk = el.getAttribute('data-rowkey');
-                el.placeholder = p.defaultUnits ? `Default: ${p.defaultUnits}` : 'N (unit)';
-                const q = getRepQty(rk, 'unit');
-                el.classList.toggle('miss', !isFinite(q.value) || q.value <= 0);
-              });
-            }
-          })
-        : null,
-      mode === 'liquid'
-        ? makeBoundInput(p, 'defaultVu', 'Vu Default — Volume Sampel Dipipet (mL)', {
-            numeric: true, placeholder: 'Misal: 5,0',
-            onUpdate: () => {
-              document.querySelectorAll('input[data-repqty-mode="liquid"]').forEach(el => {
-                const rk = el.getAttribute('data-rowkey');
-                el.placeholder = p.defaultVu ? `Default: ${p.defaultVu} mL` : 'Vu (mL)';
-                const q = getRepQty(rk, 'liquid');
-                el.classList.toggle('miss', !isFinite(q.value) || q.value <= 0);
-              });
-            }
-          })
-        : null
+      h('div', { class: 'mhead-meta' },
+        h('span', null, 'Mendukung rumus labu/pipet mis. 10*10/1'),
+        h('span', { class: 'badge small ' + (calcReady ? 'ok' : 'warn') }, calcReady ? '✓ Lengkap' : 'Lengkapi Ws/Ds/L')
+      )
     ),
-    stdBox
+    h('div', { class: 'p3-calc-split' },
+      h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(185px,1fr))' },
+        h('label', { class: 'f', style: 'grid-column:1 / -1' }, 'Mode Perhitungan Sediaan',
+          h('select', {
+            onchange: e => { p.dosageMode = e.target.value; renderParams(); }
+          },
+            h('option', { value: 'powder', selected: mode === 'powder' }, 'Sediaan Padat Tergerus — Pakai Avg. Wt & Wu (Master Template)'),
+            h('option', { value: 'unit', selected: mode === 'unit' }, 'Sediaan Unit Utuh (Tanpa Digerus) — Pakai N Unit, Tanpa Wu & Avg. Wt'),
+            h('option', { value: 'liquid', selected: mode === 'liquid' }, 'Sediaan Cair — Pakai Volume Pipet Vu (mL) & L (mg/mL)')
+          )
+        ),
+        makeBoundInput(p, 'labelClaim', `L — Klaim Label (${dCfg.lUnit})`, { numeric: true, placeholder: mode === 'liquid' ? 'Misal: 5 (mg/mL)' : 'Misal: 25' }),
+        makeDilutionInput(p, 'defaultDu', 'Du — Pengenceran Sampel Default', 'Contoh: 100 atau 20/5*50'),
+        mode === 'unit'
+          ? makeBoundInput(p, 'defaultUnits', 'N Default — Jumlah Unit Utuh', {
+              numeric: true, placeholder: 'Default: 1',
+              onUpdate: () => {
+                document.querySelectorAll('input[data-repqty-mode="unit"]').forEach(el => {
+                  const rk = el.getAttribute('data-rowkey');
+                  el.placeholder = p.defaultUnits ? `Default: ${p.defaultUnits}` : 'N (unit)';
+                  const q = getRepQty(rk, 'unit');
+                  el.classList.toggle('miss', !isFinite(q.value) || q.value <= 0);
+                });
+              }
+            })
+          : null,
+        mode === 'liquid'
+          ? makeBoundInput(p, 'defaultVu', 'Vu Default — Volume Dipipet (mL)', {
+              numeric: true, placeholder: 'Misal: 5,0',
+              onUpdate: () => {
+                document.querySelectorAll('input[data-repqty-mode="liquid"]').forEach(el => {
+                  const rk = el.getAttribute('data-rowkey');
+                  el.placeholder = p.defaultVu ? `Default: ${p.defaultVu} mL` : 'Vu (mL)';
+                  const q = getRepQty(rk, 'liquid');
+                  el.classList.toggle('miss', !isFinite(q.value) || q.value <= 0);
+                });
+              }
+            })
+          : null
+      ),
+      stdBox
+    )
   );
   box.append(cardCalcCommon);
 
@@ -5563,22 +5655,25 @@ function renderParams(){
         ? '3. Preparasi Sediaan Unit Utuh (Tanpa Digerus — Tanpa Wu & Avg. Wt)'
         : '3. Preparasi Sediaan Cair (Volume Sampel Dipipet Vu)');
   const formulaNote3 = isPowder
-    ? 'Rumus Padat Tergerus (Master Template): %Kadar = (Area Sampel / Rata-rata Area Std) × (Ws / Wu) × (Du / Ds) × (Avg. Wt / L) × P'
+    ? '%Kadar = (Au / As) × (Ws / Wu) × (Du / Ds) × (Avg.Wt / L) × P'
     : (mode === 'unit'
-        ? 'Rumus Unit Utuh (Tanpa Digerus): %Kadar = (Area Sampel / Rata-rata Area Std) × (Ws / Ds) × (Du / (N × L)) × P'
-        : 'Rumus Sediaan Cair: %Kadar = (Area Sampel / Rata-rata Area Std) × (Ws / Ds) × (Du / (Vu × L)) × P  [L dalam mg/mL]');
-  const pasteBtnLabel = isPowder ? 'Tempel Daftar Wu dari Clipboard' : (mode === 'unit' ? 'Tempel Daftar N dari Clipboard' : 'Tempel Daftar Vu dari Clipboard');
+        ? '%Kadar = (Au / As) × (Ws / Ds) × (Du / (N × L)) × P'
+        : '%Kadar = (Au / As) × (Ws / Ds) × (Du / (Vu × L)) × P  [L: mg/mL]');
+  const pasteBtnLabel = isPowder ? 'Tempel Wu dari Clipboard' : (mode === 'unit' ? 'Tempel N dari Clipboard' : 'Tempel Vu dari Clipboard');
 
-  const cardWeights = h('div', { class: 'card' },
+  const cardWeights = h('div', { class: 'card review-card is-sample p3-compact-form' },
     h('div', { class: 'mhead', style: 'margin-bottom:8px' },
-      h('div', null,
-        h('h2', null, cardTitle3),
-        h('p', { class: 'small muted', style: 'margin:2px 0 0' }, formulaNote3)
+      h('div', { class: 'mhead-title' },
+        h('span', { class: 'sec-chip smp' }, 'PENIMBANGAN'),
+        h('h2', { style: 'margin:0' }, cardTitle3)
       ),
-      model.groups.length ? h('button', {
-        type: 'button', class: 'btn small',
-        onclick: () => openPasteWeightsModal()
-      }, pasteBtnLabel) : null
+      h('div', { class: 'mhead-meta' },
+        h('span', { class: 'p3-formula-pill' }, formulaNote3),
+        model.groups.length ? h('button', {
+          type: 'button', class: 'btn small',
+          onclick: () => openPasteWeightsModal()
+        }, pasteBtnLabel) : null
+      )
     )
   );
 
@@ -5686,7 +5781,7 @@ function renderParams(){
             showDuInput ? makeDilutionInput(pp, 'du', duLabel, p.defaultDu ? `Ikut Default (${p.defaultDu})` : 'Contoh: 100') : null
           ) : null,
           h('div', { class: 'tblwrap', style: 'margin:0' },
-            h('table', { class: 'tbl' },
+            h('table', { class: 'tbl tbl-compact' },
               h('thead', null, h('tr', null,
                 h('th', { class: 'ctr' }, 'Replikat'),
                 h('th', { class: 'lft' }, 'Nama Injeksi'),
@@ -5886,9 +5981,12 @@ function renderParams(){
   };
   refreshCritSummaryChips();
 
-  const cardCrit = h('div', { class: 'card' },
+  const cardCrit = h('div', { class: 'card review-card is-crit p3-compact-form' },
     h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:8px' },
-      h('h2', null, '4. Kriteria Penerimaan SST & Spesifikasi %Kadar'),
+      h('div', { class: 'mhead-title' },
+        h('span', { class: 'sec-chip crt' }, 'SST & SPEC'),
+        h('h2', { style: 'margin:0' }, '4. Kriteria Penerimaan SST & Spesifikasi %Kadar')
+      ),
       h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' },
         h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('hplc_std') }, 'HPLC Standar (90–110%)'),
         h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('vit_e') }, 'UKS + Rs (Vitamin E)'),
@@ -5908,15 +6006,15 @@ function renderParams(){
         onclick: () => saveCurrentMethodToDb()
       }, 'Simpan ke Database Metode')
     ),
-    S._critExpanded ? h('div', { style: 'margin-top:12px' },
-      h('div', { class: 'grid', style: 'margin-bottom:12px' },
+    S._critExpanded ? h('div', { style: 'margin-top:10px' },
+      h('div', { class: 'grid', style: 'margin-bottom:10px' },
         makeBoundInput(p, 'specMin', 'Spesifikasi %Kadar Minimum (%)', { numeric: true, placeholder: '90.0', onUpdate: refreshCritSummaryChips }),
         makeBoundInput(p, 'specMax', 'Spesifikasi %Kadar Maksimum (%)', { numeric: true, placeholder: '110.0', onUpdate: refreshCritSummaryChips }),
         hasBracketing ? makeBoundInput(p, 'critBsMin', 'Bracketing %Recovery Min (%)', { numeric: true, placeholder: '98.0', onUpdate: refreshCritSummaryChips }) : null,
         hasBracketing ? makeBoundInput(p, 'critBsMax', 'Bracketing %Recovery Max (%)', { numeric: true, placeholder: '102.0', onUpdate: refreshCritSummaryChips }) : null
       ),
       h('div', { class: 'mhead', style: 'margin-bottom:6px' },
-        h('b', { style: 'font-size:12.5px' }, `Aturan Syarat SST Dinamis (${sstRules.length} syarat)`),
+        h('b', { style: 'font-size:12px' }, `Aturan Syarat SST Dinamis (${sstRules.length} syarat)`),
         h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
           h('button', {
             type: 'button', class: 'btn small',
@@ -5948,7 +6046,7 @@ function renderParams(){
         )
       ),
       h('div', { class: 'tblwrap', style: 'margin:0' },
-        h('table', { class: 'tbl' },
+        h('table', { class: 'tbl tbl-compact' },
           h('thead', null, h('tr', null,
             h('th', { class: 'lft', style: 'width:150px' }, 'Sumber Larutan'),
             h('th', { class: 'lft' }, 'Filter Senyawa (Opsional)'),
