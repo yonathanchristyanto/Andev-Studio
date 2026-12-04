@@ -958,7 +958,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 
 <script>
 // ===================== 1. Pure Helpers & Dilution Expression Evaluator =====================
-const APP_VERSION = 'AndevStudio Assay v1.4.2';
+const APP_VERSION = 'AndevStudio Assay v1.4.3';
 const MON_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 
 function escHtml(s){
@@ -4751,8 +4751,15 @@ const METHOD_DB_HEADERS = [
   'Mode Sediaan', 'L (Klaim Label)', 'Ds (Pengenceran Std)', 'Du Default', 'N Default (Unit)', 'Vu Default (mL)',
   'RSD Max (%)', 'Spec Min (%)', 'Spec Max (%)', 'Bracketing Min (%)', 'Bracketing Max (%)',
   'Eval Tailing', 'Mode Tailing', 'Tailing Min', 'Tailing Max', 'Eval Plates', 'Plates Min',
-  'Diperbarui Oleh', 'Waktu Update', 'Aturan SST JSON'
+  'Diperbarui Oleh', 'Waktu Update', 'Aturan SST JSON', 'Ringkasan SST'
 ];
+function formatSstRuleShort(r){
+  const m = SST_PARAM_META[r.param] || SST_PARAM_META.custom;
+  const srcTag = r.source === 'uks' ? ('UKS' + (r.sourceMatch ? ' ' + r.sourceMatch : '')) : (r.source === 'manual' ? (r.sourceMatch || 'Manual') : 'Std');
+  const pName = r.param === 'custom' ? (r.customLabel || 'Custom') : (r.param === 'rsd' ? 'RSD' : (r.param === 'tail' ? 'TF' : (r.param === 'res' ? 'Rs' : (r.param === 'pv' ? 'p/v' : (r.param === 'plates' ? 'N' : m.label)))));
+  const lim = r.op === 'max' ? `≤ ${r.max || '?'}${m.unit}` : (r.op === 'min' ? `≥ ${r.min || '?'}${m.unit}` : `${r.min || '?'}–${r.max || '?'}${m.unit}`);
+  return `${srcTag} ${pName} ${lim}`;
+}
 const METHOD_DB = { status: 'idle', items: [], error: '', forId: '', tab: METHOD_DB_TAB, title: '', busy: false, notice: '' };
 
 function getMethodDbId(){ return (lsGet('andev_method_db_id') || '').trim(); }
@@ -4881,8 +4888,10 @@ function buildMethodDbRowFromState(){
   const nowStr = new Date().toLocaleString('id-ID', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   const sstClean = ensureSstRules(p).map(r => ({
     source: r.source, sourceMatch: r.sourceMatch || '', param: r.param,
-    customLabel: r.customLabel || '', op: r.op, min: r.min || '', max: r.max || ''
+    customLabel: r.customLabel || '', op: r.op, min: r.min || '', max: r.max || '',
+    manualVal: (r.source === 'manual' || r.param === 'custom') ? (r.manualVal || '') : ''
   }));
+  const sstSummaryTxt = sstClean.map(formatSstRuleShort).join('; ');
   return [
     String(p.sampleName || '').trim(),
     String(p.stdName || '').trim(),
@@ -4913,12 +4922,13 @@ function buildMethodDbRowFromState(){
     String(p.critPlatesMin || '5000').trim(),
     String(p.scientist || '').trim(),
     nowStr,
-    JSON.stringify(sstClean)
+    JSON.stringify(sstClean),
+    sstSummaryTxt
   ];
 }
 
 async function ensureMethodDbTab(spreadsheetId){
-  const meta = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: 'properties.title,sheets.properties(title,sheetId)' });
+  const meta = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: 'properties.title,sheets.properties(title,sheetId,gridProperties.columnCount)' });
   const sheets = (meta?.sheets || []).map(s => s.properties);
   let tabObj = sheets.find(s => /^\s*Master Metode Assay\s*$/i.test(s.title));
   if (!tabObj){
@@ -4937,7 +4947,7 @@ async function ensureMethodDbTab(spreadsheetId){
     tabObj = { title: METHOD_DB_TAB, sheetId: newId };
     await call(SHEETS, 'batch_update_values', {
       spreadsheetId,
-      data: [{ range: `${quoteTab(METHOD_DB_TAB)}!A1:AD1`, values: [METHOD_DB_HEADERS] }]
+      data: [{ range: `${quoteTab(METHOD_DB_TAB)}!A1:AE1`, values: [METHOD_DB_HEADERS] }]
     });
     if (typeof newId === 'number'){
       await call(SHEETS, 'update_spreadsheet', {
@@ -4955,6 +4965,16 @@ async function ensureMethodDbTab(spreadsheetId){
             },
             fields: 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)'
           }
+        }]
+      }).catch(() => {});
+    }
+  } else {
+    const curCols = (tabObj.gridProperties && tabObj.gridProperties.columnCount) || 26;
+    if (curCols < METHOD_DB_HEADERS.length + 1 && typeof tabObj.sheetId === 'number'){
+      await call(SHEETS, 'update_spreadsheet', {
+        spreadsheetId,
+        requests: [{
+          appendDimension: { sheetId: tabObj.sheetId, dimension: 'COLUMNS', length: (METHOD_DB_HEADERS.length + 2) - curCols }
         }]
       }).catch(() => {});
     }
@@ -5030,7 +5050,7 @@ async function loadMethodDb(force = false){
       }
     }
     const info = await ensureMethodDbTab(id);
-    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `${quoteTab(info.tab)}!A1:AD1000` });
+    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `${quoteTab(info.tab)}!A1:AE1000` });
     const values = data?.values || data?.valueRanges?.[0]?.values || [];
     const items = parseMethodDbValues(values);
     Object.assign(METHOD_DB, { status: 'ready', items, forId: id, tab: info.tab, title: info.title, error: '' });
@@ -5098,7 +5118,8 @@ function applyMethodDbItem(it){
   }
   p._loadedMethodName = it.product;
   S._methodDbQuery = '';
-  METHOD_DB.notice = `Parameter metode "${it.product}" berhasil dimuat otomatis (Bagian 1, 2 & 4). Tinggal lengkapi bobot penimbangan.`;
+  const loadedSstCnt = ensureSstRules(p).length;
+  METHOD_DB.notice = `Metode "${it.product}" dimuat (Spec ${p.specMin}–${p.specMax}%, ${loadedSstCnt} syarat SST). Tinggal lengkapi bobot penimbangan.`;
   renderParams();
 }
 
@@ -5127,18 +5148,18 @@ async function saveCurrentMethodToDb(){
   }
   METHOD_DB.busy = true;
   METHOD_DB.error = '';
-  METHOD_DB.notice = `Menyimpan metode "${prod}" ke Google Sheets…`;
+  METHOD_DB.notice = `Menyimpan metode "${prod}" beserta kriteria SST & spesifikasi ke Google Sheets…`;
   refreshMethodDbCard();
   try {
     const info = await ensureMethodDbTab(id);
-    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `${quoteTab(info.tab)}!A1:AD1000` });
+    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `${quoteTab(info.tab)}!A1:AE1000` });
     const values = data?.values || data?.valueRanges?.[0]?.values || [];
     const existingItems = parseMethodDbValues(values);
     const match = existingItems.find(it => it.product.toLowerCase() === prod.toLowerCase());
     let targetRow = Math.max(2, values.length + 1);
     let actionTxt = 'disimpan sebagai entri baru';
     if (match){
-      if (!confirm(`Metode untuk produk "${match.product}" sudah ada di baris ke-${match.rowNumber}. Perbarui data metode yang sudah ada?`)){
+      if (!confirm(`Metode untuk produk "${match.product}" sudah ada di baris ke-${match.rowNumber}. Perbarui data metode (termasuk Kriteria Penerimaan & SST terbaru)?`)){
         METHOD_DB.notice = '';
         METHOD_DB.busy = false;
         refreshMethodDbCard();
@@ -5150,14 +5171,16 @@ async function saveCurrentMethodToDb(){
     const rowVals = buildMethodDbRowFromState();
     const writes = [];
     if (!values.length || (values[0] && values[0].length < METHOD_DB_HEADERS.length)){
-      writes.push({ range: `${quoteTab(info.tab)}!A1:AD1`, values: [METHOD_DB_HEADERS] });
+      writes.push({ range: `${quoteTab(info.tab)}!A1:AE1`, values: [METHOD_DB_HEADERS] });
       if (!values.length) targetRow = 2;
     }
-    writes.push({ range: `${quoteTab(info.tab)}!A${targetRow}:AD${targetRow}`, values: [rowVals] });
+    writes.push({ range: `${quoteTab(info.tab)}!A${targetRow}:AE${targetRow}`, values: [rowVals] });
     await call(SHEETS, 'batch_update_values', { spreadsheetId: id, data: writes });
     S.params._loadedMethodName = prod;
     await loadMethodDb(true);
-    METHOD_DB.notice = `Metode "${prod}" berhasil ${actionTxt} di Database Master Metode Produk.`;
+    const savedSstCnt = ensureSstRules(S.params).length;
+    METHOD_DB.notice = `Metode "${prod}" berhasil ${actionTxt} (Spec ${S.params.specMin || '90.0'}–${S.params.specMax || '110.0'}%, ${savedSstCnt} syarat SST tersimpan).`;
+    renderParams();
   } catch(err){
     METHOD_DB.error = err.message || String(err);
     METHOD_DB.notice = '';
@@ -5242,20 +5265,25 @@ function buildMethodDbCard(){
       h('table', null,
         h('thead', null, h('tr', null,
           h('th', null, 'Nama Produk'), h('th', null, 'Zat Aktif'), h('th', null, 'Mode'),
-          h('th', null, 'L'), h('th', null, 'Ds'), h('th', null, 'Du'), h('th', null, 'Spec %Kadar')
+          h('th', null, 'L'), h('th', null, 'Ds / Du'), h('th', null, 'Spec %Kadar'), h('th', null, 'Syarat SST Tersimpan')
         )),
-        h('tbody', null, hits.map(it => h('tr', {
-          class: 'pick', title: 'Klik untuk auto-fill Bagian 1, 2 & 4',
-          onclick: () => applyMethodDbItem(it)
-        },
-          h('td', null, h('b', null, it.product)),
-          h('td', null, it.stdName || '–'),
-          h('td', null, modeShort(it.dosageMode)),
-          h('td', null, it.labelClaim || '–'),
-          h('td', null, it.ds || '–'),
-          h('td', null, it.defaultDu || '–'),
-          h('td', null, `${it.specMin}–${it.specMax}%`)
-        )))
+        h('tbody', null, hits.map(it => {
+          const sstTxt = Array.isArray(it.sstRules) && it.sstRules.length
+            ? it.sstRules.map(formatSstRuleShort).join(' · ')
+            : `RSD ≤ ${it.critRsdMax}%`;
+          return h('tr', {
+            class: 'pick', title: 'Klik untuk auto-fill Bagian 1, 2 & 4 (termasuk Kriteria SST)',
+            onclick: () => applyMethodDbItem(it)
+          },
+            h('td', null, h('b', null, it.product)),
+            h('td', null, it.stdName || '–'),
+            h('td', null, modeShort(it.dosageMode)),
+            h('td', null, it.labelClaim || '–'),
+            h('td', null, `${it.ds || '–'} / ${it.defaultDu || '–'}`),
+            h('td', null, `${it.specMin}–${it.specMax}%`),
+            h('td', { class: 'small', style: 'max-width:260px;white-space:normal' }, sstTxt)
+          );
+        }))
       )
     ));
   }
@@ -5844,6 +5872,20 @@ function renderParams(){
     );
   }));
 
+  const critChipsBox = h('div', { class: 'pd-chips' });
+  const refreshCritSummaryChips = () => {
+    critChipsBox.innerHTML = '';
+    const parts = [
+      ...ensureSstRules(p).map(formatSstRuleShort),
+      `Kadar ${p.specMin || '90.0'}–${p.specMax || '110.0'}%`
+    ];
+    if (hasBracketing){
+      parts.push(`BS ${p.critBsMin || '98.0'}–${p.critBsMax || '102.0'}%`);
+    }
+    parts.forEach(txt => critChipsBox.append(h('span', { class: 'badge info small' }, txt)));
+  };
+  refreshCritSummaryChips();
+
   const cardCrit = h('div', { class: 'card' },
     h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:8px' },
       h('h2', null, '4. Kriteria Penerimaan SST & Spesifikasi %Kadar'),
@@ -5859,17 +5901,19 @@ function renderParams(){
       )
     ),
     h('div', { class: 'pd-bar' },
-      h('div', { class: 'pd-chips' },
-        critSummaryParts.map(txt => h('span', { class: 'badge info small' }, txt))
-      ),
-      h('span', { class: 'small muted' }, 'Tersimpan di Database Master Metode Produk')
+      critChipsBox,
+      h('button', {
+        type: 'button', class: 'btn small primary',
+        title: 'Simpan seluruh parameter Bagian 1, 2, dan Kriteria SST + Spesifikasi %Kadar ini ke Database Master Metode Produk',
+        onclick: () => saveCurrentMethodToDb()
+      }, 'Simpan ke Database Metode')
     ),
     S._critExpanded ? h('div', { style: 'margin-top:12px' },
       h('div', { class: 'grid', style: 'margin-bottom:12px' },
-        makeBoundInput(p, 'specMin', 'Spesifikasi %Kadar Minimum (%)', { numeric: true, placeholder: '90.0' }),
-        makeBoundInput(p, 'specMax', 'Spesifikasi %Kadar Maksimum (%)', { numeric: true, placeholder: '110.0' }),
-        hasBracketing ? makeBoundInput(p, 'critBsMin', 'Bracketing %Recovery Min (%)', { numeric: true, placeholder: '98.0' }) : null,
-        hasBracketing ? makeBoundInput(p, 'critBsMax', 'Bracketing %Recovery Max (%)', { numeric: true, placeholder: '102.0' }) : null
+        makeBoundInput(p, 'specMin', 'Spesifikasi %Kadar Minimum (%)', { numeric: true, placeholder: '90.0', onUpdate: refreshCritSummaryChips }),
+        makeBoundInput(p, 'specMax', 'Spesifikasi %Kadar Maksimum (%)', { numeric: true, placeholder: '110.0', onUpdate: refreshCritSummaryChips }),
+        hasBracketing ? makeBoundInput(p, 'critBsMin', 'Bracketing %Recovery Min (%)', { numeric: true, placeholder: '98.0', onUpdate: refreshCritSummaryChips }) : null,
+        hasBracketing ? makeBoundInput(p, 'critBsMax', 'Bracketing %Recovery Max (%)', { numeric: true, placeholder: '102.0', onUpdate: refreshCritSummaryChips }) : null
       ),
       h('div', { class: 'mhead', style: 'margin-bottom:6px' },
         h('b', { style: 'font-size:12.5px' }, `Aturan Syarat SST Dinamis (${sstRules.length} syarat)`),
