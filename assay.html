@@ -466,17 +466,47 @@ td input.txt-in { min-width: 135px; padding: 4px 8px; font-size: 12.5px; }
 .sec-chip.smp { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-line); }
 .sec-chip.crt { background: var(--surface); color: var(--fg); border-color: var(--line-strong); }
 
-.sst-inline-box {
-  margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm);
-  border: 1px solid var(--line); border-left: 3.5px solid var(--line-strong);
-  background: var(--card-subtle);
+.sst-tabs {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
 }
-.sst-inline-box.is-ok { border-left-color: var(--ok); background: linear-gradient(90deg, var(--ok-soft) 0%, var(--card-subtle) 28%); }
-.sst-inline-box.is-err { border-left-color: var(--err); background: linear-gradient(90deg, var(--err-soft) 0%, var(--card-subtle) 28%); }
-.sst-inline-box.is-warn { border-left-color: var(--warn); background: linear-gradient(90deg, var(--warn-soft) 0%, var(--card-subtle) 28%); }
-.sst-inline-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
-.sst-inline-head b { font-size: 12px; color: var(--fg); letter-spacing: -0.01em; }
-.sst-inline-box .tblwrap { margin: 0; border-color: var(--line); }
+.sst-tab {
+  border: 0; background: transparent; color: var(--muted);
+  padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.sst-tab:hover { color: var(--fg); background: rgba(15, 23, 42, 0.04); }
+.sst-tab.on { background: var(--card); color: var(--accent); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
+.sst-dot { width: 7px; height: 7px; border-radius: 99px; display: inline-block; flex-shrink: 0; }
+.sst-dot.ok { background: var(--ok); }
+.sst-dot.err { background: var(--err); }
+.sst-dot.warn { background: var(--warn); }
+
+.uks-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 12px; }
+@media (max-width: 960px) { .uks-grid-2 { grid-template-columns: 1fr; } }
+.sst-subhead {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--fg);
+}
+.sst-subhead .submeta { font-size: 11px; font-weight: 500; color: var(--muted); }
+.sst-crit-divider {
+  margin-top: 12px; padding-top: 10px; border-top: 1.5px dashed var(--line-strong);
+}
+.sst-crit-divider-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.sst-crit-divider-head b { font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+.tbl td.param-muted { color: var(--muted); font-weight: 500; }
+.tbl td.kadar-emph { font-weight: 700; font-size: 13px; }
+.p4-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 9px; }
+.p4-kpi-cell { padding: 6px 8px; border-radius: 7px; background: var(--surface); border: 1px solid var(--line); }
+.p4-kpi-cell .k-lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.p4-kpi-cell .k-val { font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 1px; color: var(--fg); }
+.p4-kpi-cell .k-val.ok { color: var(--ok); }
+.p4-kpi-cell .k-val.err { color: var(--err); }
+.p4-kpi-cell .k-val.warn { color: var(--warn); }
 
 /* Summary Strip & Assay Group Cards */
 .std-stat-strip {
@@ -928,7 +958,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 
 <script>
 // ===================== 1. Pure Helpers & Dilution Expression Evaluator =====================
-const APP_VERSION = 'AndevStudio Assay v1.4.1';
+const APP_VERSION = 'AndevStudio Assay v1.4.2';
 const MON_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 
 function escHtml(s){
@@ -6124,16 +6154,6 @@ function renderResults(){
     : (res.overallStatus === 'fail' ? 'TIDAK MEMENUHI SYARAT' : 'MENUNGGU KELENGKAPAN DATA');
   const prodHeader = (p.sampleName || 'Produk Uji') + (p.sampleBatch ? ` (${p.sampleBatch})` : '');
 
-  const groupPills = res.groupResults.map(gr =>
-    h('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:7px;background:var(--surface);border:1px solid var(--line);font-size:12px;gap:8px' },
-      h('span', { style: 'font-weight:600' }, gr.group.name),
-      h('span', { style: 'font-weight:700;font-variant-numeric:tabular-nums' },
-        isFinite(gr.groupAvg)
-          ? `Rata-rata ${fmt(gr.groupAvg, 1)}% (${fmt(gr.groupMin, 1)}% – ${fmt(gr.groupMax, 1)}%)`
-          : '–')
-    )
-  );
-
   const sstAllRows = res.criteriaRows.filter(c => !c.kind.startsWith('sample_'));
   const smpAllRows = res.criteriaRows.filter(c => c.kind.startsWith('sample_'));
   const makeSummaryPill = (label, list) => {
@@ -6143,30 +6163,114 @@ function renderResults(){
     const cls = failCnt > 0 ? 'err' : (passCnt === list.length ? 'ok' : 'warn');
     return h('span', { class: 'badge ' + cls }, `${label}: ${passCnt}/${list.length} MS`);
   };
+  const listStatusCls = (list) => {
+    if (!list || !list.length) return 'warn';
+    if (list.some(c => c.pass === false)) return 'err';
+    return list.every(c => c.pass === true) ? 'ok' : 'warn';
+  };
+  const makeStatusBadge = (pass) => pass === true
+    ? h('span', { class: 'badge ok' }, '✓ Memenuhi Syarat')
+    : (pass === false ? h('span', { class: 'badge err' }, '✕ Tidak Memenuhi Syarat') : h('span', { class: 'badge warn' }, 'Belum Lengkap'));
+
+  // Helper: Render compact Kriteria table with rowSpan-merged Komponen
+  const buildCriteriaTable = (rows, showSep) => {
+    const cTbody = h('tbody');
+    let ci = 0;
+    let seenSmp = false;
+    while (ci < rows.length){
+      const curGrp = rows[ci].componentGroup || rows[ci].component || '';
+      let span = 1;
+      while (curGrp && ci + span < rows.length && (rows[ci + span].componentGroup || '') === curGrp && !rows[ci + span].component){
+        span++;
+      }
+      for (let k = 0; k < span; k++){
+        const cr = rows[ci + k];
+        const isFirstSample = showSep && !seenSmp && cr.kind.startsWith('sample_') && ci > 0;
+        if (isFirstSample) seenSmp = true;
+        const tr = h('tr', { class: isFirstSample ? 'crit-sep' : '' });
+        if (k === 0){
+          tr.append(h('td', { rowSpan: span, class: span > 1 ? 'merged-cell lft' : 'lft', style: 'font-weight:700' }, curGrp));
+        }
+        tr.append(
+          h('td', { class: 'lft' }, cr.parameter),
+          h('td', { class: 'crit-val ' + (cr.pass === false ? 'bad' : (cr.pass === true ? 'ok-cell' : '')) }, cr.resultText),
+          h('td', { class: 'ctr' }, cr.criteriaText),
+          h('td', { class: 'ctr' }, makeStatusBadge(cr.pass))
+        );
+        cTbody.append(tr);
+      }
+      ci += span;
+    }
+    return h('div', { class: 'tblwrap', style: 'margin:0' },
+      h('table', { class: 'tbl tbl-compact tbl-crit' },
+        h('colgroup', null,
+          h('col', { style: 'width:26%' }),
+          h('col', { style: 'width:24%' }),
+          h('col', { style: 'width:14%' }),
+          h('col', { style: 'width:18%' }),
+          h('col', { style: 'width:18%' })
+        ),
+        h('thead', null, h('tr', null,
+          h('th', { class: 'lft' }, 'Komponen'),
+          h('th', { class: 'lft' }, 'Parameter'),
+          h('th', null, 'Hasil'),
+          h('th', { class: 'ctr' }, 'Kriteria Penerimaan'),
+          h('th', { class: 'ctr' }, 'Kesimpulan')
+        )),
+        cTbody
+      )
+    );
+  };
+
+  // Hitung rata-rata %Kadar keseluruhan untuk KPI cepat
+  const allGrpAvgs = fin(res.groupResults.map(gr => gr.groupAvg));
+  const overallAvgKadar = mean(allGrpAvgs);
+  const sstPassCnt = sstAllRows.filter(c => c.pass === true).length;
+  const sstStatusCls = listStatusCls(sstAllRows);
+  const smpStatusCls = listStatusCls(smpAllRows);
+
+  const groupPills = res.groupResults.length > 1 ? res.groupResults.map(gr =>
+    h('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:4px 8px;border-radius:6px;background:var(--surface);border:1px solid var(--line);font-size:11.5px;gap:8px' },
+      h('span', { style: 'font-weight:600' }, gr.group.name),
+      h('span', { style: 'font-weight:700;font-variant-numeric:tabular-nums' },
+        isFinite(gr.groupAvg)
+          ? `${fmt(gr.groupAvg, 1)}% (${fmt(gr.groupMin, 1)}–${fmt(gr.groupMax, 1)}%)`
+          : '–')
+    )
+  ) : [];
 
   box.append(
     h('div', { class: 'p4-hero-grid' },
       h('div', { class: 'f2-box ' + statusCls },
         h('div', null,
-          h('div', { style: 'font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);margin-bottom:4px' },
+          h('div', { style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);margin-bottom:2px' },
             'Evaluasi Keseluruhan Penetapan Kadar'),
           h('div', { class: 'f2-score-val' }, statusTitle),
-          h('div', { class: 'small muted', style: 'margin-top:4px' },
-            `${prodHeader} · Spesifikasi: ${fmt(toNum(p.specMin), 1)}% – ${fmt(toNum(p.specMax), 1)}%`),
-          h('div', { class: 'row', style: 'margin-top:8px;gap:6px' },
-            makeSummaryPill('SST', sstAllRows),
-            makeSummaryPill('Kadar', smpAllRows)
+          h('div', { class: 'small muted', style: 'margin-top:2px' }, prodHeader),
+          h('div', { class: 'p4-kpi-strip' },
+            h('div', { class: 'p4-kpi-cell' },
+              h('div', { class: 'k-lbl' }, 'Uji SST'),
+              h('div', { class: 'k-val ' + sstStatusCls }, sstAllRows.length ? `${sstPassCnt}/${sstAllRows.length} MS` : '–')
+            ),
+            h('div', { class: 'p4-kpi-cell' },
+              h('div', { class: 'k-lbl' }, 'Avg %Kadar'),
+              h('div', { class: 'k-val ' + smpStatusCls }, isFinite(overallAvgKadar) ? `${fmt(overallAvgKadar, 1)}%` : '–')
+            ),
+            h('div', { class: 'p4-kpi-cell' },
+              h('div', { class: 'k-lbl' }, 'Spesifikasi'),
+              h('div', { class: 'k-val' }, `${fmt(toNum(p.specMin), 1)}–${fmt(toNum(p.specMax), 1)}%`)
+            )
           ),
-          h('div', { style: 'display:flex;flex-direction:column;gap:5px;margin-top:10px' }, groupPills)
+          groupPills.length ? h('div', { style: 'display:flex;flex-direction:column;gap:4px;margin-top:8px' }, groupPills) : null
         ),
-        h('div', { style: 'margin-top:12px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px' },
+        h('div', { style: 'margin-top:10px;padding-top:7px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px' },
           h('span', null, `Tanggal: ${p.analysisDate || '–'}`),
           h('span', null, `Scientist AD: ${p.scientist || '–'}`)
         )
       ),
       h('div', { class: 'p4-chart-panel' },
-        h('div', { class: 'mhead', style: 'margin-bottom:6px' },
-          h('b', { style: 'font-size:13px' },
+        h('div', { class: 'mhead', style: 'margin-bottom:4px' },
+          h('b', { style: 'font-size:12.5px' },
             res.groupResults.length && res.groupResults.every(gr => groupHasNoPoints(gr.group))
               ? 'Profil %Kadar Sampel vs Batas Spesifikasi'
               : 'Profil %Kadar per Titik Sampling vs Batas Spesifikasi'),
@@ -6177,56 +6281,25 @@ function renderResults(){
     )
   );
 
-  // Helper: Inline Evaluasi SST langsung di bawah tiap tabel *UKS / *STANDAR
-  const makeStatusBadge = (pass) => pass === true
-    ? h('span', { class: 'badge ok' }, '✓ Memenuhi Syarat')
-    : (pass === false ? h('span', { class: 'badge err' }, '✕ Tidak Memenuhi Syarat') : h('span', { class: 'badge warn' }, 'Belum Lengkap'));
-
-  const buildInlineSstBox = (rows, titleText) => {
-    if (!rows || !rows.length) return null;
-    const anyFail = rows.some(c => c.pass === false);
-    const allOk = rows.every(c => c.pass === true);
-    const boxCls = anyFail ? 'is-err' : (allOk ? 'is-ok' : 'is-warn');
-    const passCnt = rows.filter(c => c.pass === true).length;
-    return h('div', { class: 'sst-inline-box ' + boxCls },
-      h('div', { class: 'sst-inline-head' },
-        h('b', null, titleText),
-        h('span', { class: 'badge ' + (anyFail ? 'err' : (allOk ? 'ok' : 'warn')) },
-          allOk ? `✓ Semua Memenuhi Syarat (${passCnt}/${rows.length})` : (anyFail ? `✕ ${rows.filter(c => c.pass === false).length} Tidak Memenuhi Syarat` : `${passCnt}/${rows.length} Memenuhi Syarat`))
-      ),
-      h('div', { class: 'tblwrap' },
-        h('table', { class: 'tbl tbl-compact tbl-crit' },
-          h('colgroup', null,
-            h('col', { style: 'width:34%' }),
-            h('col', { style: 'width:18%' }),
-            h('col', { style: 'width:24%' }),
-            h('col', { style: 'width:24%' })
-          ),
-          h('thead', null, h('tr', null,
-            h('th', { class: 'lft' }, 'Parameter SST'),
-            h('th', null, 'Hasil'),
-            h('th', { class: 'ctr' }, 'Kriteria Penerimaan'),
-            h('th', { class: 'ctr' }, 'Kesimpulan')
-          )),
-          h('tbody', null, rows.map(cr =>
-            h('tr', null,
-              h('td', { class: 'lft', style: 'font-weight:600' }, cr.parameter),
-              h('td', { class: 'crit-val ' + (cr.pass === false ? 'bad' : (cr.pass === true ? 'ok-cell' : '')) }, cr.resultText),
-              h('td', { class: 'ctr' }, cr.criteriaText),
-              h('td', { class: 'ctr' }, makeStatusBadge(cr.pass))
-            )
-          ))
-        )
-      )
-    );
-  };
-
-  // TABEL 0 (Opsional): *UKS (System Suitability Solution) — tampil bila ada injeksi UKS
+  // =========================================================================
+  // BLOK 2: SATU KARTU TERPADU — UJI KESESUAIAN SISTEM (SST: *UKS + *STANDAR)
+  // =========================================================================
   const uksSets = S.model.uksSets || [];
-  uksSets.forEach(u => {
+  const stdSets = S.model.stdSets || [];
+  const hasUks = uksSets.length > 0;
+  if (!S.p4SstTab || (S.p4SstTab === 'uks' && !hasUks)){
+    S.p4SstTab = hasUks ? 'uks' : 'std';
+  }
+  const activeSstTab = S.p4SstTab;
+
+  const buildUksTableEl = (u) => {
     const ust = res.uksStatsMap && res.uksStatsMap[u.id];
-    if (!ust) return;
-    const uksCritRows = res.criteriaRows.filter(c => c.uksId === u.id);
+    if (!ust) return null;
+    const uCrit = res.criteriaRows.filter(c => c.uksId === u.id);
+    const critClsFor = (kind) => {
+      const r = uCrit.find(c => c.kind === kind);
+      return !r ? '' : (r.pass === true ? 'ok-cell' : (r.pass === false ? 'bad' : ''));
+    };
     const hasRes = u.rows.some(r => isFinite(toNum(r.res)));
     const hasPv = u.rows.some(r => isFinite(toNum(r.pv)));
     const hasMulti = u.rows.length > 1;
@@ -6245,55 +6318,49 @@ function renderResults(){
       tbody.append(tr);
     });
     const avgRow = h('tr', { class: 'stat-avg' },
-      h('td', { colSpan: 2, class: 'ctr' }, hasMulti ? `Rata-rata (%RSD Area: ${isFinite(ust.rsdArea) ? fmt(ust.rsdArea, 2) + '%' : '–'})` : 'Ringkasan UKS'),
+      h('td', { colSpan: 2, class: 'ctr' }, hasMulti ? `Rata-rata (%RSD: ${isFinite(ust.rsdArea) ? fmt(ust.rsdArea, 2) + '%' : '–'})` : 'Ringkasan'),
       h('td', null, isFinite(ust.meanRt) ? fmt(ust.meanRt, 3) : '–'),
       h('td', null, isFinite(ust.meanArea) ? fmt(ust.meanArea, 4) : '–'),
-      h('td', null, isFinite(ust.meanTail) ? fmt(ust.meanTail, 2) : '–')
+      h('td', { class: critClsFor('uks_tail') }, isFinite(ust.meanTail) ? fmt(ust.meanTail, 2) : '–')
     );
-    if (hasRes) avgRow.append(h('td', null, isFinite(ust.meanRes) ? fmt(ust.meanRes, 2) : '–'));
-    if (hasPv) avgRow.append(h('td', null, isFinite(ust.meanPv) ? fmt(ust.meanPv, 2) : '–'));
-    avgRow.append(h('td', null, isFinite(ust.meanPlates) ? fmt(ust.meanPlates, 1) : '–'));
+    if (hasRes) avgRow.append(h('td', { class: critClsFor('uks_res') }, isFinite(ust.meanRes) ? fmt(ust.meanRes, 2) : '–'));
+    if (hasPv) avgRow.append(h('td', { class: critClsFor('uks_pv') }, isFinite(ust.meanPv) ? fmt(ust.meanPv, 2) : '–'));
+    avgRow.append(h('td', { class: critClsFor('uks_plates') }, isFinite(ust.meanPlates) ? fmt(ust.meanPlates, 1) : '–'));
     tbody.append(avgRow);
 
-    box.append(
-      h('div', { class: 'card review-card is-uks' },
-        h('div', { class: 'mhead' },
-          h('div', { class: 'mhead-title' },
-            h('span', { class: 'sec-chip uks' }, 'UKS / SST'),
-            h('h2', { style: 'margin:0' }, `*${u.name.toUpperCase()}`)
-          ),
-          h('div', { class: 'mhead-meta' },
-            h('span', null, `${u.rows.length} injeksi`),
-            uksCritRows.length ? makeSummaryPill('SST', uksCritRows) : null
-          )
-        ),
-        h('div', { class: 'tblwrap', style: 'margin-bottom:0' },
-          h('table', { class: 'tbl' },
-            h('thead', null, h('tr', null,
-              h('th', { class: 'ctr' }, 'No.'),
-              h('th', { class: 'lft' }, 'Nama Injeksi'),
-              h('th', null, 'RT (min)'),
-              h('th', null, 'Area'),
-              h('th', null, 'Tailing Factor'),
-              hasRes ? h('th', null, 'Resolution (Rs)') : null,
-              hasPv ? h('th', null, 'p/v') : null,
-              h('th', null, 'Theoretical Plates')
-            )),
-            tbody
-          )
-        ),
-        buildInlineSstBox(uksCritRows, `Kriteria SST — ${u.compound || u.name}`)
+    return h('div', { style: 'min-width:0' },
+      h('div', { class: 'sst-subhead' },
+        h('span', null, `*${u.name.toUpperCase()}`),
+        h('span', { class: 'submeta' }, `${u.rows.length} injeksi`)
+      ),
+      h('div', { class: 'tblwrap', style: 'margin:0' },
+        h('table', { class: 'tbl tbl-compact' },
+          h('thead', null, h('tr', null,
+            h('th', { class: 'ctr' }, 'No.'),
+            h('th', { class: 'lft' }, 'Injeksi'),
+            h('th', null, 'RT'),
+            h('th', null, 'Area'),
+            h('th', null, 'Tailing'),
+            hasRes ? h('th', null, 'Res (Rs)') : null,
+            hasPv ? h('th', null, 'p/v') : null,
+            h('th', null, 'Plates')
+          )),
+          tbody
+        )
       )
     );
-  });
+  };
 
-  // TABEL 1: *STANDAR (Persis Kolom Master Template Baris 18-25)
-  S.model.stdSets.forEach(s => {
+  const buildStdTableEl = (s) => {
     const st = res.stdStatsMap[s.id];
-    if (!st) return;
-    const stdCritRows = res.criteriaRows.filter(c => c.stdId === s.id);
+    if (!st) return null;
+    const sCrit = res.criteriaRows.filter(c => c.stdId === s.id);
+    const critClsFor = (kind) => {
+      const r = sCrit.find(c => c.kind === kind);
+      return !r ? '' : (r.pass === true ? 'ok-cell' : (r.pass === false ? 'bad' : ''));
+    };
     const nRows = Math.max(1, s.stdRows.length);
-    const rsdRule = stdCritRows.find(c => c.kind === 'std_rsd');
+    const rsdRule = sCrit.find(c => c.kind === 'std_rsd');
     const rsdLim = (rsdRule && rsdRule.rule && isFinite(toNum(rsdRule.rule.max))) ? toNum(rsdRule.rule.max) : (toNum(p.critRsdMax) || 2.0);
     const rsdBad = isFinite(st.rsdArea) && st.rsdArea > rsdLim;
 
@@ -6304,16 +6371,16 @@ function renderResults(){
       );
       if (idx === 0){
         tr.append(
-          h('td', { rowSpan: nRows, class: 'merged-cell ctr' }, isFinite(st.ws) ? fmt(st.ws, 2) : '–'),
-          h('td', { rowSpan: nRows, class: 'merged-cell ctr' }, isFinite(st.ds) ? fmt(st.ds, 2) : '–')
+          h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(st.ws) ? fmt(st.ws, 2) : '–'),
+          h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(st.ds) ? fmt(st.ds, 2) : '–')
         );
       }
       tr.append(h('td', null, isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '–'));
       if (idx === 0){
         tr.append(
           h('td', { rowSpan: nRows, class: 'merged-cell' }, isFinite(st.meanArea) ? fmt(st.meanArea, 4) : '–'),
-          h('td', { rowSpan: nRows, class: 'merged-cell' }, isFinite(st.sdArea) ? fmt(st.sdArea, 4) : '–'),
-          h('td', { rowSpan: nRows, class: 'merged-cell' + (rsdBad ? ' bad' : ' ok-cell') }, isFinite(st.rsdArea) ? fmt(st.rsdArea, 2) + '%' : '–')
+          h('td', { rowSpan: nRows, class: 'merged-cell param-muted' }, isFinite(st.sdArea) ? fmt(st.sdArea, 4) : '–'),
+          h('td', { rowSpan: nRows, class: 'merged-cell ' + (rsdBad ? 'bad' : 'ok-cell') }, isFinite(st.rsdArea) ? fmt(st.rsdArea, 2) + '%' : '–')
         );
       }
       tr.append(
@@ -6322,50 +6389,109 @@ function renderResults(){
       );
       tbody.append(tr);
     });
-
-    // Baris Rata-rata (Baris 25 Master Template)
     tbody.append(
       h('tr', { class: 'stat-avg' },
         h('td', { colSpan: 7, class: 'ctr' }, 'Rata-rata'),
-        h('td', null, isFinite(st.meanTail) ? fmt(st.meanTail, 1) : '–'),
-        h('td', null, isFinite(st.meanPlates) ? fmt(st.meanPlates, 1) : '–')
+        h('td', { class: critClsFor('std_tail') }, isFinite(st.meanTail) ? fmt(st.meanTail, 1) : '–'),
+        h('td', { class: critClsFor('std_plates') }, isFinite(st.meanPlates) ? fmt(st.meanPlates, 1) : '–')
       )
     );
+
+    return h('div', { style: 'min-width:0' },
+      h('div', { class: 'sst-subhead' },
+        h('span', null, `*STANDAR — ${s.name}`),
+        h('span', { class: 'submeta' }, res.pot.displayStr ? `Potensi: ${res.pot.displayStr}` : `${s.stdRows.length} injeksi`)
+      ),
+      h('div', { class: 'tblwrap', style: 'margin:0' },
+        h('table', { class: 'tbl tbl-compact' },
+          h('thead', null, h('tr', null,
+            h('th', { class: 'ctr' }, 'No.'),
+            h('th', { class: 'ctr' }, 'Ws (mg)'),
+            h('th', { class: 'ctr' }, 'Ds'),
+            h('th', null, 'Area Standar'),
+            h('th', null, 'Rata-Rata Area'),
+            h('th', null, 'SD'),
+            h('th', null, '%RSD'),
+            h('th', null, 'Tailing'),
+            h('th', null, 'Plates')
+          )),
+          tbody
+        )
+      )
+    );
+  };
+
+  if (hasUks || stdSets.length){
+    const uksCritAll = res.criteriaRows.filter(c => c.kind.startsWith('uks_'));
+    const stdCritAll = res.criteriaRows.filter(c => c.kind.startsWith('std_'));
+    const sstTabBar = hasUks ? h('div', { class: 'sst-tabs' },
+      h('button', {
+        type: 'button',
+        class: 'sst-tab' + (activeSstTab === 'uks' ? ' on' : ''),
+        onclick: () => { S.p4SstTab = 'uks'; renderResults(); }
+      },
+        uksCritAll.length ? h('span', { class: 'sst-dot ' + listStatusCls(uksCritAll) }) : null,
+        `UKS (${uksSets.length > 1 ? uksSets.length + ' senyawa' : uksSets[0].rows.length + ' inj'})`
+      ),
+      h('button', {
+        type: 'button',
+        class: 'sst-tab' + (activeSstTab === 'std' ? ' on' : ''),
+        onclick: () => { S.p4SstTab = 'std'; renderResults(); }
+      },
+        stdCritAll.length ? h('span', { class: 'sst-dot ' + listStatusCls(stdCritAll) }) : null,
+        `Standar (${stdSets.reduce((a, s) => a + s.stdRows.length, 0)} inj)`
+      ),
+      h('button', {
+        type: 'button',
+        class: 'sst-tab' + (activeSstTab === 'all' ? ' on' : ''),
+        onclick: () => { S.p4SstTab = 'all'; renderResults(); }
+      }, 'Tampilkan Semua')
+    ) : null;
+
+    const sstBodyContent = [];
+    if (hasUks && (activeSstTab === 'uks' || activeSstTab === 'all')){
+      const uksGrid = h('div', { class: uksSets.length > 1 ? 'uks-grid-2' : '' },
+        uksSets.map(buildUksTableEl)
+      );
+      sstBodyContent.push(uksGrid);
+    }
+    if (stdSets.length && (activeSstTab === 'std' || activeSstTab === 'all' || !hasUks)){
+      const stdWrap = h('div', { style: (hasUks && activeSstTab === 'all') ? 'margin-top:12px;display:flex;flex-direction:column;gap:10px' : 'display:flex;flex-direction:column;gap:10px' },
+        stdSets.map(buildStdTableEl)
+      );
+      sstBodyContent.push(stdWrap);
+    }
+
+    // Filter kriteria SST di bawah kartu agar selalu jelas (tampilkan semua kriteria SST terpadu)
+    const sstCritSection = sstAllRows.length ? h('div', { class: 'sst-crit-divider' },
+      h('div', { class: 'sst-crit-divider-head' },
+        h('b', null, 'Evaluasi Kriteria SST (UKS & Standar)'),
+        makeSummaryPill('Total SST', sstAllRows)
+      ),
+      buildCriteriaTable(sstAllRows, false)
+    ) : null;
 
     box.append(
-      h('div', { class: 'card review-card is-std' },
+      h('div', { class: 'card review-card is-uks' },
         h('div', { class: 'mhead' },
           h('div', { class: 'mhead-title' },
-            h('span', { class: 'sec-chip std' }, 'STANDAR'),
-            h('h2', { style: 'margin:0' }, `*STANDAR — ${s.name}`)
+            h('span', { class: 'sec-chip uks' }, 'SST'),
+            h('h2', { style: 'margin:0' }, hasUks ? 'Uji Kesesuaian Sistem (*UKS & *STANDAR)' : 'Uji Kesesuaian Sistem (*STANDAR)')
           ),
           h('div', { class: 'mhead-meta' },
-            res.pot.displayStr ? h('span', null, `Potensi: ${res.pot.displayStr}`) : null,
-            stdCritRows.length ? makeSummaryPill('SST', stdCritRows) : null
+            sstTabBar,
+            !sstAllRows.length ? null : makeSummaryPill('SST', sstAllRows)
           )
         ),
-        h('div', { class: 'tblwrap', style: 'margin-bottom:0' },
-          h('table', { class: 'tbl' },
-            h('thead', null, h('tr', null,
-              h('th', { class: 'ctr' }, 'No.'),
-              h('th', { class: 'ctr' }, 'Ws (mg)'),
-              h('th', { class: 'ctr' }, 'Ds'),
-              h('th', null, 'Area Standar'),
-              h('th', null, 'Rata-Rata Area Standar'),
-              h('th', null, 'SD'),
-              h('th', null, '%RSD'),
-              h('th', null, 'Tailing Factor'),
-              h('th', null, 'Theoretical Plates')
-            )),
-            tbody
-          )
-        ),
-        buildInlineSstBox(stdCritRows, `Kriteria SST — ${s.name}`)
+        ...sstBodyContent,
+        sstCritSection
       )
     );
-  });
+  }
 
-  // TABEL 2: *SAMPEL per Kelompok (Otomatis menyesuaikan titik sampling & mode sediaan, %Kadar 1 desimal)
+  // =========================================================================
+  // BLOK 3: HASIL PENETAPAN KADAR (*SAMPEL — 1 desimal, parameter muted)
+  // =========================================================================
   const qtyColHdr = res.isPowder ? 'Wu (mg)' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
   const lColHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
   const fmtQty = v => !isFinite(v) ? '–' : (res.mode === 'unit' && Number.isInteger(v) ? String(v) : fmt(v, 2));
@@ -6386,26 +6512,26 @@ function renderResults(){
         }
         tr.append(h('td', null, isFinite(rp.area) ? fmt(rp.area, 4) : '–'));
         if (grpFirstRow){
-          tr.append(h('td', { rowSpan: totalRowsInGrp, class: 'merged-cell ctr' }, (stdSt && isFinite(stdSt.ws)) ? fmt(stdSt.ws, 2) : '–'));
+          tr.append(h('td', { rowSpan: totalRowsInGrp, class: 'merged-cell ctr param-muted' }, (stdSt && isFinite(stdSt.ws)) ? fmt(stdSt.ws, 2) : '–'));
           grpFirstRow = false;
         }
-        tr.append(h('td', null, fmtQty(res.isPowder ? rp.wu : rp.qty)));
+        tr.append(h('td', { class: 'param-muted' }, fmtQty(res.isPowder ? rp.wu : rp.qty)));
         if (rIdx === 0){
           if (res.isPowder){
-            tr.append(h('td', { rowSpan: nReps, class: 'merged-cell' }, isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '–'));
+            tr.append(h('td', { rowSpan: nReps, class: 'merged-cell param-muted' }, isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '–'));
           }
           tr.append(
-            h('td', { rowSpan: nReps, class: 'merged-cell' }, (stdSt && isFinite(stdSt.ds)) ? fmt(stdSt.ds, 0) : '–'),
-            h('td', { rowSpan: nReps, class: 'merged-cell' }, isFinite(pr.du) ? fmt(pr.du, 0) : '–'),
-            h('td', { rowSpan: nReps, class: 'merged-cell' }, isFinite(res.L) ? fmt(res.L, 2) : '–'),
-            h('td', { rowSpan: nReps, class: 'merged-cell' }, isFinite(res.pot.pEff) ? fmt(res.pot.pEff * res.pot.mrFactor, 2) : '–')
+            h('td', { rowSpan: nReps, class: 'merged-cell param-muted' }, (stdSt && isFinite(stdSt.ds)) ? fmt(stdSt.ds, 0) : '–'),
+            h('td', { rowSpan: nReps, class: 'merged-cell param-muted' }, isFinite(pr.du) ? fmt(pr.du, 0) : '–'),
+            h('td', { rowSpan: nReps, class: 'merged-cell param-muted' }, isFinite(res.L) ? fmt(res.L, 2) : '–'),
+            h('td', { rowSpan: nReps, class: 'merged-cell param-muted' }, isFinite(res.pot.pEff) ? fmt(res.pot.pEff * res.pot.mrFactor, 2) : '–')
           );
         }
         const repOutSpec = isFinite(rp.pctKadar) && (rp.pctKadar < toNum(p.specMin) || rp.pctKadar > toNum(p.specMax));
-        tr.append(h('td', { class: repOutSpec ? 'bad' : '' }, isFinite(rp.pctKadar) ? fmt(rp.pctKadar, 1) + '%' : '–'));
+        tr.append(h('td', { class: 'kadar-emph ' + (repOutSpec ? 'bad' : '') }, isFinite(rp.pctKadar) ? fmt(rp.pctKadar, 1) + '%' : '–'));
         if (rIdx === 0){
           tr.append(
-            h('td', { rowSpan: nReps, class: 'merged-cell ' + (pr.passSpec === false ? 'bad' : (pr.passSpec === true ? 'ok-cell' : '')) },
+            h('td', { rowSpan: nReps, class: 'merged-cell kadar-emph ' + (pr.passSpec === false ? 'bad' : (pr.passSpec === true ? 'ok-cell' : '')) },
               isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '–'),
             h('td', { rowSpan: nReps, class: 'merged-cell small muted' },
               pr.repResults.length === 2 && isFinite(pr.diffDuplo)
@@ -6422,7 +6548,7 @@ function renderResults(){
       tbody.append(
         h('tr', { class: 'stat-avg' },
           h('td', { colSpan: preAvgColSpan, class: 'lft' }, `Ringkasan Keseluruhan ${gr.group.name}`),
-          h('td', null, isFinite(gr.groupAvg) ? `${fmt(gr.groupAvg, 1)}%` : '–'),
+          h('td', { class: 'kadar-emph' }, isFinite(gr.groupAvg) ? `${fmt(gr.groupAvg, 1)}%` : '–'),
           h('td', null, isFinite(gr.groupRsd) ? `RSD ${fmt(gr.groupRsd, 1)}%` : '–')
         )
       );
@@ -6442,7 +6568,7 @@ function renderResults(){
           )
         ),
         h('div', { class: 'tblwrap', style: 'margin-bottom:0' },
-          h('table', { class: 'tbl' },
+          h('table', { class: 'tbl tbl-compact' },
             h('thead', null, h('tr', null,
               !noPts ? h('th', { class: 'lft' }, 'Titik Sampling') : null,
               h('th', null, 'Area Sampel'),
@@ -6464,36 +6590,10 @@ function renderResults(){
     );
   });
 
-  // TABEL 3: Ringkasan Kriteria Penerimaan & Kesimpulan Evaluasi (dengan rowSpan merge rapi pada Komponen)
-  const critTbody = h('tbody');
+  // =========================================================================
+  // BLOK 4: RINGKASAN AKHIR — KRITERIA PENERIMAAN & KESIMPULAN (Format Resmi)
+  // =========================================================================
   const critRows = res.criteriaRows || [];
-  let ci = 0;
-  let seenSampleSep = false;
-  while (ci < critRows.length){
-    const curGrp = critRows[ci].componentGroup || critRows[ci].component || '';
-    let span = 1;
-    while (curGrp && ci + span < critRows.length && (critRows[ci + span].componentGroup || '') === curGrp && !critRows[ci + span].component){
-      span++;
-    }
-    for (let k = 0; k < span; k++){
-      const cr = critRows[ci + k];
-      const isFirstSample = !seenSampleSep && cr.kind.startsWith('sample_') && ci > 0;
-      if (isFirstSample) seenSampleSep = true;
-      const tr = h('tr', { class: isFirstSample ? 'crit-sep' : '' });
-      if (k === 0){
-        tr.append(h('td', { rowSpan: span, class: span > 1 ? 'merged-cell lft' : 'lft', style: 'font-weight:700' }, curGrp));
-      }
-      tr.append(
-        h('td', { class: 'lft' }, cr.parameter),
-        h('td', { class: 'crit-val ' + (cr.pass === false ? 'bad' : (cr.pass === true ? 'ok-cell' : '')) }, cr.resultText),
-        h('td', { class: 'ctr' }, cr.criteriaText),
-        h('td', { class: 'ctr' }, makeStatusBadge(cr.pass))
-      );
-      critTbody.append(tr);
-    }
-    ci += span;
-  }
-
   const allPassCount = critRows.filter(c => c.pass === true).length;
   const allFailCount = critRows.filter(c => c.pass === false).length;
   box.append(
@@ -6508,25 +6608,7 @@ function renderResults(){
             `${allPassCount}/${critRows.length} Memenuhi Syarat`) : null
         )
       ),
-      h('div', { class: 'tblwrap', style: 'margin-bottom:0' },
-        h('table', { class: 'tbl tbl-crit' },
-          h('colgroup', null,
-            h('col', { style: 'width:26%' }),
-            h('col', { style: 'width:24%' }),
-            h('col', { style: 'width:14%' }),
-            h('col', { style: 'width:18%' }),
-            h('col', { style: 'width:18%' })
-          ),
-          h('thead', null, h('tr', null,
-            h('th', { class: 'lft' }, 'Komponen'),
-            h('th', { class: 'lft' }, 'Parameter'),
-            h('th', null, 'Hasil'),
-            h('th', { class: 'ctr' }, 'Kriteria Penerimaan'),
-            h('th', { class: 'ctr' }, 'Kesimpulan')
-          )),
-          critTbody
-        )
-      )
+      buildCriteriaTable(critRows, true)
     )
   );
 }
