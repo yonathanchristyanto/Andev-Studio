@@ -893,7 +893,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 
 <script>
 // ===================== 1. Pure Helpers & Dilution Expression Evaluator =====================
-const APP_VERSION = 'AndevStudio Assay v1.3.0';
+const APP_VERSION = 'AndevStudio Assay v1.4.0';
 const MON_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 
 function escHtml(s){
@@ -1249,21 +1249,79 @@ function resolveChromMetrics(sA, sB){
   return { tail, plates };
 }
 
+function resolveExtendedMetrics(extraNums, colFlags){
+  const rawVals = (extraNums || []).map(x => /^[-–—]+$/.test(String(x).trim()) ? NaN : parseFloat(String(x).replace(',', '.')));
+  const vals = rawVals.filter(v => isFinite(v));
+  let tail = NaN, res = NaN, pv = NaN, plates = NaN;
+  if (rawVals.length === 3 && !isFinite(rawVals[1])){
+    // Pola eksplisit dengan placeholder "-", mis. [Tail=1.0, Res="-", Plates=6565]
+    tail = rawVals[0];
+    plates = rawVals[2];
+  } else if (vals.length === 1){
+    if (vals[0] > 50) plates = vals[0]; else tail = vals[0];
+  } else if (vals.length === 2){
+    const r = resolveChromMetrics(vals[0], vals[1]);
+    tail = r.tail; plates = r.plates;
+  } else if (vals.length === 3){
+    // Umumnya: [Tail, Resolution (atau p/v), Plates]
+    tail = vals[0];
+    if (colFlags.hasPv && !colFlags.hasRes) pv = vals[1];
+    else res = vals[1];
+    plates = vals[2];
+  } else if (vals.length >= 4){
+    tail = vals[0];
+    if (colFlags.hasRes && colFlags.hasPv){
+      res = vals[1];
+      pv = vals[2];
+      plates = vals[vals.length - 1];
+    } else if (colFlags.hasRes){
+      res = vals[1];
+      plates = vals[vals.length - 1];
+    } else if (colFlags.hasPv){
+      pv = vals[1];
+      plates = vals[vals.length - 1];
+    } else {
+      const r = resolveChromMetrics(vals[vals.length - 2], vals[vals.length - 1]);
+      tail = r.tail; plates = r.plates;
+    }
+  }
+  return { tail, res, pv, plates };
+}
+
 function parseRowsFromLines(lines){
   const datePatterns = ROW_PATTERNS.slice(0, 5);
   const fullNonDatePatterns = ROW_PATTERNS.slice(5, 7);
   const fallbackNonDatePatterns = ROW_PATTERNS.slice(7);
-  const tabDateRe = /^((?:\d+(?:[.,]\d+)?\s+){1,6}\d+(?:[.,]\d+)?)\s+\d{4}[-/]\d{1,2}[-/]\d{1,2}.*$/i;
-  const tabFullNumRe = /^((?:\d+(?:[.,]\d+)?\s+){3,5}\d+(?:[.,]\d+)?)$/;
-  const tabNumRe = /^((?:\d+(?:[.,]\d+)?\s+){1,6}\d+(?:[.,]\d+)?)$/;
+  const numTok = '(?:\\d+(?:[.,]\\d+)?|[-–—])';
+  const tabDateRe = new RegExp(`^(\\d+(?:[.,]\\d+)?\\s+\\d+(?:[.,]\\d+)?(?:\\s+${numTok}){0,5})\\s+\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}.*$`, 'i');
+  const tabFullNumRe = new RegExp(`^(\\d+(?:[.,]\\d+)?\\s+\\d+(?:[.,]\\d+)?(?:\\s+${numTok}){2,5})$`);
+  const tabNumRe = new RegExp(`^(\\d+(?:[.,]\\d+)?\\s+\\d+(?:[.,]\\d+)?(?:\\s+${numTok}){0,5})$`);
+  // Pola generik: nama + RT (desimal) + Area + 0..5 metrik (boleh berisi placeholder "-" untuk kolom kosong) (+ tanggal opsional)
+  const spaceDateRe = new RegExp(`^(.*?)\\s+(\\d+[.,]\\d+\\s+\\d+(?:[.,]\\d+)?(?:\\s+${numTok}){0,5})\\s+\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}.*$`, 'i');
+  const spaceFullRe = new RegExp(`^(.*?)\\s+(\\d+[.,]\\d+\\s+\\d+(?:[.,]\\d+)?(?:\\s+${numTok}){2,5})$`);
 
-  const extractWithPatterns = (targetPatterns, tabRe) => {
+  const extractWithPatterns = (targetPatterns, tabRe, spaceRe) => {
     const matched = [];
+    let currentCompound = '';
+    const colFlags = { hasRes: false, hasPv: false };
+
     for (const ln of lines){
       const s = String(ln || '').trim();
       if (!s) continue;
+
+      // Deteksi header blok senyawa pada Agilent Cross Sequence Summary Report: "Name: Alpha Tocopheryl Acetate"
+      const cmpM = s.match(/^Name\s*:\s*([^\r\n]+)$/i);
+      if (cmpM && !/^sample\s+name/i.test(s)){
+        const cand = cmpM[1].replace(/\t+/g, ' ').trim();
+        if (cand && !/^(rt|area|tail|plates)\b/i.test(cand)) currentCompound = cand;
+        continue;
+      }
+      // Deteksi keberadaan kolom Resolution / p/v di header tabel
+      if (/Resolution|\bRs\b/i.test(s) && /(?:RT|Area|Tail|Plates|Peak|USP)/i.test(s)) colFlags.hasRes = true;
+      if (/Peak[\s-]*to[\s-]*Valley|\bp\s*\/\s*v\b/i.test(s)) colFlags.hasPv = true;
+
       if (/^(sum|mean|average|stddev|std\.?\s*dev|standard\s+deviation|deviation|rsd)\b/i.test(s)) continue;
-      if (/time\s*\[min\]|(?:^|\bSignal\s*:?\s*)(?:vwd|dad|mwd)\d|\bwavelength\s*=|\bmAU\b|Theoretical Plates|Peak Tail|Acquired Date/i.test(s)) continue;
+      if (/time\s*\[min\]|(?:^|\bSignal\s*:?\s*)(?:vwd|dad|mwd)\d|\bwavelength\s*=|\bmAU\b|Theoretical Plates|Peak Tail|Peak Resolution|Acquired Date/i.test(s)) continue;
       if (/^(?:Data file|Instrument|Sample Name|Injection\s+date|Acq\.|Analysis|Injection|Column|Serial)\b/i.test(s)) continue;
 
       const tabIdx = s.indexOf('\t');
@@ -1271,23 +1329,49 @@ function parseRowsFromLines(lines){
         const tName = stripDetectorSignalSuffix(s.slice(0, tabIdx).trim());
         const tRight = s.slice(tabIdx + 1).replace(/\t+/g, ' ').trim();
         if (!tName || /^[\d\s.,]+$/.test(tName) || /^(sum|mean|average|stddev|std\.?\s*dev|standard\s+deviation|deviation|rsd)\b/i.test(tName)) continue;
-        if (/\b(Name|RT|Area|Plates|Tail)\b/i.test(tName) && tName.split(/\s+/).length <= 2) continue;
+        if (/\b(Name|RT|Area|Plates|Tail|Resolution)\b/i.test(tName) && tName.split(/\s+/).length <= 2) continue;
         const tm = tRight.match(tabRe);
         if (tm){
           const nums = tm[1].trim().split(/\s+/);
-          const { tail, plates } = nums.length >= 4
-            ? resolveChromMetrics(nums[nums.length - 2], nums[nums.length - 1])
-            : resolveChromMetrics(nums[2], undefined);
+          const { tail, res, pv, plates } = resolveExtendedMetrics(nums.slice(2), colFlags);
           matched.push({
             name: tName,
+            compound: currentCompound,
             rt: parseFloat(nums[0].replace(',', '.')),
             area: parseFloat(nums[1].replace(',', '.')),
             areaStr: pad4(nums[1]),
             tail,
+            res,
+            pv,
             plates
           });
         }
         continue;
+      }
+
+      if (spaceRe){
+        const sm = s.match(spaceRe);
+        if (sm){
+          const name = stripDetectorSignalSuffix(sm[1].trim());
+          const nums = sm[2].trim().split(/\s+/);
+          if (name && !/^[\d\s.,]+$/.test(name) &&
+              !/^(sum|mean|average|stddev|std\.?\s*dev|standard\s+deviation|deviation|rsd)\b/i.test(name) &&
+              !(/\b(Name|RT|Area|Plates|Tail|Resolution)\b/i.test(name) && name.split(/\s+/).length <= 2)){
+            const { tail, res, pv, plates } = resolveExtendedMetrics(nums.slice(2), colFlags);
+            matched.push({
+              name,
+              compound: currentCompound,
+              rt: parseFloat(nums[0].replace(',', '.')),
+              area: parseFloat(nums[1].replace(',', '.')),
+              areaStr: pad4(nums[1]),
+              tail,
+              res,
+              pv,
+              plates
+            });
+            continue;
+          }
+        }
       }
 
       for (const p of targetPatterns){
@@ -1295,14 +1379,17 @@ function parseRowsFromLines(lines){
         if (m){
           const name = stripDetectorSignalSuffix(m[1].trim());
           if (!name || /^[\d\s.,]+$/.test(name) || /^(sum|mean|average|stddev|std\.?\s*dev|standard\s+deviation|deviation|rsd)\b/i.test(name)) continue;
-          if (/\b(Name|RT|Area|Plates|Tail)\b/i.test(name) && name.split(/\s+/).length <= 2) continue;
+          if (/\b(Name|RT|Area|Plates|Tail|Resolution)\b/i.test(name) && name.split(/\s+/).length <= 2) continue;
           const { tail, plates } = resolveChromMetrics(m[4], m[5]);
           matched.push({
             name,
+            compound: currentCompound,
             rt: parseFloat(m[2].replace(',', '.')),
             area: parseFloat(m[3].replace(',', '.')),
             areaStr: pad4(m[3]),
             tail,
+            res: NaN,
+            pv: NaN,
             plates
           });
           break;
@@ -1312,11 +1399,11 @@ function parseRowsFromLines(lines){
     return matched;
   };
 
-  const dateRows = extractWithPatterns(datePatterns, tabDateRe);
+  const dateRows = extractWithPatterns(datePatterns, tabDateRe, spaceDateRe);
   if (dateRows.length > 0) return dateRows;
-  const fullRows = extractWithPatterns(fullNonDatePatterns, tabFullNumRe);
+  const fullRows = extractWithPatterns(fullNonDatePatterns, tabFullNumRe, spaceFullRe);
   if (fullRows.length > 0) return fullRows;
-  return extractWithPatterns(fallbackNonDatePatterns, tabNumRe);
+  return extractWithPatterns(fallbackNonDatePatterns, tabNumRe, null);
 }
 
 function parseRowsFromStream(text){
@@ -1500,11 +1587,14 @@ function parseCSV(text, forceStartRow){
 function guessCSVColumns(header){
   const idx = (re, notRe) => header.findIndex(h => re.test(h) && !(notRe && notRe.test(h)));
   const name = idx(/sample|nama|name/i, /compound/i);
+  const compound = idx(/compound|senyawa|analyte|peak\s*name/i);
   const area = idx(/^area$|\barea\b|^readings?$|^abs(?:orbance)?$|^respon/i, /%|percent|ratio/i);
   const rt = idx(/^rt\b|retention|\brt\b/i);
   const tail = idx(/tail(?:ing)?|symmetry|\btf\b|asymmetry/i);
+  const res = idx(/resolution|\brs\b/i);
+  const pv = idx(/peak[\s-]*to[\s-]*valley|\bp\s*\/\s*v\b|\bpv\s*ratio/i);
   const plates = idx(/plates?|ntp|theoretical/i);
-  return { name: name < 0 ? 0 : name, area: area < 0 ? -1 : area, rt, tail, plates };
+  return { name: name < 0 ? 0 : name, compound, area: area < 0 ? -1 : area, rt, tail, res, pv, plates };
 }
 
 function csvToRows(parsed, map){
@@ -1519,10 +1609,13 @@ function csvToRows(parsed, map){
     if (!isFinite(area)) continue;
     rows.push({
       name,
+      compound: map.compound >= 0 ? (f[map.compound] || '').trim() : '',
       area,
       areaStr: pad4(aStr),
       rt: map.rt >= 0 ? toNum(f[map.rt]) : NaN,
       tail: map.tail >= 0 ? toNum(f[map.tail]) : NaN,
+      res: map.res >= 0 ? toNum(f[map.res]) : NaN,
+      pv: map.pv >= 0 ? toNum(f[map.pv]) : NaN,
       plates: map.plates >= 0 ? toNum(f[map.plates]) : NaN
     });
   }
@@ -1544,7 +1637,7 @@ function normAssayPrefix(raw){
     .toLowerCase();
 }
 
-// Classify injection row into: ignored | std | bsMid | bsEnd | sample | other
+// Classify injection row into: ignored | uks | std | bsMid | bsEnd | sample | other
 function classifyAssayRow(rawName, fileName = '', contextHint = null){
   const n = String(rawName || '').replace(/\s+/g, ' ').trim();
   if (!n) return { type: 'other', name: n };
@@ -1558,7 +1651,7 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null){
   const aiExact = aiMap[fileName + '::' + n] || aiMap[n];
   if (aiExact){
     if (aiExact.type === 'ignore') return { type: 'ignored', name: n, fromAi: true };
-    if (aiExact.type === 'std' || aiExact.type === 'bsMid' || aiExact.type === 'bsEnd'){
+    if (aiExact.type === 'uks' || aiExact.type === 'std' || aiExact.type === 'bsMid' || aiExact.type === 'bsEnd'){
       return { type: aiExact.type, name: n, fromAi: true };
     }
     if (aiExact.type === 'sample'){
@@ -1577,7 +1670,7 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null){
   const aliasRule = sesMap[prefKey] || aliasMap[prefKey];
   if (aliasRule){
     if (aliasRule.action === 'ignore') return { type: 'ignored', name: n, fromAlias: true };
-    if (aliasRule.action === 'std' || aliasRule.action === 'bsMid' || aliasRule.action === 'bsEnd'){
+    if (aliasRule.action === 'uks' || aliasRule.action === 'std' || aliasRule.action === 'bsMid' || aliasRule.action === 'bsEnd'){
       return { type: aliasRule.action, name: n, fromAlias: true };
     }
     if (aliasRule.action === 'sample'){
@@ -1598,8 +1691,18 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null){
   if (/^(?:blank|blanks|blangko|blanko|pelarut|diluent|pengencer|wash|placebo|plasebo|mobile\s*phase|fase\s*gerak|system\s*blank)\b/i.test(n)){
     return { type: 'ignored', name: n };
   }
-  if (/(?:^|[\s_-])(?:pelarut|blangko|blanko)\b/i.test(fileName) && !/(?:standar|std|sampel|core|coat)/i.test(n)){
+  if (/(?:^|[\s_-])(?:pelarut|blangko|blanko)\b/i.test(fileName) && !/(?:standar|std|sampel|core|coat|uks|sst)/i.test(n)){
     return { type: 'ignored', name: n };
+  }
+
+  // 2b. System Suitability Solution (UKS / SST / Resolution Solution) — terpisah dari Standar Kadar
+  if (/^(?:uks|sst|sys(?:tem)?\s*suit(?:ability)?|resol(?:ution)?\s*(?:sol(?:ution)?|mix|std|test)?|suitability)(?:[\s._#-]|$)/i.test(n) ||
+      /(?:^|[\s_(-])(?:uks|sys(?:tem)?\s*suit(?:ability)?|resol(?:ution)?\s*sol(?:ution)?)\b/i.test(n)){
+    return { type: 'uks', name: n };
+  }
+  const fnOnlyUks = /(?:^|[\s_(-])(?:uks|sys(?:tem)?\s*suit(?:ability)?)\b/i.test(fileName) && !/(?:standar|standard|std|sampel|sample|core|coat)\b/i.test(fileName);
+  if (fnOnlyUks && !/(?:standar|standard|std|sampel|sample)/i.test(n)){
+    return { type: 'uks', name: n };
   }
 
   // 3. Bracketing / Check Standard
@@ -1742,6 +1845,77 @@ function dosageCfg(mode){
 const GOOGLE_CLIENT_ID = '';
 const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets';
 
+const SST_PARAM_META = {
+  rsd:    { label: '%RSD Area', unit: '%', dec: 2, defaultOp: 'max', defaultMax: '2.0', defaultMin: '' },
+  tail:   { label: 'Tailing Factor', unit: '', dec: 1, defaultOp: 'range', defaultMin: '0.8', defaultMax: '1.8' },
+  res:    { label: 'Resolution (Rs)', unit: '', dec: 1, defaultOp: 'min', defaultMin: '2.0', defaultMax: '' },
+  pv:     { label: 'Peak-to-Valley (p/v)', unit: '', dec: 1, defaultOp: 'min', defaultMin: '1.5', defaultMax: '' },
+  plates: { label: 'Theoretical Plates (N)', unit: '', dec: 0, defaultOp: 'min', defaultMin: '5000', defaultMax: '' },
+  rrt:    { label: 'RRT', unit: '', dec: 2, defaultOp: 'range', defaultMin: '0.95', defaultMax: '1.05' },
+  custom: { label: 'Custom (Manual)', unit: '', dec: 2, defaultOp: 'min', defaultMin: '', defaultMax: '' }
+};
+
+function makeSstRule(partial = {}){
+  const param = SST_PARAM_META[partial.param] ? partial.param : 'rsd';
+  const m = SST_PARAM_META[param];
+  return {
+    id: partial.id || ('sst_' + Math.random().toString(36).slice(2, 8)),
+    source: (partial.source === 'uks' || partial.source === 'manual') ? partial.source : 'std',
+    sourceMatch: String(partial.sourceMatch || '').trim(),
+    param,
+    customLabel: String(partial.customLabel || '').trim(),
+    op: (partial.op === 'min' || partial.op === 'max' || partial.op === 'range') ? partial.op : m.defaultOp,
+    min: partial.min !== undefined ? String(partial.min) : m.defaultMin,
+    max: partial.max !== undefined ? String(partial.max) : m.defaultMax,
+    manualVal: partial.manualVal !== undefined ? String(partial.manualVal) : ''
+  };
+}
+
+function createDefaultSstRules(isUv = false){
+  const rules = [makeSstRule({ source: 'std', param: 'rsd', op: 'max', max: '2.0', min: '' })];
+  if (!isUv){
+    rules.push(makeSstRule({ source: 'std', param: 'tail', op: 'range', min: '0.8', max: '1.8' }));
+    rules.push(makeSstRule({ source: 'std', param: 'plates', op: 'min', min: '5000', max: '' }));
+  }
+  return rules;
+}
+
+function ensureSstRules(p){
+  if (!p) return [];
+  if (Array.isArray(p.sstRules) && p.sstRules.length > 0) return p.sstRules;
+  if (Array.isArray(p.sstRules) && p._sstRulesExplicit) return p.sstRules;
+  const isUv = /uv|spektro/i.test(p.instrument || '');
+  const rules = [makeSstRule({ source: 'std', param: 'rsd', op: 'max', max: p.critRsdMax || '2.0', min: '' })];
+  if (!isUv && p.useTailCrit !== false){
+    rules.push(makeSstRule({
+      source: 'std', param: 'tail',
+      op: p.critTailMode === 'max' ? 'max' : 'range',
+      min: p.critTailMin || '0.8', max: p.critTailMax || '1.8'
+    }));
+  }
+  if (!isUv && p.usePlatesCrit !== false){
+    rules.push(makeSstRule({ source: 'std', param: 'plates', op: 'min', min: p.critPlatesMin || '5000', max: '' }));
+  }
+  p.sstRules = rules;
+  return p.sstRules;
+}
+
+function syncLegacyCritFromRules(p){
+  const rules = ensureSstRules(p);
+  const rRsd = rules.find(r => r.source === 'std' && r.param === 'rsd');
+  if (rRsd && rRsd.max) p.critRsdMax = rRsd.max;
+  const rTail = rules.find(r => r.source === 'std' && r.param === 'tail');
+  p.useTailCrit = !!rTail;
+  if (rTail){
+    p.critTailMode = rTail.op === 'max' ? 'max' : 'range';
+    if (rTail.min) p.critTailMin = rTail.min;
+    if (rTail.max) p.critTailMax = rTail.max;
+  }
+  const rPl = rules.find(r => r.source === 'std' && r.param === 'plates');
+  p.usePlatesCrit = !!rPl;
+  if (rPl && rPl.min) p.critPlatesMin = rPl.min;
+}
+
 function createBlankParams(){
   return {
     // Metadata Laporan (Baris 6-7)
@@ -1775,7 +1949,9 @@ function createBlankParams(){
     defaultVu: '',        // Vu default: volume sampel dipipet (mL) (mode cairan)
     stdSource: '',        // '' | 'RS' | 'WS' (asal pemilihan dari database)
     stdDbKey: '',         // kunci baris database yang dipilih
-    // Kriteria Penerimaan SST & Kadar (Baris 46-56)
+    // Kriteria Penerimaan SST Dinamis & Spesifikasi %Kadar
+    sstRules: createDefaultSstRules(false),
+    _sstRulesExplicit: false,
     critRsdMax: '2.0',
     useTailCrit: true,
     critTailMode: 'range', // 'range' (0,8 - 1,8) | 'max' (NMT 2,0)
@@ -1800,12 +1976,13 @@ const S = {
   step: 1,
   files: [],
   ignoredFiles: [],
-  model: null,          // { stdSets: [], groups: [], unassigned: [], conflicts: [] }
+  model: null,          // { stdSets: [], uksSets: [], groups: [], unassigned: [], conflicts: [] }
   stdParams: {},        // stdId -> { ws: '', ds: '' }
   pointParams: {},      // pointKey -> { avgWt: '', du: '' }
   repWeights: {},       // repKey -> wu (mg) [mode padat tergerus]
   repQty: { unit: {}, liquid: {} }, // repKey -> N (unit utuh) / Vu mL (cairan)
-  rowEdits: {},         // rowKey -> { name, rt, area, tail, plates }
+  rowEdits: {},         // rowKey -> { name, rt, area, tail, res, pv, plates }
+  manualUksRows: [],    // manual UKS injections added by user
   customGroups: [],     // manual groups/points created by user
   params: createBlankParams(),
   prefixAliases: (()=>{ try{ return JSON.parse(lsGet('andev_assay_aliases')||'{}'); }catch(e){ return {}; } })(),
@@ -1913,10 +2090,13 @@ function buildAssayModel(){
         file: f.name,
         idxInFile: idx,
         name: ov.name !== undefined ? ov.name : r.name,
+        compound: ov.compound !== undefined ? ov.compound : (r.compound || ''),
         rt: ov.rt !== undefined ? ov.rt : r.rt,
         area: ov.area !== undefined ? ov.area : r.area,
         areaStr: ov.area !== undefined ? pad4(ov.area) : (r.areaStr || pad4(r.area)),
         tail: ov.tail !== undefined ? ov.tail : r.tail,
+        res: ov.res !== undefined ? ov.res : (r.res ?? NaN),
+        pv: ov.pv !== undefined ? ov.pv : (r.pv ?? NaN),
         plates: ov.plates !== undefined ? ov.plates : r.plates,
         runDate: (f.meta && f.meta.runDate) || ''
       });
@@ -1949,6 +2129,7 @@ function buildAssayModel(){
   }
 
   const rawStdByFile = {};
+  const rawUksMap = new Map();
   const groupMap = new Map();
   const unassigned = [];
   const detectedBatches = new Set();
@@ -1974,6 +2155,8 @@ function buildAssayModel(){
             rt: ov.rt !== undefined ? ov.rt : (rp.rt ?? NaN),
             area: ov.area !== undefined ? ov.area : (rp.area ?? NaN),
             tail: ov.tail !== undefined ? ov.tail : NaN,
+            res: ov.res !== undefined ? ov.res : NaN,
+            pv: ov.pv !== undefined ? ov.pv : NaN,
             plates: ov.plates !== undefined ? ov.plates : NaN,
             file: 'Manual'
           };
@@ -1993,9 +2176,12 @@ function buildAssayModel(){
         return {
           rowKey: rk,
           name: ov.name !== undefined ? ov.name : (r.name || `Standar ${idx+1}`),
+          compound: ov.compound !== undefined ? ov.compound : (r.compound || ''),
           rt: ov.rt !== undefined ? ov.rt : (r.rt ?? NaN),
           area: ov.area !== undefined ? ov.area : (r.area ?? NaN),
           tail: ov.tail !== undefined ? ov.tail : (r.tail ?? NaN),
+          res: ov.res !== undefined ? ov.res : (r.res ?? NaN),
+          pv: ov.pv !== undefined ? ov.pv : (r.pv ?? NaN),
           plates: ov.plates !== undefined ? ov.plates : (r.plates ?? NaN),
           file: 'Manual'
         };
@@ -2005,9 +2191,41 @@ function buildAssayModel(){
     };
   }
 
+  // Include manual UKS rows if any
+  if (S.manualUksRows && Array.isArray(S.manualUksRows) && S.manualUksRows.length){
+    S.manualUksRows.forEach((r, idx) => {
+      const rk = r.rowKey || `manual_uks_${idx+1}`;
+      const ov = S.rowEdits[rk] || {};
+      const cmp = ov.compound !== undefined ? ov.compound : (r.compound || 'UKS Manual');
+      const key = `Manual::${cmp}`;
+      if (!rawUksMap.has(key)) rawUksMap.set(key, { compound: cmp, file: 'Manual', sourceFiles: ['Manual'], rows: [] });
+      rawUksMap.get(key).rows.push({
+        rowKey: rk,
+        name: ov.name !== undefined ? ov.name : (r.name || `UKS ${idx+1}`),
+        compound: cmp,
+        rt: ov.rt !== undefined ? ov.rt : (r.rt ?? NaN),
+        area: ov.area !== undefined ? ov.area : (r.area ?? NaN),
+        tail: ov.tail !== undefined ? ov.tail : (r.tail ?? NaN),
+        res: ov.res !== undefined ? ov.res : (r.res ?? NaN),
+        pv: ov.pv !== undefined ? ov.pv : (r.pv ?? NaN),
+        plates: ov.plates !== undefined ? ov.plates : (r.plates ?? NaN),
+        file: 'Manual'
+      });
+    });
+  }
+
   allRaw.forEach((inj, i) => {
     const c = classifyAssayRow(inj.name, inj.file, contextHints[i]);
     if (c.type === 'ignored') return;
+    if (c.type === 'uks'){
+      const cmp = (inj.compound || '').trim() || (fileMetaMap[inj.file] && fileMetaMap[inj.file].compound) || '';
+      const key = cmp ? `${inj.file}::${cmp}` : `${inj.file}::UKS`;
+      if (!rawUksMap.has(key)){
+        rawUksMap.set(key, { compound: cmp, file: inj.file, sourceFiles: [inj.file], rows: [] });
+      }
+      rawUksMap.get(key).rows.push(inj);
+      return;
+    }
     if (c.type === 'std' || c.type === 'bsMid' || c.type === 'bsEnd'){
       const fg = rawStdByFile[inj.file] || (rawStdByFile[inj.file] = {
         file: inj.file,
@@ -2110,6 +2328,15 @@ function buildAssayModel(){
     };
   });
 
+  const uksSets = [...rawUksMap.values()].map((u, idx) => ({
+    id: 'uks_' + (idx + 1),
+    name: u.compound ? `UKS — ${u.compound}` : (rawUksMap.size === 1 ? 'UKS (System Suitability)' : `UKS #${idx + 1}`),
+    compound: u.compound || '',
+    file: u.file,
+    sourceFiles: u.sourceFiles || [u.file],
+    rows: u.rows
+  }));
+
   const groups = [...groupMap.values()]
     .sort((a, b) => groupOrderRank(a.name) - groupOrderRank(b.name))
     .map(g => {
@@ -2155,7 +2382,7 @@ function buildAssayModel(){
     S.params.sampleBatch = [...detectedBatches][0];
   }
 
-  return { stdSets, groups, unassigned };
+  return { stdSets, uksSets, groups, unassigned };
 }
 
 function rebuild(){
@@ -2198,15 +2425,21 @@ function computeStdStats(stdSet){
   const sp = getStdParamObj(stdSet.id);
   const ws = toNum(sp.ws);
   const dsParsed = parseDilutionExpr(sp.ds);
+  const rts = fin((stdSet.stdRows || []).map(r => toNum(r.rt)));
   const areas = fin((stdSet.stdRows || []).map(r => toNum(r.area)));
   const tails = fin((stdSet.stdRows || []).map(r => toNum(r.tail)));
+  const resList = fin((stdSet.stdRows || []).map(r => toNum(r.res)));
+  const pvList = fin((stdSet.stdRows || []).map(r => toNum(r.pv)));
   const plates = fin((stdSet.stdRows || []).map(r => toNum(r.plates)));
 
+  const meanRt = mean(rts);
   const meanArea = mean(areas);
   const sdArea = sdev(areas);
   const rsdArea = rsdPct(areas);
   const meanTail = mean(tails);
   const lastTail = tails.length ? tails[tails.length - 1] : NaN;
+  const meanRes = mean(resList);
+  const meanPv = mean(pvList);
   const meanPlates = mean(plates);
 
   const bmAreas = fin((stdSet.bsMidRows || []).map(r => toNum(r.area)));
@@ -2226,6 +2459,7 @@ function computeStdStats(stdSet){
     dsRaw: sp.ds,
     dsValid: dsParsed.valid,
     n: areas.length,
+    rts, meanRt,
     areas,
     meanArea,
     sdArea,
@@ -2233,11 +2467,34 @@ function computeStdStats(stdSet){
     tails,
     meanTail,
     lastTail,
+    resList, meanRes,
+    pvList, meanPv,
     plates,
     meanPlates,
     bmAreas, bmMean, bmRec,
     beAreas, beMean, beRec,
     cumRsd
+  };
+}
+
+function computeUksStats(uksSet){
+  if (!uksSet) return null;
+  const rows = uksSet.rows || [];
+  const rts = fin(rows.map(r => toNum(r.rt)));
+  const areas = fin(rows.map(r => toNum(r.area)));
+  const tails = fin(rows.map(r => toNum(r.tail)));
+  const resList = fin(rows.map(r => toNum(r.res)));
+  const pvList = fin(rows.map(r => toNum(r.pv)));
+  const plates = fin(rows.map(r => toNum(r.plates)));
+  return {
+    uksSet,
+    n: rows.length,
+    rts, meanRt: mean(rts),
+    areas, meanArea: mean(areas), sdArea: sdev(areas), rsdArea: rsdPct(areas),
+    tails, meanTail: mean(tails), lastTail: tails.length ? tails[tails.length - 1] : NaN,
+    resList, meanRes: mean(resList),
+    pvList, meanPv: mean(pvList),
+    plates, meanPlates: mean(plates)
   };
 }
 
@@ -2283,6 +2540,8 @@ function computeAssayResults(){
 
   const stdStatsMap = {};
   model.stdSets.forEach(s => { stdStatsMap[s.id] = computeStdStats(s); });
+  const uksStatsMap = {};
+  (model.uksSets || []).forEach(u => { uksStatsMap[u.id] = computeUksStats(u); });
 
   const missingParams = [];
   if (!model.stdSets.length) missingParams.push('Data Larutan Standar belum tersedia');
@@ -2403,78 +2662,180 @@ function computeAssayResults(){
     });
   });
 
-  // Build Acceptance Criteria Evaluation Table (Rows 47-56 of Master Template)
+  // Build Acceptance Criteria Evaluation Table (Dynamic SST Rules + Bracketing + Sample %Kadar)
   const criteriaRows = [];
-  const rsdLimit = toNum(p.critRsdMax);
-  const tfMin = toNum(p.critTailMin), tfMax = toNum(p.critTailMax);
-  const plMin = toNum(p.critPlatesMin);
   const bsMin = toNum(p.critBsMin), bsMax = toNum(p.critBsMax);
   const specMin = toNum(p.specMin), specMax = toNum(p.specMax);
+  const sstRules = ensureSstRules(p);
+  const primaryStdRt = model.stdSets[0] && stdStatsMap[model.stdSets[0].id] ? stdStatsMap[model.stdSets[0].id].meanRt : NaN;
 
+  const evalSstRuleMetric = (rule, statsObj) => {
+    if (rule.source === 'manual' || rule.param === 'custom'){
+      return toNum(rule.manualVal);
+    }
+    if (!statsObj) return toNum(rule.manualVal);
+    if (rule.param === 'rsd') return statsObj.rsdArea;
+    if (rule.param === 'tail') return p.critTailSource === 'last' ? statsObj.lastTail : statsObj.meanTail;
+    if (rule.param === 'res') return isFinite(statsObj.meanRes) ? statsObj.meanRes : toNum(rule.manualVal);
+    if (rule.param === 'pv') return isFinite(statsObj.meanPv) ? statsObj.meanPv : toNum(rule.manualVal);
+    if (rule.param === 'plates') return statsObj.meanPlates;
+    if (rule.param === 'rrt'){
+      if (isFinite(statsObj.meanRt) && isFinite(primaryStdRt) && primaryStdRt > 0) return statsObj.meanRt / primaryStdRt;
+      return toNum(rule.manualVal);
+    }
+    return toNum(rule.manualVal);
+  };
+
+  const formatSstCrit = (rule, meta) => {
+    const u = meta.unit || '';
+    const d = rule.param === 'plates' ? 0 : 1;
+    const mn = toNum(rule.min), mx = toNum(rule.max);
+    if (rule.op === 'max') return `NMT ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
+    if (rule.op === 'min') return `NLT ${isFinite(mn) ? fmt(mn, d) : '?'}${u}`;
+    return `${isFinite(mn) ? fmt(mn, d) : '?'} - ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
+  };
+
+  const checkSstPass = (rule, val) => {
+    if (!isFinite(val)) return null;
+    const mn = toNum(rule.min), mx = toNum(rule.max);
+    if (rule.op === 'max') return isFinite(mx) ? val <= mx : null;
+    if (rule.op === 'min') return isFinite(mn) ? val >= mn : null;
+    return (isFinite(mn) && isFinite(mx)) ? (val >= mn && val <= mx) : null;
+  };
+
+  let lastCompShown = '';
+  sstRules.forEach(rule => {
+    const meta = SST_PARAM_META[rule.param] || SST_PARAM_META.custom;
+    const paramLabel = rule.param === 'custom' ? (rule.customLabel || 'Parameter SST') : meta.label;
+    const critTxt = formatSstCrit(rule, meta);
+
+    if (rule.source === 'manual'){
+      const compName = rule.sourceMatch || 'UKS / SST';
+      const val = toNum(rule.manualVal);
+      criteriaRows.push({
+        component: compName === lastCompShown ? '' : compName,
+        componentGroup: compName,
+        parameter: paramLabel,
+        valueNum: val,
+        resultText: isFinite(val) ? `${fmt(val, meta.dec)}${meta.unit}` : '–',
+        criteriaText: critTxt,
+        pass: checkSstPass(rule, val),
+        kind: `manual_${rule.param}`,
+        ruleId: rule.id,
+        rule
+      });
+      lastCompShown = compName;
+      return;
+    }
+
+    if (rule.source === 'uks'){
+      const uksList = model.uksSets || [];
+      const q = (rule.sourceMatch || '').toLowerCase();
+      let targets = q
+        ? uksList.filter(u => `${u.name} ${u.compound} ${u.file}`.toLowerCase().includes(q))
+        : uksList;
+      // Untuk Resolution/p/v tanpa filter spesifik: jika hanya sebagian blok UKS yang memiliki nilai, fokus ke blok yang punya nilai agar tidak muncul baris kosong palsu
+      if (!q && (rule.param === 'res' || rule.param === 'pv') && targets.length > 1){
+        const withVal = targets.filter(u => {
+          const st = uksStatsMap[u.id];
+          return st && isFinite(rule.param === 'res' ? st.meanRes : st.meanPv);
+        });
+        if (withVal.length) targets = withVal;
+      }
+      if (!targets.length){
+        const compName = rule.sourceMatch ? `UKS (${rule.sourceMatch})` : 'UKS';
+        const val = toNum(rule.manualVal);
+        criteriaRows.push({
+          component: compName === lastCompShown ? '' : compName,
+          componentGroup: compName,
+          parameter: paramLabel,
+          valueNum: val,
+          resultText: isFinite(val) ? `${fmt(val, meta.dec)}${meta.unit}` : '–',
+          criteriaText: critTxt,
+          pass: checkSstPass(rule, val),
+          kind: `uks_${rule.param}`,
+          ruleId: rule.id,
+          rule
+        });
+        lastCompShown = compName;
+        return;
+      }
+      targets.forEach(u => {
+        const st = uksStatsMap[u.id];
+        const compName = u.compound ? `UKS ${u.compound}` : (uksList.length === 1 ? 'UKS' : u.name);
+        const val = evalSstRuleMetric(rule, st);
+        criteriaRows.push({
+          component: compName === lastCompShown ? '' : compName,
+          componentGroup: compName,
+          parameter: paramLabel,
+          valueNum: val,
+          resultText: isFinite(val) ? `${fmt(val, meta.dec)}${meta.unit}` : '–',
+          criteriaText: critTxt,
+          pass: checkSstPass(rule, val),
+          kind: `uks_${rule.param}`,
+          uksId: u.id,
+          ruleId: rule.id,
+          rule
+        });
+        lastCompShown = compName;
+      });
+      return;
+    }
+
+    // Default: source === 'std'
+    const stdList = model.stdSets || [];
+    const q = (rule.sourceMatch || '').toLowerCase();
+    const targets = q
+      ? stdList.filter(s => `${s.name} ${s.file}`.toLowerCase().includes(q))
+      : stdList;
+    if (!targets.length){
+      const compName = rule.sourceMatch ? `Standar (${rule.sourceMatch})` : 'Standar';
+      const val = toNum(rule.manualVal);
+      criteriaRows.push({
+        component: compName === lastCompShown ? '' : compName,
+        componentGroup: compName,
+        parameter: paramLabel,
+        valueNum: val,
+        resultText: isFinite(val) ? `${fmt(val, meta.dec)}${meta.unit}` : '–',
+        criteriaText: critTxt,
+        pass: checkSstPass(rule, val),
+        kind: `std_${rule.param}`,
+        ruleId: rule.id,
+        rule
+      });
+      lastCompShown = compName;
+      return;
+    }
+    targets.forEach(s => {
+      const st = stdStatsMap[s.id];
+      const compName = stdList.length === 1 ? 'Standar' : s.name;
+      const val = evalSstRuleMetric(rule, st);
+      criteriaRows.push({
+        component: compName === lastCompShown ? '' : compName,
+        componentGroup: compName,
+        parameter: paramLabel,
+        valueNum: val,
+        resultText: isFinite(val) ? `${fmt(val, meta.dec)}${meta.unit}` : '–',
+        criteriaText: critTxt,
+        pass: checkSstPass(rule, val),
+        kind: `std_${rule.param}`,
+        stdId: s.id,
+        ruleId: rule.id,
+        rule
+      });
+      lastCompShown = compName;
+    });
+  });
+
+  // Bracketing Standard (otomatis muncul jika ada injeksi BS Mid / BS End)
   model.stdSets.forEach(s => {
     const st = stdStatsMap[s.id];
     if (!st) return;
     const compName = model.stdSets.length === 1 ? 'Standar' : s.name;
-
-    // 1. %RSD Standar
-    const rsdPass = isFinite(st.rsdArea) && isFinite(rsdLimit) ? (st.rsdArea <= rsdLimit) : null;
-    criteriaRows.push({
-      component: compName,
-      parameter: '%RSD',
-      valueNum: st.rsdArea,
-      resultText: isFinite(st.rsdArea) ? `${fmt(st.rsdArea, 2)}%` : '–',
-      criteriaText: `NMT ${fmt(rsdLimit, 1)}%`,
-      pass: rsdPass,
-      kind: 'std_rsd',
-      stdId: s.id
-    });
-
-    // 2. Tailing Factor (jika HPLC & diaktifkan)
-    if (!isUv && p.useTailCrit){
-      const tfVal = p.critTailSource === 'last' ? st.lastTail : st.meanTail;
-      let tfPass = null;
-      let tfCritTxt = '';
-      if (p.critTailMode === 'max'){
-        tfCritTxt = `NMT ${fmt(tfMax, 1)}`;
-        if (isFinite(tfVal) && isFinite(tfMax)) tfPass = tfVal <= tfMax;
-      } else {
-        tfCritTxt = `${fmt(tfMin, 1)} - ${fmt(tfMax, 1)}`;
-        if (isFinite(tfVal) && isFinite(tfMin) && isFinite(tfMax)) tfPass = (tfVal >= tfMin && tfVal <= tfMax);
-      }
-      criteriaRows.push({
-        component: '',
-        componentGroup: compName,
-        parameter: 'Tailing Factor',
-        valueNum: tfVal,
-        resultText: isFinite(tfVal) ? fmt(tfVal, 1) : '–',
-        criteriaText: tfCritTxt,
-        pass: tfPass,
-        kind: 'std_tail',
-        stdId: s.id
-      });
-    }
-
-    // 3. Theoretical Plates (jika HPLC & diaktifkan)
-    if (!isUv && p.usePlatesCrit){
-      const plPass = isFinite(st.meanPlates) && isFinite(plMin) ? (st.meanPlates >= plMin) : null;
-      criteriaRows.push({
-        component: '',
-        componentGroup: compName,
-        parameter: 'Theoretical Plates',
-        valueNum: st.meanPlates,
-        resultText: isFinite(st.meanPlates) ? fmt(st.meanPlates, 0) : '–',
-        criteriaText: `NLT ${Math.round(plMin)}`,
-        pass: plPass,
-        kind: 'std_plates',
-        stdId: s.id
-      });
-    }
-
-    // 4. Bracketing Standard jika ada
     if (st.bmAreas.length > 0){
       const bmPass = isFinite(st.bmRec) && isFinite(bsMin) && isFinite(bsMax) ? (st.bmRec >= bsMin && st.bmRec <= bsMax) : null;
       criteriaRows.push({
-        component: '',
+        component: compName === lastCompShown ? '' : compName,
         componentGroup: compName,
         parameter: '% Recovery BS Mid',
         valueNum: st.bmRec,
@@ -2484,11 +2845,12 @@ function computeAssayResults(){
         kind: 'std_bs_mid',
         stdId: s.id
       });
+      lastCompShown = compName;
     }
     if (st.beAreas.length > 0){
       const bePass = isFinite(st.beRec) && isFinite(bsMin) && isFinite(bsMax) ? (st.beRec >= bsMin && st.beRec <= bsMax) : null;
       criteriaRows.push({
-        component: '',
+        component: compName === lastCompShown ? '' : compName,
         componentGroup: compName,
         parameter: '% Recovery BS End',
         valueNum: st.beRec,
@@ -2498,6 +2860,7 @@ function computeAssayResults(){
         kind: 'std_bs_end',
         stdId: s.id
       });
+      lastCompShown = compName;
     }
   });
 
@@ -2536,6 +2899,7 @@ function computeAssayResults(){
     isUv,
     defDuParsed,
     stdStatsMap,
+    uksStatsMap,
     groupResults,
     criteriaRows,
     missingParams: [...new Set(missingParams)],
@@ -3156,7 +3520,21 @@ function addManualStdInjection(stdSet){
       return;
     }
   }
-  S.manualStdRows.push({ rowKey: rk, name: `Standar ${nextIdx}`, rt: NaN, area: NaN, tail: NaN, plates: NaN });
+  S.manualStdRows.push({ rowKey: rk, name: `Standar ${nextIdx}`, rt: NaN, area: NaN, tail: NaN, res: NaN, pv: NaN, plates: NaN });
+  rebuild();
+}
+
+function addManualUksInjection(uksSet){
+  if (!S.manualUksRows) S.manualUksRows = [];
+  let cmp = uksSet ? (uksSet.compound || '') : '';
+  if (!uksSet){
+    const asked = prompt('Nama senyawa pada larutan UKS (mis. Alpha Tocopheryl Acetate, Ergocalciferol, atau kosongkan):', '');
+    if (asked === null) return;
+    cmp = asked.trim();
+  }
+  const nextIdx = (uksSet ? uksSet.rows.length : S.manualUksRows.length) + 1;
+  const rk = `manual_uks_${Date.now()}_${nextIdx}`;
+  S.manualUksRows.push({ rowKey: rk, name: `UKS ${nextIdx}`, compound: cmp || 'UKS Manual', rt: NaN, area: NaN, tail: NaN, res: NaN, pv: NaN, plates: NaN });
   rebuild();
 }
 
@@ -3269,6 +3647,12 @@ function removeRowByKey(rowKey){
     S.manualStdRows = S.manualStdRows.filter(r => r.rowKey !== rowKey);
     if (S.manualStdRows.length !== before){ rebuild(); return; }
   }
+  // Check manualUksRows
+  if (Array.isArray(S.manualUksRows)){
+    const before = S.manualUksRows.length;
+    S.manualUksRows = S.manualUksRows.filter(r => r.rowKey !== rowKey);
+    if (S.manualUksRows.length !== before){ rebuild(); return; }
+  }
   // Check customGroups
   for (const cg of (S.customGroups || [])){
     for (const pt of (cg.points || [])){
@@ -3305,7 +3689,7 @@ function renderCheck(){
   if (!S.model) S.model = buildAssayModel();
   const model = S.model;
 
-  if (!model.stdSets.length && !model.groups.length && !model.unassigned.length){
+  if (!model.stdSets.length && !(model.uksSets && model.uksSets.length) && !model.groups.length && !model.unassigned.length){
     box.append(
       h('div', { class: 'card', style: 'text-align:center;padding:28px 20px' },
         h('h3', { style: 'margin-top:0' }, 'Belum Ada Data Injeksi Terbaca'),
@@ -3328,6 +3712,17 @@ function renderCheck(){
   // Checklist Ringkasan Verifikasi
   const rsdLim = toNum(S.params.critRsdMax) || 2.0;
   const checks = [];
+  if (model.uksSets && model.uksSets.length){
+    model.uksSets.forEach(u => {
+      const ust = computeUksStats(u);
+      const det = [`${ust.n} injeksi`];
+      if (isFinite(ust.meanTail)) det.push(`TF = ${fmt(ust.meanTail, 2)}`);
+      if (isFinite(ust.meanRes)) det.push(`Rs = ${fmt(ust.meanRes, 1)}`);
+      if (isFinite(ust.meanPv)) det.push(`p/v = ${fmt(ust.meanPv, 1)}`);
+      if (isFinite(ust.meanPlates)) det.push(`N = ${fmt(ust.meanPlates, 0)}`);
+      checks.push({ lvl: 'ok', msg: `${u.name}: ${det.join(' · ')}` });
+    });
+  }
   if (!model.stdSets.length){
     checks.push({ lvl: 'err', msg: 'Larutan Standar belum terdeteksi. Petakan baris standar atau tambahkan standar.' });
   } else {
@@ -3342,6 +3737,8 @@ function renderCheck(){
         isFinite(st.rsdArea) ? `%RSD = ${fmt(st.rsdArea, 2)}% (syarat ≤ ${fmt(rsdLim, 1)}%)` : '%RSD = –'
       ];
       if (isFinite(st.meanTail)) detail.push(`TF = ${fmt(st.meanTail, 2)}`);
+      if (isFinite(st.meanRes)) detail.push(`Rs = ${fmt(st.meanRes, 1)}`);
+      if (isFinite(st.meanPv)) detail.push(`p/v = ${fmt(st.meanPv, 1)}`);
       if (isFinite(st.meanPlates)) detail.push(`Plates = ${fmt(st.meanPlates, 0)}`);
       checks.push({ lvl, msg: `${s.name}: ${detail.join(' · ')}` });
     });
@@ -3356,7 +3753,9 @@ function renderCheck(){
       const lvl = filledReps === totalReps && totalReps > 0 ? 'ok' : (filledReps > 0 ? 'warn' : 'err');
       checks.push({
         lvl,
-        msg: `${g.name}: ${g.points.length} titik sampling (${g.points.map(p => p.name).join(', ')}) · ${filledReps}/${totalReps} replikat area terisi`
+        msg: groupHasNoPoints(g)
+          ? `${g.name}: ${filledReps}/${totalReps} replikat area terisi`
+          : `${g.name}: ${g.points.length} titik sampling (${g.points.map(p => p.name).join(', ')}) · ${filledReps}/${totalReps} replikat area terisi`
       });
     });
   }
@@ -3368,8 +3767,11 @@ function renderCheck(){
     h('div', { class: 'card' },
       h('div', { class: 'mhead' },
         h('h2', null, 'Ringkasan Kesiapan Data'),
-        h('span', { class: 'badge ' + (checks.some(c => c.lvl === 'err') ? 'err' : (checks.some(c => c.lvl === 'warn') ? 'warn' : 'ok')) },
-          checks.some(c => c.lvl === 'err') ? 'Perlu Dilengkapi' : (checks.some(c => c.lvl === 'warn') ? 'Periksa Catatan' : 'Siap Lanjut Parameter'))
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn small', onclick: () => addManualUksInjection(null) }, '+ Tambah UKS (SST)'),
+          h('span', { class: 'badge ' + (checks.some(c => c.lvl === 'err') ? 'err' : (checks.some(c => c.lvl === 'warn') ? 'warn' : 'ok')) },
+            checks.some(c => c.lvl === 'err') ? 'Perlu Dilengkapi' : (checks.some(c => c.lvl === 'warn') ? 'Periksa Catatan' : 'Siap Lanjut Parameter'))
+        )
       ),
       h('ul', { class: 'checks' },
         checks.map(c => h('li', null,
@@ -3379,6 +3781,70 @@ function renderCheck(){
       )
     )
   );
+
+  // Kartu Larutan UKS / System Suitability Solution (*UKS — terpisah dari *STANDAR)
+  (model.uksSets || []).forEach(u => {
+    const ust = computeUksStats(u);
+    const pdfBtns = (u.sourceFiles || []).map(fn => makePdfPreviewBtn(fn, { isXs: true })).filter(Boolean);
+    const uTbody = h('tbody');
+    u.rows.forEach((r, idx) => {
+      const numCell = (field, ph) => h('td', null, h('input', {
+        type: 'text', inputmode: 'decimal', class: 'num', placeholder: ph,
+        value: isFinite(toNum(r[field])) ? String(r[field]) : '',
+        oninput: e => { updateRowEdit(r.rowKey, field, toNum(e.target.value)); }
+      }));
+      uTbody.append(h('tr', null,
+        h('td', { class: 'ctr', style: 'font-weight:600' }, String(idx + 1)),
+        h('td', { class: 'lft' }, h('input', {
+          type: 'text', class: 'txt-in', value: r.name || '',
+          onchange: e => { updateRowEdit(r.rowKey, 'name', e.target.value); }
+        })),
+        numCell('rt', '–'),
+        numCell('area', 'Area'),
+        numCell('tail', 'TF'),
+        numCell('res', 'Rs'),
+        numCell('pv', 'p/v'),
+        numCell('plates', 'N'),
+        h('td', { class: 'ctr' }, h('button', { type: 'button', class: 'file-del-btn', title: 'Hapus/abaikan baris UKS ini', onclick: () => removeRowByKey(r.rowKey) }, '×'))
+      ));
+    });
+    box.append(
+      h('div', { class: 'card', style: 'border-left:3.5px solid var(--ref-tint)' },
+        h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
+          h('div', { class: 'row', style: 'flex-wrap:wrap' },
+            h('span', { class: 'badge ref small' }, '*UKS (SST)'),
+            h('h2', null, u.name),
+            ...pdfBtns
+          ),
+          h('div', { class: 'row' },
+            h('span', { class: 'small muted' }, [
+              isFinite(ust.meanTail) ? `TF ${fmt(ust.meanTail, 1)}` : '',
+              isFinite(ust.meanRes) ? `Rs ${fmt(ust.meanRes, 1)}` : '',
+              isFinite(ust.meanPv) ? `p/v ${fmt(ust.meanPv, 1)}` : '',
+              isFinite(ust.meanPlates) ? `N ${fmt(ust.meanPlates, 0)}` : ''
+            ].filter(Boolean).join(' · ')),
+            h('button', { type: 'button', class: 'btn small', onclick: () => addManualUksInjection(u) }, '+ Injeksi UKS')
+          )
+        ),
+        h('div', { class: 'tblwrap', style: 'margin:0' },
+          h('table', { class: 'tbl' },
+            h('thead', null, h('tr', null,
+              h('th', { class: 'ctr' }, 'No.'),
+              h('th', { class: 'lft' }, 'Nama Injeksi'),
+              h('th', null, 'RT'),
+              h('th', null, 'Area'),
+              h('th', null, 'Tailing'),
+              h('th', null, 'Resolution (Rs)'),
+              h('th', null, 'p/v'),
+              h('th', null, 'Plates (N)'),
+              h('th', { class: 'ctr' }, 'Aksi')
+            )),
+            uTbody
+          )
+        )
+      )
+    );
+  });
 
   // Kartu Larutan Standar (*STANDAR)
   if (!model.stdSets.length){
@@ -3684,6 +4150,7 @@ function renderCheck(){
     model.unassigned.forEach(inj => {
       const actSel = h('select', { style: 'width:190px;padding:4px 8px;font-size:12px' },
         h('option', { value: '' }, '-- Pilih Pemetaan --'),
+        h('option', { value: 'uks' }, 'Larutan UKS (System Suitability)'),
         h('option', { value: 'std' }, 'Larutan Standar (SST)'),
         h('option', { value: 'bsMid' }, 'Bracketing Mid (BS Mid)'),
         h('option', { value: 'bsEnd' }, 'Bracketing End (BS End)'),
@@ -3696,7 +4163,7 @@ function renderCheck(){
         const v = actSel.value;
         if (!v) return;
         const key = `${inj.file}::${inj.name}`;
-        if (v === 'ignore' || v === 'std' || v === 'bsMid' || v === 'bsEnd'){
+        if (v === 'ignore' || v === 'uks' || v === 'std' || v === 'bsMid' || v === 'bsEnd'){
           S.sessionAiNameMap[key] = { type: v };
         } else {
           const gName = v === 'sample_core' ? 'Sampel Core' : (v === 'sample_coat' ? 'Sampel Coat' : 'Sampel Uji');
@@ -4219,7 +4686,7 @@ const METHOD_DB_HEADERS = [
   'Mode Sediaan', 'L (Klaim Label)', 'Ds (Pengenceran Std)', 'Du Default', 'N Default (Unit)', 'Vu Default (mL)',
   'RSD Max (%)', 'Spec Min (%)', 'Spec Max (%)', 'Bracketing Min (%)', 'Bracketing Max (%)',
   'Eval Tailing', 'Mode Tailing', 'Tailing Min', 'Tailing Max', 'Eval Plates', 'Plates Min',
-  'Diperbarui Oleh', 'Waktu Update'
+  'Diperbarui Oleh', 'Waktu Update', 'Aturan SST JSON'
 ];
 const METHOD_DB = { status: 'idle', items: [], error: '', forId: '', tab: METHOD_DB_TAB, title: '', busy: false, notice: '' };
 
@@ -4287,7 +4754,8 @@ function parseMethodDbValues(values){
     usePlates: col(/EVAL PLATES/i, 25),
     platesMin: col(/PLATES MIN/i, 26),
     updatedBy: col(/DIPERBARUI OLEH/i, 27),
-    updatedAt: col(/WAKTU UPDATE/i, 28)
+    updatedAt: col(/WAKTU UPDATE/i, 28),
+    sstJson: col(/ATURAN SST/i, 29)
   };
   const items = [];
   rows.slice(hIdx + 1).forEach((r, idx) => {
@@ -4295,6 +4763,14 @@ function parseMethodDbValues(values){
     if (!product) return;
     const rawMode = cellStr(r[c.mode]).toLowerCase();
     const mode = (rawMode === 'unit' || rawMode === 'liquid') ? rawMode : 'powder';
+    let sstRules = null;
+    const rawSst = cellStr(r[c.sstJson]);
+    if (rawSst && rawSst.startsWith('[')){
+      try {
+        const parsed = JSON.parse(rawSst);
+        if (Array.isArray(parsed)) sstRules = parsed.map(x => makeSstRule(x));
+      } catch(_){}
+    }
     items.push({
       rowNumber: hIdx + 2 + idx,
       product,
@@ -4325,7 +4801,8 @@ function parseMethodDbValues(values){
       usePlatesCrit: toBoolFlag(r[c.usePlates], true),
       critPlatesMin: cellStr(r[c.platesMin]) || '5000',
       updatedBy: cellStr(r[c.updatedBy]),
-      updatedAt: cellStr(r[c.updatedAt])
+      updatedAt: cellStr(r[c.updatedAt]),
+      sstRules
     });
   });
   return items;
@@ -4333,9 +4810,14 @@ function parseMethodDbValues(values){
 
 function buildMethodDbRowFromState(){
   const p = S.params;
+  syncLegacyCritFromRules(p);
   const firstStd = S.model && S.model.stdSets && S.model.stdSets[0];
   const dsRaw = firstStd ? (getStdParamObj(firstStd.id).ds || '') : '';
   const nowStr = new Date().toLocaleString('id-ID', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const sstClean = ensureSstRules(p).map(r => ({
+    source: r.source, sourceMatch: r.sourceMatch || '', param: r.param,
+    customLabel: r.customLabel || '', op: r.op, min: r.min || '', max: r.max || ''
+  }));
   return [
     String(p.sampleName || '').trim(),
     String(p.stdName || '').trim(),
@@ -4365,7 +4847,8 @@ function buildMethodDbRowFromState(){
     p.usePlatesCrit ? 'YA' : 'TIDAK',
     String(p.critPlatesMin || '5000').trim(),
     String(p.scientist || '').trim(),
-    nowStr
+    nowStr,
+    JSON.stringify(sstClean)
   ];
 }
 
@@ -4389,7 +4872,7 @@ async function ensureMethodDbTab(spreadsheetId){
     tabObj = { title: METHOD_DB_TAB, sheetId: newId };
     await call(SHEETS, 'batch_update_values', {
       spreadsheetId,
-      data: [{ range: `${quoteTab(METHOD_DB_TAB)}!A1:AC1`, values: [METHOD_DB_HEADERS] }]
+      data: [{ range: `${quoteTab(METHOD_DB_TAB)}!A1:AD1`, values: [METHOD_DB_HEADERS] }]
     });
     if (typeof newId === 'number'){
       await call(SHEETS, 'update_spreadsheet', {
@@ -4482,7 +4965,7 @@ async function loadMethodDb(force = false){
       }
     }
     const info = await ensureMethodDbTab(id);
-    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `${quoteTab(info.tab)}!A1:AC1000` });
+    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `${quoteTab(info.tab)}!A1:AD1000` });
     const values = data?.values || data?.valueRanges?.[0]?.values || [];
     const items = parseMethodDbValues(values);
     Object.assign(METHOD_DB, { status: 'ready', items, forId: id, tab: info.tab, title: info.title, error: '' });
@@ -4527,7 +5010,7 @@ function applyMethodDbItem(it){
   if (it.ds && S.model && S.model.stdSets){
     S.model.stdSets.forEach(s => { getStdParamObj(s.id).ds = it.ds; });
   }
-  // Bagian 4 (Kriteria Penerimaan SST & Spesifikasi %Kadar)
+  // Bagian 4 (Kriteria Penerimaan SST Dinamis & Spesifikasi %Kadar)
   p.critRsdMax = it.critRsdMax || '2.0';
   p.specMin = it.specMin || '90.0';
   p.specMax = it.specMax || '110.0';
@@ -4539,6 +5022,15 @@ function applyMethodDbItem(it){
   p.critTailMax = it.critTailMax || '1.8';
   p.usePlatesCrit = it.usePlatesCrit !== false;
   p.critPlatesMin = it.critPlatesMin || '5000';
+  if (Array.isArray(it.sstRules) && it.sstRules.length){
+    p.sstRules = it.sstRules.map(r => makeSstRule(r));
+    p._sstRulesExplicit = true;
+    syncLegacyCritFromRules(p);
+  } else {
+    p.sstRules = null;
+    p._sstRulesExplicit = false;
+    ensureSstRules(p);
+  }
   p._loadedMethodName = it.product;
   S._methodDbQuery = '';
   METHOD_DB.notice = `Parameter metode "${it.product}" berhasil dimuat otomatis (Bagian 1, 2 & 4). Tinggal lengkapi bobot penimbangan.`;
@@ -4574,7 +5066,7 @@ async function saveCurrentMethodToDb(){
   refreshMethodDbCard();
   try {
     const info = await ensureMethodDbTab(id);
-    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `${quoteTab(info.tab)}!A1:AC1000` });
+    const data = await call(SHEETS, 'get_values', { spreadsheetId: id, range: `${quoteTab(info.tab)}!A1:AD1000` });
     const values = data?.values || data?.valueRanges?.[0]?.values || [];
     const existingItems = parseMethodDbValues(values);
     const match = existingItems.find(it => it.product.toLowerCase() === prod.toLowerCase());
@@ -4592,11 +5084,11 @@ async function saveCurrentMethodToDb(){
     }
     const rowVals = buildMethodDbRowFromState();
     const writes = [];
-    if (!values.length){
-      writes.push({ range: `${quoteTab(info.tab)}!A1:AC1`, values: [METHOD_DB_HEADERS] });
-      targetRow = 2;
+    if (!values.length || (values[0] && values[0].length < METHOD_DB_HEADERS.length)){
+      writes.push({ range: `${quoteTab(info.tab)}!A1:AD1`, values: [METHOD_DB_HEADERS] });
+      if (!values.length) targetRow = 2;
     }
-    writes.push({ range: `${quoteTab(info.tab)}!A${targetRow}:AC${targetRow}`, values: [rowVals] });
+    writes.push({ range: `${quoteTab(info.tab)}!A${targetRow}:AD${targetRow}`, values: [rowVals] });
     await call(SHEETS, 'batch_update_values', { spreadsheetId: id, data: writes });
     S.params._loadedMethodName = prod;
     await loadMethodDb(true);
@@ -5154,42 +5646,145 @@ function renderParams(){
   }
   box.append(cardWeights);
 
-  // KARTU 4: Kriteria Penerimaan SST & Spesifikasi Kadar (Progressive Disclosure + Preset Cepat)
+  // KARTU 4: Kriteria Penerimaan SST Dinamis & Spesifikasi Kadar (Progressive Disclosure + Rule Builder + Preset Cepat)
   const hasBracketing = (model.stdSets || []).some(s => (s.bsMidRows && s.bsMidRows.length) || (s.bsEndRows && s.bsEndRows.length));
+  const sstRules = ensureSstRules(p);
+  const uksCompounds = [...new Set((model.uksSets || []).map(u => u.compound).filter(Boolean))];
+
+  const fmtRuleChip = (r) => {
+    const m = SST_PARAM_META[r.param] || SST_PARAM_META.custom;
+    const srcTag = r.source === 'uks' ? ('UKS' + (r.sourceMatch ? ' ' + r.sourceMatch : '')) : (r.source === 'manual' ? (r.sourceMatch || 'Manual') : 'Std');
+    const pName = r.param === 'custom' ? (r.customLabel || 'Custom') : (r.param === 'rsd' ? 'RSD' : (r.param === 'tail' ? 'TF' : (r.param === 'res' ? 'Rs' : (r.param === 'pv' ? 'p/v' : (r.param === 'plates' ? 'N' : m.label)))));
+    const lim = r.op === 'max' ? `≤ ${r.max || '?'}${m.unit}` : (r.op === 'min' ? `≥ ${r.min || '?'}${m.unit}` : `${r.min || '?'}–${r.max || '?'}${m.unit}`);
+    return `${srcTag} ${pName} ${lim}`;
+  };
+
   const critSummaryParts = [
-    `RSD ≤ ${p.critRsdMax || '2.0'}%`,
+    ...sstRules.map(fmtRuleChip),
     `Kadar ${p.specMin || '90.0'}–${p.specMax || '110.0'}%`
   ];
-  if (!isUv && p.useTailCrit){
-    critSummaryParts.push(p.critTailMode === 'max' ? `TF ≤ ${p.critTailMax || '1.8'}` : `TF ${p.critTailMin || '0.8'}–${p.critTailMax || '1.8'}`);
-  }
-  if (!isUv && p.usePlatesCrit){
-    critSummaryParts.push(`N ≥ ${p.critPlatesMin || '5000'}`);
-  }
   if (hasBracketing){
     critSummaryParts.push(`BS ${p.critBsMin || '98.0'}–${p.critBsMax || '102.0'}%`);
   }
 
   const applyCritPreset = (preset) => {
     if (preset === 'hplc_std'){
-      p.critRsdMax = '2.0'; p.specMin = '90.0'; p.specMax = '110.0';
-      p.useTailCrit = true; p.critTailMode = 'range'; p.critTailMin = '0.8'; p.critTailMax = '1.8';
-      p.usePlatesCrit = true; p.critPlatesMin = '5000';
+      p.specMin = '90.0'; p.specMax = '110.0';
       p.critBsMin = '98.0'; p.critBsMax = '102.0';
+      p.sstRules = createDefaultSstRules(false);
+      p._sstRulesExplicit = true;
+    } else if (preset === 'vit_e'){
+      p.specMin = '90.0'; p.specMax = '115.0';
+      p.sstRules = [
+        makeSstRule({ source: 'uks', sourceMatch: '', param: 'res', op: 'min', min: '12', max: '' }),
+        makeSstRule({ source: 'uks', sourceMatch: '', param: 'tail', op: 'range', min: '0.8', max: '1.2' }),
+        makeSstRule({ source: 'std', sourceMatch: '', param: 'rsd', op: 'max', max: '3.0', min: '' })
+      ];
+      p._sstRulesExplicit = true;
     } else if (preset === 'tight'){
-      p.critRsdMax = '2.0'; p.specMin = '95.0'; p.specMax = '105.0';
+      p.specMin = '95.0'; p.specMax = '105.0';
     } else if (preset === 'uv'){
-      p.critRsdMax = '2.0'; p.specMin = '90.0'; p.specMax = '110.0';
-      p.useTailCrit = false; p.usePlatesCrit = false;
+      p.specMin = '90.0'; p.specMax = '110.0';
+      p.sstRules = createDefaultSstRules(true);
+      p._sstRulesExplicit = true;
     }
+    syncLegacyCritFromRules(p);
     renderParams();
   };
+
+  const ruleRowsTbody = h('tbody', null, sstRules.map((r, rIdx) => {
+    const needManualVal = r.source === 'manual' || r.param === 'custom' || r.param === 'pv' || r.param === 'rrt';
+    return h('tr', null,
+      h('td', { class: 'lft' },
+        h('select', {
+          style: 'font-size:12px;padding:4px 6px;width:100%',
+          onchange: e => { r.source = e.target.value; syncLegacyCritFromRules(p); renderParams(); }
+        },
+          h('option', { value: 'std', selected: r.source === 'std' }, 'Standar (*STANDAR)'),
+          h('option', { value: 'uks', selected: r.source === 'uks' }, 'UKS (*UKS / Sys Suit)'),
+          h('option', { value: 'manual', selected: r.source === 'manual' }, 'Input Manual')
+        )
+      ),
+      h('td', { class: 'lft' },
+        h('input', {
+          type: 'text', class: 'txt-in', style: 'font-size:12px',
+          placeholder: r.source === 'uks'
+            ? (uksCompounds.length ? `Semua / ${uksCompounds[0]}` : 'Semua senyawa UKS (opsional)')
+            : (r.source === 'manual' ? 'Label komponen (mis. UKS)' : 'Semua Standar (opsional)'),
+          value: r.sourceMatch || '',
+          oninput: e => { r.sourceMatch = e.target.value; }
+        })
+      ),
+      h('td', { class: 'lft' },
+        h('div', { style: 'display:flex;flex-direction:column;gap:4px' },
+          h('select', {
+            style: 'font-size:12px;padding:4px 6px;width:100%',
+            onchange: e => {
+              r.param = e.target.value;
+              const m = SST_PARAM_META[r.param] || SST_PARAM_META.custom;
+              r.op = m.defaultOp; r.min = m.defaultMin; r.max = m.defaultMax;
+              syncLegacyCritFromRules(p); renderParams();
+            }
+          }, Object.entries(SST_PARAM_META).map(([k, m]) =>
+            h('option', { value: k, selected: r.param === k }, m.label)
+          )),
+          r.param === 'custom' ? h('input', {
+            type: 'text', class: 'txt-in', style: 'font-size:11.5px', placeholder: 'Nama parameter (mis. S/N, k\')',
+            value: r.customLabel || '', oninput: e => { r.customLabel = e.target.value; }
+          }) : null
+        )
+      ),
+      h('td', { class: 'lft' },
+        h('select', {
+          style: 'font-size:12px;padding:4px 6px;width:100%',
+          onchange: e => { r.op = e.target.value; syncLegacyCritFromRules(p); renderParams(); }
+        },
+          h('option', { value: 'max', selected: r.op === 'max' }, 'NMT (≤)'),
+          h('option', { value: 'min', selected: r.op === 'min' }, 'NLT (≥)'),
+          h('option', { value: 'range', selected: r.op === 'range' }, 'Rentang')
+        )
+      ),
+      h('td', { class: 'lft' },
+        h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' },
+          (r.op === 'min' || r.op === 'range') ? h('input', {
+            type: 'text', inputmode: 'decimal', class: 'num', style: 'width:68px', placeholder: 'Min',
+            value: r.min ?? '', oninput: e => { r.min = e.target.value; syncLegacyCritFromRules(p); }
+          }) : null,
+          r.op === 'range' ? h('span', { class: 'small muted' }, '–') : null,
+          (r.op === 'max' || r.op === 'range') ? h('input', {
+            type: 'text', inputmode: 'decimal', class: 'num', style: 'width:68px', placeholder: 'Max',
+            value: r.max ?? '', oninput: e => { r.max = e.target.value; syncLegacyCritFromRules(p); }
+          }) : null
+        )
+      ),
+      h('td', { class: 'lft' },
+        needManualVal ? h('input', {
+          type: 'text', inputmode: 'decimal', class: 'num', style: 'width:76px',
+          placeholder: r.source === 'manual' || r.param === 'custom' ? 'Nilai' : 'Auto / isi',
+          title: 'Kosongkan jika nilai sudah dibaca dari PDF/CSV; isi manual bila tidak tercetak di laporan instrumen.',
+          value: r.manualVal ?? '', oninput: e => { r.manualVal = e.target.value; }
+        }) : h('span', { class: 'small muted' }, 'Otomatis')
+      ),
+      h('td', { class: 'ctr' },
+        h('button', {
+          type: 'button', class: 'file-del-btn', title: 'Hapus syarat SST ini',
+          onclick: () => {
+            p.sstRules.splice(rIdx, 1);
+            p._sstRulesExplicit = true;
+            syncLegacyCritFromRules(p);
+            renderParams();
+          }
+        }, '×')
+      )
+    );
+  }));
 
   const cardCrit = h('div', { class: 'card' },
     h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:8px' },
       h('h2', null, '4. Kriteria Penerimaan SST & Spesifikasi %Kadar'),
       h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' },
         h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('hplc_std') }, 'HPLC Standar (90–110%)'),
+        h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('vit_e') }, 'UKS + Rs (Vitamin E)'),
         h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('tight') }, 'Ketat (95–105%)'),
         h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('uv') }, 'UV-Vis (90–110%)'),
         h('button', {
@@ -5202,39 +5797,61 @@ function renderParams(){
       h('div', { class: 'pd-chips' },
         critSummaryParts.map(txt => h('span', { class: 'badge info small' }, txt))
       ),
-      h('span', { class: 'small muted' }, 'Otomatis dievaluasi di Langkah 4 & Sheet Kadar')
+      h('span', { class: 'small muted' }, 'Tersimpan di Database Master Metode Produk')
     ),
     S._critExpanded ? h('div', { style: 'margin-top:12px' },
-      h('div', { class: 'grid' },
-        makeBoundInput(p, 'critRsdMax', 'Batas Maksimum %RSD Standar (NMT %)', { numeric: true, placeholder: '2.0' }),
+      h('div', { class: 'grid', style: 'margin-bottom:12px' },
         makeBoundInput(p, 'specMin', 'Spesifikasi %Kadar Minimum (%)', { numeric: true, placeholder: '90.0' }),
         makeBoundInput(p, 'specMax', 'Spesifikasi %Kadar Maksimum (%)', { numeric: true, placeholder: '110.0' }),
         hasBracketing ? makeBoundInput(p, 'critBsMin', 'Bracketing %Recovery Min (%)', { numeric: true, placeholder: '98.0' }) : null,
         hasBracketing ? makeBoundInput(p, 'critBsMax', 'Bracketing %Recovery Max (%)', { numeric: true, placeholder: '102.0' }) : null
       ),
-      !isUv ? h('div', { style: 'margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)' },
-        h('div', { class: 'row', style: 'gap:18px;margin-bottom:8px' },
-          h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer' },
-            h('input', { type: 'checkbox', checked: p.useTailCrit, onchange: e => { p.useTailCrit = e.target.checked; renderParams(); } }),
-            h('b', null, 'Evaluasi Tailing Factor')
-          ),
-          h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer' },
-            h('input', { type: 'checkbox', checked: p.usePlatesCrit, onchange: e => { p.usePlatesCrit = e.target.checked; renderParams(); } }),
-            h('b', null, 'Evaluasi Theoretical Plates')
-          )
-        ),
-        h('div', { class: 'grid' },
-          p.useTailCrit ? h('label', { class: 'f' }, 'Format Syarat Tailing Factor',
-            h('select', { onchange: e => { p.critTailMode = e.target.value; renderParams(); } },
-              h('option', { value: 'range', selected: p.critTailMode === 'range' }, 'Rentang Min – Max (mis. 0,8 - 1,8)'),
-              h('option', { value: 'max', selected: p.critTailMode === 'max' }, 'Batas Maksimum NMT (mis. ≤ 2,0)')
-            )
-          ) : null,
-          (p.useTailCrit && p.critTailMode === 'range') ? makeBoundInput(p, 'critTailMin', 'Tailing Factor Min', { numeric: true, placeholder: '0.8' }) : null,
-          p.useTailCrit ? makeBoundInput(p, 'critTailMax', 'Tailing Factor Max', { numeric: true, placeholder: '1.8' }) : null,
-          p.usePlatesCrit ? makeBoundInput(p, 'critPlatesMin', 'Theoretical Plates Minimum (NLT)', { numeric: true, placeholder: '5000' }) : null
+      h('div', { class: 'mhead', style: 'margin-bottom:6px' },
+        h('b', { style: 'font-size:12.5px' }, `Aturan Syarat SST Dinamis (${sstRules.length} syarat)`),
+        h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+          h('button', {
+            type: 'button', class: 'btn small',
+            onclick: () => {
+              p.sstRules = ensureSstRules(p);
+              p.sstRules.push(makeSstRule({ source: (model.uksSets && model.uksSets.length) ? 'uks' : 'std', param: 'res', op: 'min', min: '2.0', max: '' }));
+              p._sstRulesExplicit = true;
+              renderParams();
+            }
+          }, '+ Resolution (Rs)'),
+          h('button', {
+            type: 'button', class: 'btn small',
+            onclick: () => {
+              p.sstRules = ensureSstRules(p);
+              p.sstRules.push(makeSstRule({ source: (model.uksSets && model.uksSets.length) ? 'uks' : 'std', param: 'pv', op: 'min', min: '1.5', max: '' }));
+              p._sstRulesExplicit = true;
+              renderParams();
+            }
+          }, '+ p/v'),
+          h('button', {
+            type: 'button', class: 'btn small primary',
+            onclick: () => {
+              p.sstRules = ensureSstRules(p);
+              p.sstRules.push(makeSstRule({ source: (model.uksSets && model.uksSets.length) ? 'uks' : 'std', param: 'tail' }));
+              p._sstRulesExplicit = true;
+              renderParams();
+            }
+          }, '+ Tambah Syarat SST')
         )
-      ) : null
+      ),
+      h('div', { class: 'tblwrap', style: 'margin:0' },
+        h('table', { class: 'tbl' },
+          h('thead', null, h('tr', null,
+            h('th', { class: 'lft', style: 'width:150px' }, 'Sumber Larutan'),
+            h('th', { class: 'lft' }, 'Filter Senyawa (Opsional)'),
+            h('th', { class: 'lft', style: 'width:170px' }, 'Parameter SST'),
+            h('th', { class: 'lft', style: 'width:105px' }, 'Syarat'),
+            h('th', { class: 'lft', style: 'width:155px' }, 'Batas'),
+            h('th', { class: 'lft', style: 'width:90px' }, 'Hasil'),
+            h('th', { class: 'ctr', style: 'width:40px' }, 'Hapus')
+          )),
+          ruleRowsTbody
+        )
+      )
     ) : null
   );
   box.append(cardCrit);
@@ -5511,6 +6128,64 @@ function renderResults(){
     )
   );
 
+  // TABEL 0 (Opsional): *UKS (System Suitability Solution) — tampil bila ada injeksi UKS
+  const uksSets = S.model.uksSets || [];
+  uksSets.forEach(u => {
+    const ust = res.uksStatsMap && res.uksStatsMap[u.id];
+    if (!ust) return;
+    const hasRes = u.rows.some(r => isFinite(toNum(r.res)));
+    const hasPv = u.rows.some(r => isFinite(toNum(r.pv)));
+    const hasMulti = u.rows.length > 1;
+    const tbody = h('tbody');
+    u.rows.forEach((r, idx) => {
+      const tr = h('tr', null,
+        h('td', { class: 'ctr' }, String(idx + 1)),
+        h('td', { class: 'lft' }, r.name || `UKS ${idx + 1}`),
+        h('td', null, isFinite(toNum(r.rt)) ? fmt(toNum(r.rt), 3) : '–'),
+        h('td', null, isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '–'),
+        h('td', null, isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '–')
+      );
+      if (hasRes) tr.append(h('td', null, isFinite(toNum(r.res)) ? fmt(toNum(r.res), 2) : '–'));
+      if (hasPv) tr.append(h('td', null, isFinite(toNum(r.pv)) ? fmt(toNum(r.pv), 2) : '–'));
+      tr.append(h('td', null, isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '–'));
+      tbody.append(tr);
+    });
+    const avgRow = h('tr', { class: 'stat-avg' },
+      h('td', { colSpan: 2, class: 'ctr' }, hasMulti ? `Rata-rata (%RSD Area: ${isFinite(ust.rsdArea) ? fmt(ust.rsdArea, 2) + '%' : '–'})` : 'Ringkasan UKS'),
+      h('td', null, isFinite(ust.meanRt) ? fmt(ust.meanRt, 3) : '–'),
+      h('td', null, isFinite(ust.meanArea) ? fmt(ust.meanArea, 4) : '–'),
+      h('td', null, isFinite(ust.meanTail) ? fmt(ust.meanTail, 2) : '–')
+    );
+    if (hasRes) avgRow.append(h('td', null, isFinite(ust.meanRes) ? fmt(ust.meanRes, 2) : '–'));
+    if (hasPv) avgRow.append(h('td', null, isFinite(ust.meanPv) ? fmt(ust.meanPv, 2) : '–'));
+    avgRow.append(h('td', null, isFinite(ust.meanPlates) ? fmt(ust.meanPlates, 1) : '–'));
+    tbody.append(avgRow);
+
+    box.append(
+      h('div', { class: 'card' },
+        h('div', { class: 'mhead' },
+          h('h2', null, `*${u.name.toUpperCase()}`),
+          h('span', { class: 'small muted' }, `${u.rows.length} injeksi · Larutan Uji Kesesuaian Sistem (SST)`)
+        ),
+        h('div', { class: 'tblwrap', style: 'margin-bottom:0' },
+          h('table', { class: 'tbl' },
+            h('thead', null, h('tr', null,
+              h('th', { class: 'ctr' }, 'No.'),
+              h('th', { class: 'lft' }, 'Nama Injeksi'),
+              h('th', null, 'RT (min)'),
+              h('th', null, 'Area'),
+              h('th', null, 'Tailing Factor'),
+              hasRes ? h('th', null, 'Resolution (Rs)') : null,
+              hasPv ? h('th', null, 'p/v') : null,
+              h('th', null, 'Theoretical Plates')
+            )),
+            tbody
+          )
+        )
+      )
+    );
+  });
+
   // TABEL 1: *STANDAR (Persis Kolom Master Template Baris 18-25)
   S.model.stdSets.forEach(s => {
     const st = res.stdStatsMap[s.id];
@@ -5727,6 +6402,44 @@ function buildDelimitedExport(sep){
   row(['Nama Standar', p.stdName || '-', 'No. LSA', p.stdLsa || '-', 'Potensi', res.pot.displayStr || '-']);
   row([]);
 
+  (S.model.uksSets || []).forEach(u => {
+    const ust = res.uksStatsMap && res.uksStatsMap[u.id];
+    if (!ust) return;
+    const hasRes = u.rows.some(r => isFinite(toNum(r.res)));
+    const hasPv = u.rows.some(r => isFinite(toNum(r.pv)));
+    row([`*${u.name.toUpperCase()}`]);
+    const hdr = ['No.', 'Nama Injeksi', 'RT (min)', 'Area', 'Tailing Factor'];
+    if (hasRes) hdr.push('Resolution (Rs)');
+    if (hasPv) hdr.push('p/v');
+    hdr.push('Theoretical Plates');
+    row(hdr);
+    u.rows.forEach((r, idx) => {
+      const arr = [
+        idx + 1,
+        r.name || `UKS ${idx + 1}`,
+        isFinite(toNum(r.rt)) ? fmtDot(toNum(r.rt), 3) : '',
+        isFinite(toNum(r.area)) ? fmtDot(toNum(r.area), 4) : '',
+        isFinite(toNum(r.tail)) ? fmtDot(toNum(r.tail), 2) : ''
+      ];
+      if (hasRes) arr.push(isFinite(toNum(r.res)) ? fmtDot(toNum(r.res), 2) : '');
+      if (hasPv) arr.push(isFinite(toNum(r.pv)) ? fmtDot(toNum(r.pv), 2) : '');
+      arr.push(isFinite(toNum(r.plates)) ? fmtDot(toNum(r.plates), 0) : '');
+      row(arr);
+    });
+    const avgArr = [
+      'Rata-rata',
+      u.rows.length > 1 && isFinite(ust.rsdArea) ? `%RSD Area: ${fmtDot(ust.rsdArea, 2)}%` : '',
+      isFinite(ust.meanRt) ? fmtDot(ust.meanRt, 3) : '',
+      isFinite(ust.meanArea) ? fmtDot(ust.meanArea, 4) : '',
+      isFinite(ust.meanTail) ? fmtDot(ust.meanTail, 2) : ''
+    ];
+    if (hasRes) avgArr.push(isFinite(ust.meanRes) ? fmtDot(ust.meanRes, 2) : '');
+    if (hasPv) avgArr.push(isFinite(ust.meanPv) ? fmtDot(ust.meanPv, 2) : '');
+    avgArr.push(isFinite(ust.meanPlates) ? fmtDot(ust.meanPlates, 1) : '');
+    row(avgArr);
+    row([]);
+  });
+
   S.model.stdSets.forEach(s => {
     const st = res.stdStatsMap[s.id];
     row(['*STANDAR', s.name]);
@@ -5838,6 +6551,39 @@ function printReportWindow(){
   const lHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
   const fmtQtyP = v => !isFinite(v) ? '-' : (res.mode === 'unit' && Number.isInteger(v) ? String(v) : fmt(v, 2));
 
+  let uksHtml = '';
+  (S.model.uksSets || []).forEach(u => {
+    const ust = res.uksStatsMap && res.uksStatsMap[u.id];
+    if (!ust) return;
+    const hasRes = u.rows.some(r => isFinite(toNum(r.res)));
+    const hasPv = u.rows.some(r => isFinite(toNum(r.pv)));
+    uksHtml += `<div class="sec-title">*${escHtml(u.name.toUpperCase())}</div>
+    <table class="sheet-table">
+      <thead><tr><th>No.</th><th>Nama Injeksi</th><th>RT (min)</th><th>Area</th><th>Tailing Factor</th>${hasRes ? '<th>Resolution (Rs)</th>' : ''}${hasPv ? '<th>p/v</th>' : ''}<th>Theoretical Plates</th></tr></thead>
+      <tbody>
+        ${u.rows.map((r, i) => `<tr>
+          <td style="text-align:center">${i + 1}</td>
+          <td>${escHtml(r.name || `UKS ${i + 1}`)}</td>
+          <td class="num">${isFinite(toNum(r.rt)) ? fmt(toNum(r.rt), 3) : '-'}</td>
+          <td class="num">${isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '-'}</td>
+          <td class="num">${isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '-'}</td>
+          ${hasRes ? `<td class="num">${isFinite(toNum(r.res)) ? fmt(toNum(r.res), 2) : '-'}</td>` : ''}
+          ${hasPv ? `<td class="num">${isFinite(toNum(r.pv)) ? fmt(toNum(r.pv), 2) : '-'}</td>` : ''}
+          <td class="num">${isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-'}</td>
+        </tr>`).join('')}
+        <tr class="highlight">
+          <td colspan="2" style="text-align:center">${u.rows.length > 1 ? `Rata-rata (%RSD: ${isFinite(ust.rsdArea) ? fmt(ust.rsdArea, 2) + '%' : '-'})` : 'Ringkasan UKS'}</td>
+          <td class="num">${isFinite(ust.meanRt) ? fmt(ust.meanRt, 3) : '-'}</td>
+          <td class="num">${isFinite(ust.meanArea) ? fmt(ust.meanArea, 4) : '-'}</td>
+          <td class="num">${isFinite(ust.meanTail) ? fmt(ust.meanTail, 2) : '-'}</td>
+          ${hasRes ? `<td class="num">${isFinite(ust.meanRes) ? fmt(ust.meanRes, 2) : '-'}</td>` : ''}
+          ${hasPv ? `<td class="num">${isFinite(ust.meanPv) ? fmt(ust.meanPv, 2) : '-'}</td>` : ''}
+          <td class="num">${isFinite(ust.meanPlates) ? fmt(ust.meanPlates, 1) : '-'}</td>
+        </tr>
+      </tbody>
+    </table>`;
+  });
+
   let stdHtml = '';
   S.model.stdSets.forEach(s => {
     const st = res.stdStatsMap[s.id];
@@ -5946,6 +6692,7 @@ function printReportWindow(){
       <tr><td class="lbl">Expired Date</td><td>${escHtml(p.stdEd || '-')}</td><td class="lbl">Expired Date</td><td>${escHtml(p.sampleEd || '-')}</td></tr>
       <tr><td class="lbl">Manufacturer</td><td>${escHtml(p.stdManufacturer || '-')}</td><td class="lbl">Manufacturer</td><td>${escHtml(p.sampleManufacturer || '-')}</td></tr>
     </table>
+    ${uksHtml}
     ${stdHtml}
     ${grpHtml}
     ${chartUrl ? `<div style="text-align:center;margin:6px 0"><img src="${chartUrl}" style="max-width:100%;border:1px solid #e2e8f0;border-radius:4px"></div>` : ''}
@@ -6014,6 +6761,54 @@ function exportPDF(){
   });
 
   let curY = doc.lastAutoTable.finalY + 4;
+
+  // Tabel UKS (Opsional — bila ada Larutan UKS/SST)
+  (S.model.uksSets || []).forEach(u => {
+    const ust = res.uksStatsMap && res.uksStatsMap[u.id];
+    if (!ust) return;
+    if (curY > 245){ doc.addPage(); curY = 15; }
+    const hasRes = u.rows.some(r => isFinite(toNum(r.res)));
+    const hasPv = u.rows.some(r => isFinite(toNum(r.pv)));
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.2); doc.setTextColor(29, 78, 216);
+    doc.text(`*${u.name.toUpperCase()}`, 14, curY);
+    const uHead = ['No.', 'Nama Injeksi', 'RT', 'Area', 'Tailing'];
+    if (hasRes) uHead.push('Res (Rs)');
+    if (hasPv) uHead.push('p/v');
+    uHead.push('Plates');
+    const uBody = u.rows.map((r, idx) => {
+      const row = [
+        { content: String(idx + 1), styles: { halign: 'center' } },
+        { content: r.name || `UKS ${idx + 1}`, styles: { halign: 'left' } },
+        { content: isFinite(toNum(r.rt)) ? fmt(toNum(r.rt), 3) : '-', styles: { halign: 'right' } },
+        { content: isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '-', styles: { halign: 'right' } },
+        { content: isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '-', styles: { halign: 'right' } }
+      ];
+      if (hasRes) row.push({ content: isFinite(toNum(r.res)) ? fmt(toNum(r.res), 2) : '-', styles: { halign: 'right' } });
+      if (hasPv) row.push({ content: isFinite(toNum(r.pv)) ? fmt(toNum(r.pv), 2) : '-', styles: { halign: 'right' } });
+      row.push({ content: isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-', styles: { halign: 'right' } });
+      return row;
+    });
+    const avgRow = [
+      { content: u.rows.length > 1 ? `Rata-rata (%RSD: ${isFinite(ust.rsdArea) ? fmt(ust.rsdArea, 2) + '%' : '-'})` : 'Ringkasan UKS', colSpan: 2, styles: { halign: 'center', fontStyle: 'bold', fillColor: [239, 246, 255] } },
+      { content: isFinite(ust.meanRt) ? fmt(ust.meanRt, 3) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } },
+      { content: isFinite(ust.meanArea) ? fmt(ust.meanArea, 4) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } },
+      { content: isFinite(ust.meanTail) ? fmt(ust.meanTail, 2) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } }
+    ];
+    if (hasRes) avgRow.push({ content: isFinite(ust.meanRes) ? fmt(ust.meanRes, 2) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } });
+    if (hasPv) avgRow.push({ content: isFinite(ust.meanPv) ? fmt(ust.meanPv, 2) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } });
+    avgRow.push({ content: isFinite(ust.meanPlates) ? fmt(ust.meanPlates, 1) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } });
+    uBody.push(avgRow);
+    doc.autoTable({
+      startY: curY + 1.5,
+      head: [uHead],
+      body: uBody,
+      theme: 'grid',
+      styles: { fontSize: 7, cellPadding: 1.2, lineColor: [203, 213, 225], lineWidth: 0.2 },
+      headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], halign: 'center' },
+      margin: { left: 14, right: 14 }
+    });
+    curY = doc.lastAutoTable.finalY + 4;
+  });
 
   // Tabel Standar
   S.model.stdSets.forEach(s => {
@@ -6726,10 +7521,20 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
   const primaryStd = S.model.stdSets[0];
   const st = res.stdStatsMap[primaryStd.id];
   const nStd = Math.max(1, primaryStd.stdRows.length);
+  const uksSets = S.model.uksSets || [];
+  const activeSstRules = ensureSstRules(p);
+  const isNativeThreeRuleSst = (
+    activeSstRules.length === 3 &&
+    activeSstRules[0].source === 'std' && activeSstRules[0].param === 'rsd' &&
+    activeSstRules[1].source === 'std' && activeSstRules[1].param === 'tail' &&
+    activeSstRules[2].source === 'std' && activeSstRules[2].param === 'plates'
+  );
 
-  // Check if geometry matches exact Master Template native 2-group × 3-point × 2-rep + 5-std POWDER layout
+  // Check if geometry matches exact Master Template native 2-group × 3-point × 2-rep + 5-std POWDER layout (tanpa UKS & SST standar 3 baris)
   const isExactNativeGeometry = (
     res.isPowder &&
+    !uksSets.length &&
+    isNativeThreeRuleSst &&
     nStd === 5 &&
     !st.bmAreas.length &&
     !st.beAreas.length &&
@@ -6764,7 +7569,8 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
 
   if (!isExactNativeGeometry){
     // Dynamic clean rebuild from Row 18 downwards so ZERO leftover Empagliflozin cells remain!
-    const totalRowsNeeded = 28 + nStd + selectedGroups.reduce((a, g) => a + 4 + g.pointResults.reduce((b, pt) => b + pt.repResults.length, 0), 0) + res.criteriaRows.length + 14;
+    const uksRowsNeeded = uksSets.reduce((a, u) => a + 5 + Math.max(1, u.rows.length), 0);
+    const totalRowsNeeded = 28 + uksRowsNeeded + nStd + selectedGroups.reduce((a, g) => a + 4 + g.pointResults.reduce((b, pt) => b + pt.repResults.length, 0), 0) + res.criteriaRows.length + 14;
     const curGridRows = (kadarSheet.gridProperties && kadarSheet.gridProperties.rowCount) || 70;
     const structReqs = [];
     if (totalRowsNeeded > curGridRows){
@@ -6826,9 +7632,92 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
         }
       });
     };
+    const colLetter = cIdx => String.fromCharCode(65 + cIdx);
 
-    // Dynamic Row Cursor starting at Row 18 (*STANDAR)
+    // Dynamic Row Cursor starting at Row 18 (*UKS bila ada, lalu *STANDAR)
     let r = 18;
+    const uksCellMap = {}; // uksId -> { rtAvgCell, areaAvgCell, rsdCell, tailAvgCell, resAvgCell, pvAvgCell, platesAvgCell }
+
+    for (const u of uksSets){
+      const nU = Math.max(1, u.rows.length);
+      const hasRes = u.rows.some(row => isFinite(toNum(row.res)));
+      const hasPv = u.rows.some(row => isFinite(toNum(row.pv)));
+      w(`A${r}`, [[`*${u.name.toUpperCase()}`]]);
+      r++;
+      const uHdr = ['No.', 'Nama Injeksi', 'RT (min)', 'Area', 'Tailing Factor'];
+      const cRes = hasRes ? uHdr.length : -1;
+      if (hasRes) uHdr.push('Resolution (Rs)');
+      const cPv = hasPv ? uHdr.length : -1;
+      if (hasPv) uHdr.push('p/v');
+      const cPl = uHdr.length;
+      uHdr.push('Theoretical Plates');
+      const cRsd = nU >= 2 ? uHdr.length : -1;
+      if (nU >= 2) uHdr.push('%RSD Area');
+      const uLastCol = uHdr.length - 1;
+
+      w(`A${r}:${colLetter(uLastCol)}${r}`, [uHdr]);
+      styleRange(r, r, 0, uLastCol, { bg: { red: 0.93, green: 0.95, blue: 0.98 }, bold: true, align: 'CENTER' });
+      const uStart = r + 1;
+      const uEnd = uStart + nU - 1;
+      const uAvgRow = uEnd + 1;
+
+      for (let i = 0; i < nU; i++){
+        const uRowNum = uStart + i;
+        const ur = u.rows[i] || {};
+        const rowVals = [
+          i + 1,
+          ur.name || `UKS ${i + 1}`,
+          isFinite(toNum(ur.rt)) ? toNum(ur.rt) : '',
+          isFinite(toNum(ur.area)) ? toNum(ur.area) : '',
+          isFinite(toNum(ur.tail)) ? toNum(ur.tail) : ''
+        ];
+        if (hasRes) rowVals.push(isFinite(toNum(ur.res)) ? toNum(ur.res) : '');
+        if (hasPv) rowVals.push(isFinite(toNum(ur.pv)) ? toNum(ur.pv) : '');
+        rowVals.push(isFinite(toNum(ur.plates)) ? toNum(ur.plates) : '');
+        w(`A${uRowNum}:${colLetter(cPl)}${uRowNum}`, [rowVals]);
+      }
+      if (nU >= 2){
+        const lRsd = colLetter(cRsd);
+        w(`${lRsd}${uStart}`, [[`=STDEV(D${uStart}:D${uEnd})/AVERAGE(D${uStart}:D${uEnd})*100`]]);
+        addMerge(uStart, uEnd, cRsd, cRsd);
+        styleRange(uStart, uEnd, cRsd, cRsd, { numFmt: { type: 'NUMBER', pattern: '0.00' }, align: 'RIGHT' });
+      }
+      const avgVals = [
+        'Rata-rata', '',
+        `=IF(COUNT(C${uStart}:C${uEnd})>0, AVERAGE(C${uStart}:C${uEnd}), "-")`,
+        `=IF(COUNT(D${uStart}:D${uEnd})>0, AVERAGE(D${uStart}:D${uEnd}), "-")`,
+        `=IF(COUNT(E${uStart}:E${uEnd})>0, AVERAGE(E${uStart}:E${uEnd}), "-")`
+      ];
+      if (hasRes){
+        const lRes = colLetter(cRes);
+        avgVals.push(`=IF(COUNT(${lRes}${uStart}:${lRes}${uEnd})>0, AVERAGE(${lRes}${uStart}:${lRes}${uEnd}), "-")`);
+      }
+      if (hasPv){
+        const lPv = colLetter(cPv);
+        avgVals.push(`=IF(COUNT(${lPv}${uStart}:${lPv}${uEnd})>0, AVERAGE(${lPv}${uStart}:${lPv}${uEnd}), "-")`);
+      }
+      const lPl = colLetter(cPl);
+      avgVals.push(`=IF(COUNT(${lPl}${uStart}:${lPl}${uEnd})>0, AVERAGE(${lPl}${uStart}:${lPl}${uEnd}), "-")`);
+      w(`A${uAvgRow}:${colLetter(cPl)}${uAvgRow}`, [avgVals]);
+      addMerge(uAvgRow, uAvgRow, 0, 1);
+
+      styleRange(uStart, uAvgRow, 0, uLastCol, { align: 'RIGHT' });
+      styleRange(uStart, uEnd, 0, 0, { align: 'CENTER' });
+      styleRange(uStart, uEnd, 1, 1, { align: 'LEFT' });
+      styleRange(uAvgRow, uAvgRow, 0, uLastCol, { bg: { red: 0.96, green: 0.97, blue: 0.99 }, bold: true });
+
+      uksCellMap[u.id] = {
+        rtAvgCell: `C${uAvgRow}`,
+        areaAvgCell: `D${uAvgRow}`,
+        rsdCell: cRsd >= 0 ? `${colLetter(cRsd)}${uStart}` : '',
+        tailAvgCell: `E${uAvgRow}`,
+        resAvgCell: cRes >= 0 ? `${colLetter(cRes)}${uAvgRow}` : '',
+        pvAvgCell: cPv >= 0 ? `${colLetter(cPv)}${uAvgRow}` : '',
+        platesAvgCell: `${lPl}${uAvgRow}`
+      };
+      r = uAvgRow + 2;
+    }
+
     w(`A${r}`, [['*STANDAR']]);
     r++; // r = 19 (Header Standar)
     w(`A${r}:I${r}`, [['No.', 'Ws (mg)', 'Ds', 'Area Standar', 'Rata-Rata Area Standar', 'SD', '%RSD', 'Tailing Factor', 'Theoretical Plates']]);
@@ -6883,7 +7772,6 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     const qtySheetHdr = res.isPowder ? 'Wu (mg)' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
     const lSheetHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
     const pEffVal = isFinite(res.pot.pEff) ? Number((res.pot.pEff * res.pot.mrFactor).toFixed(4)) : '';
-    const colLetter = cIdx => String.fromCharCode(65 + cIdx);
 
     for (const gr of selectedGroups){
       const noPts = groupHasNoPoints(gr.group);
@@ -6991,32 +7879,69 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
 
     const critStart = r + 1;
     const filteredCriteria = res.criteriaRows.filter(cr => !cr.groupId || selectedGroups.some(sg => sg.group.id === cr.groupId));
-    const stdCritCount = filteredCriteria.filter(cr => cr.kind.startsWith('std_')).length;
-    if (stdCritCount > 1) addMerge(critStart, critStart + stdCritCount - 1, 0, 0);
+    // Merge consecutive rows belonging to the same componentGroup (e.g. multiple UKS or Standar rules)
+    let grpMergeStart = 0;
+    while (grpMergeStart < filteredCriteria.length){
+      const cg = filteredCriteria[grpMergeStart].componentGroup || filteredCriteria[grpMergeStart].component || '';
+      let grpMergeEnd = grpMergeStart;
+      while (cg && grpMergeEnd + 1 < filteredCriteria.length && (filteredCriteria[grpMergeEnd + 1].componentGroup || '') === cg && !filteredCriteria[grpMergeEnd + 1].component){
+        grpMergeEnd++;
+      }
+      if (grpMergeEnd > grpMergeStart){
+        addMerge(critStart + grpMergeStart, critStart + grpMergeEnd, 0, 0);
+      }
+      grpMergeStart = grpMergeEnd + 1;
+    }
 
-    const rsdLim = toNum(p.critRsdMax) || 2.0;
-    const tfMin = toNum(p.critTailMin) || 0.8, tfMax = toNum(p.critTailMax) || 1.8;
-    const plMin = toNum(p.critPlatesMin) || 5000;
     const sMin = toNum(p.specMin) || 90.0, sMax = toNum(p.specMax) || 110.0;
+    const makeRuleIfFormula = (rule, cellRef) => {
+      if (!rule || !cellRef) return '';
+      const mn = toNum(rule.min), mx = toNum(rule.max);
+      if (rule.op === 'max' && isFinite(mx)){
+        return `=IF(${cellRef}<=${mx},"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
+      }
+      if (rule.op === 'min' && isFinite(mn)){
+        return `=IF(${cellRef}>=${mn},"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
+      }
+      if (isFinite(mn) && isFinite(mx)){
+        return `=IF(AND(${cellRef}>=${mn},${cellRef}<=${mx}),"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
+      }
+      return '';
+    };
 
     filteredCriteria.forEach((cr, idx) => {
       const crRow = critStart + idx;
       let cFormula = '';
       let eFormula = '';
       let isPctFmt = false;
+      const uCells = cr.uksId ? uksCellMap[cr.uksId] : null;
 
       if (cr.kind === 'std_rsd'){
         cFormula = `=G${stdStart}/100`;
-        eFormula = `=IF(G${stdStart}<=${rsdLim},"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
+        eFormula = makeRuleIfFormula(cr.rule, `G${stdStart}`) || `=IF(G${stdStart}<=${toNum(p.critRsdMax) || 2.0},"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
         isPctFmt = true;
       } else if (cr.kind === 'std_tail'){
         cFormula = `=H${stdAvgRow}`;
-        eFormula = p.critTailMode === 'max'
-          ? `=IF(H${stdAvgRow}<=${tfMax},"Memenuhi Syarat","Tidak Memenuhi Syarat")`
-          : `=IF(AND(H${stdAvgRow}>=${tfMin},H${stdAvgRow}<=${tfMax}),"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
+        eFormula = makeRuleIfFormula(cr.rule, `H${stdAvgRow}`);
       } else if (cr.kind === 'std_plates'){
         cFormula = `=I${stdAvgRow}`;
-        eFormula = `=IF(I${stdAvgRow}>=${plMin},"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
+        eFormula = makeRuleIfFormula(cr.rule, `I${stdAvgRow}`);
+      } else if (cr.kind === 'uks_rsd' && uCells && uCells.rsdCell){
+        cFormula = `=${uCells.rsdCell}/100`;
+        eFormula = makeRuleIfFormula(cr.rule, uCells.rsdCell);
+        isPctFmt = true;
+      } else if (cr.kind === 'uks_tail' && uCells && uCells.tailAvgCell){
+        cFormula = `=${uCells.tailAvgCell}`;
+        eFormula = makeRuleIfFormula(cr.rule, uCells.tailAvgCell);
+      } else if (cr.kind === 'uks_res' && uCells && uCells.resAvgCell){
+        cFormula = `=${uCells.resAvgCell}`;
+        eFormula = makeRuleIfFormula(cr.rule, uCells.resAvgCell);
+      } else if (cr.kind === 'uks_pv' && uCells && uCells.pvAvgCell){
+        cFormula = `=${uCells.pvAvgCell}`;
+        eFormula = makeRuleIfFormula(cr.rule, uCells.pvAvgCell);
+      } else if (cr.kind === 'uks_plates' && uCells && uCells.platesAvgCell){
+        cFormula = `=${uCells.platesAvgCell}`;
+        eFormula = makeRuleIfFormula(cr.rule, uCells.platesAvgCell);
       } else if (cr.kind === 'sample_kadar' && pointAvgCellMap[cr.pointId]){
         const kRef = pointAvgCellMap[cr.pointId];
         cFormula = `=${kRef}/100`;
@@ -7024,7 +7949,9 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
         isPctFmt = true;
       } else {
         cFormula = isFinite(cr.valueNum) ? cr.valueNum : cr.resultText;
-        eFormula = cr.pass === true ? 'Memenuhi Syarat' : (cr.pass === false ? 'Tidak Memenuhi Syarat' : '');
+        eFormula = (cr.rule && isFinite(cr.valueNum))
+          ? makeRuleIfFormula(cr.rule, `C${crRow}`)
+          : (cr.pass === true ? 'Memenuhi Syarat' : (cr.pass === false ? 'Tidak Memenuhi Syarat' : ''));
       }
 
       w(`A${crRow}:E${crRow}`, [[cr.component || '', cr.parameter, cFormula, cr.criteriaText, eFormula]]);
@@ -7507,6 +8434,7 @@ function saveSessionJson(){
     rowEdits: S.rowEdits,
     customGroups: S.customGroups,
     manualStdRows: S.manualStdRows || [],
+    manualUksRows: S.manualUksRows || [],
     groupNameOverrides: S.groupNameOverrides || {},
     groupStdMap: S.groupStdMap || {},
     sessionPrefixMap: S.sessionPrefixMap,
@@ -7541,6 +8469,7 @@ async function loadSessionJson(fileList){
       throw new Error('Berkas JSON bukan file sesi Assay Studio yang valid.');
     }
     S.params = Object.assign(createBlankParams(), data.params || {});
+    ensureSstRules(S.params);
     S.stdParams = data.stdParams || {};
     S.pointParams = data.pointParams || {};
     S.repWeights = data.repWeights || {};
@@ -7548,6 +8477,7 @@ async function loadSessionJson(fileList){
     S.rowEdits = data.rowEdits || {};
     S.customGroups = data.customGroups || [];
     S.manualStdRows = data.manualStdRows || [];
+    S.manualUksRows = data.manualUksRows || [];
     S.groupNameOverrides = data.groupNameOverrides || {};
     S.groupStdMap = data.groupStdMap || {};
     S.sessionPrefixMap = data.sessionPrefixMap || {};
