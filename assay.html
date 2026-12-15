@@ -978,7 +978,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 
 <script>
 // ===================== 1. Pure Helpers & Dilution Expression Evaluator =====================
-const APP_VERSION = 'AndevStudio Assay v1.4.4';
+const APP_VERSION = 'AndevStudio Assay v1.4.5';
 const MON_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 
 function escHtml(s){
@@ -1014,6 +1014,11 @@ function pad4(v){
 
 const fmt = (n, d = 2) => (typeof n === 'number' && isFinite(n)) ? n.toFixed(d).replace('.', ',') : '–';
 const fmtDot = (n, d = 2) => (typeof n === 'number' && isFinite(n)) ? n.toFixed(d) : '-';
+const fmtSmartNum = (n, maxDec = 2) => {
+  if (typeof n !== 'number' || !isFinite(n)) return '-';
+  if (Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
+  return n.toFixed(maxDec).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',');
+};
 const fin = a => (a || []).filter(x => typeof x === 'number' && isFinite(x));
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
 const sdev = a => {
@@ -6918,7 +6923,7 @@ function printReportWindow(){
   const printDate = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
   const qtyHdr = res.isPowder ? 'Wu (mg)' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
   const lHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
-  const fmtQtyP = v => !isFinite(v) ? '-' : (res.mode === 'unit' && Number.isInteger(v) ? String(v) : fmt(v, 2));
+  const fmtQtyP = v => !isFinite(v) ? '-' : (res.mode === 'unit' ? fmtSmartNum(v, 2) : fmt(v, 2));
 
   let uksHtml = '';
   (S.model.uksSets || []).forEach(u => {
@@ -6928,26 +6933,26 @@ function printReportWindow(){
     const hasPv = u.rows.some(r => isFinite(toNum(r.pv)));
     uksHtml += `<div class="sec-title">*${escHtml(u.name.toUpperCase())}</div>
     <table class="sheet-table">
-      <thead><tr><th>No.</th><th>Nama Injeksi</th><th>RT (min)</th><th>Area</th><th>Tailing Factor</th>${hasRes ? '<th>Resolution (Rs)</th>' : ''}${hasPv ? '<th>p/v</th>' : ''}<th>Theoretical Plates</th></tr></thead>
+      <thead><tr><th>No.</th><th style="text-align:left">Nama Injeksi</th><th>RT (min)</th><th>Area</th><th>Tailing Factor</th>${hasRes ? '<th>Resolution (Rs)</th>' : ''}${hasPv ? '<th>p/v</th>' : ''}<th>Theoretical Plates</th></tr></thead>
       <tbody>
         ${u.rows.map((r, i) => `<tr>
-          <td style="text-align:center">${i + 1}</td>
+          <td class="ctr">${i + 1}</td>
           <td>${escHtml(r.name || `UKS ${i + 1}`)}</td>
-          <td class="num">${isFinite(toNum(r.rt)) ? fmt(toNum(r.rt), 3) : '-'}</td>
+          <td class="ctr">${isFinite(toNum(r.rt)) ? fmt(toNum(r.rt), 3) : '-'}</td>
           <td class="num">${isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '-'}</td>
-          <td class="num">${isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '-'}</td>
-          ${hasRes ? `<td class="num">${isFinite(toNum(r.res)) ? fmt(toNum(r.res), 2) : '-'}</td>` : ''}
-          ${hasPv ? `<td class="num">${isFinite(toNum(r.pv)) ? fmt(toNum(r.pv), 2) : '-'}</td>` : ''}
-          <td class="num">${isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-'}</td>
+          <td class="ctr">${isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '-'}</td>
+          ${hasRes ? `<td class="ctr">${isFinite(toNum(r.res)) ? fmt(toNum(r.res), 2) : '-'}</td>` : ''}
+          ${hasPv ? `<td class="ctr">${isFinite(toNum(r.pv)) ? fmt(toNum(r.pv), 2) : '-'}</td>` : ''}
+          <td class="ctr">${isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-'}</td>
         </tr>`).join('')}
         <tr class="highlight">
-          <td colspan="2" style="text-align:center">${u.rows.length > 1 ? `Rata-rata (%RSD: ${isFinite(ust.rsdArea) ? fmt(ust.rsdArea, 2) + '%' : '-'})` : 'Ringkasan UKS'}</td>
-          <td class="num">${isFinite(ust.meanRt) ? fmt(ust.meanRt, 3) : '-'}</td>
+          <td colspan="2" class="ctr">${u.rows.length > 1 ? `Rata-rata (%RSD: ${isFinite(ust.rsdArea) ? fmt(ust.rsdArea, 2) + '%' : '-'})` : 'Ringkasan UKS'}</td>
+          <td class="ctr">${isFinite(ust.meanRt) ? fmt(ust.meanRt, 3) : '-'}</td>
           <td class="num">${isFinite(ust.meanArea) ? fmt(ust.meanArea, 4) : '-'}</td>
-          <td class="num">${isFinite(ust.meanTail) ? fmt(ust.meanTail, 2) : '-'}</td>
-          ${hasRes ? `<td class="num">${isFinite(ust.meanRes) ? fmt(ust.meanRes, 2) : '-'}</td>` : ''}
-          ${hasPv ? `<td class="num">${isFinite(ust.meanPv) ? fmt(ust.meanPv, 2) : '-'}</td>` : ''}
-          <td class="num">${isFinite(ust.meanPlates) ? fmt(ust.meanPlates, 1) : '-'}</td>
+          <td class="ctr">${isFinite(ust.meanTail) ? fmt(ust.meanTail, 2) : '-'}</td>
+          ${hasRes ? `<td class="ctr">${isFinite(ust.meanRes) ? fmt(ust.meanRes, 2) : '-'}</td>` : ''}
+          ${hasPv ? `<td class="ctr">${isFinite(ust.meanPv) ? fmt(ust.meanPv, 2) : '-'}</td>` : ''}
+          <td class="ctr">${isFinite(ust.meanPlates) ? fmt(ust.meanPlates, 1) : '-'}</td>
         </tr>
       </tbody>
     </table>`;
@@ -6957,24 +6962,29 @@ function printReportWindow(){
   S.model.stdSets.forEach(s => {
     const st = res.stdStatsMap[s.id];
     const nRows = Math.max(1, s.stdRows.length);
+    const stdCritRows = (res.criteriaRows || []).filter(c => c.stdId === s.id);
+    const rsdRule = stdCritRows.find(c => c.kind === 'std_rsd');
+    const rsdLim = (rsdRule && rsdRule.rule && isFinite(toNum(rsdRule.rule.max))) ? toNum(rsdRule.rule.max) : (toNum(p.critRsdMax) || 2.0);
+    const rsdBad = isFinite(st.rsdArea) && st.rsdArea > rsdLim;
     stdHtml += `<div class="sec-title">*STANDAR — ${escHtml(s.name)}</div>
     <table class="sheet-table">
       <thead><tr><th>No.</th><th>Ws (mg)</th><th>Ds</th><th>Area Standar</th><th>Rata-Rata Area</th><th>SD</th><th>%RSD</th><th>Tailing Factor</th><th>Theoretical Plates</th></tr></thead>
       <tbody>
         ${s.stdRows.map((r, i) => `<tr>
-          <td style="text-align:center">${i + 1}</td>
-          ${i === 0 ? `<td rowspan="${nRows}" style="text-align:center;font-weight:600">${isFinite(st.ws) ? fmt(st.ws, 2) : '-'}</td><td rowspan="${nRows}" style="text-align:center;font-weight:600">${isFinite(st.ds) ? fmt(st.ds, 0) : '-'}</td>` : ''}
+          <td class="ctr">${i + 1}</td>
+          ${i === 0 ? `<td rowspan="${nRows}" class="ctr" style="font-weight:600">${isFinite(st.ws) ? fmt(st.ws, 2) : '-'}</td><td rowspan="${nRows}" class="ctr" style="font-weight:600">${fmtSmartNum(st.ds)}</td>` : ''}
           <td class="num">${isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '-'}</td>
-          ${i === 0 ? `<td rowspan="${nRows}" class="num" style="font-weight:700">${isFinite(st.meanArea) ? fmt(st.meanArea, 4) : '-'}</td><td rowspan="${nRows}" class="num">${isFinite(st.sdArea) ? fmt(st.sdArea, 4) : '-'}</td><td rowspan="${nRows}" class="num" style="font-weight:700">${isFinite(st.rsdArea) ? fmt(st.rsdArea, 2) + '%' : '-'}</td>` : ''}
-          <td class="num">${isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 1) : '-'}</td>
-          <td class="num">${isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-'}</td>
+          ${i === 0 ? `<td rowspan="${nRows}" class="num" style="font-weight:700">${isFinite(st.meanArea) ? fmt(st.meanArea, 4) : '-'}</td><td rowspan="${nRows}" class="num">${isFinite(st.sdArea) ? fmt(st.sdArea, 4) : '-'}</td><td rowspan="${nRows}" class="ctr" style="font-weight:700;${rsdBad ? 'color:#b91c1c;background:#fef2f2' : ''}">${isFinite(st.rsdArea) ? fmt(st.rsdArea, 2) + '%' : '-'}</td>` : ''}
+          <td class="ctr">${isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 1) : '-'}</td>
+          <td class="ctr">${isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-'}</td>
         </tr>`).join('')}
-        <tr class="highlight"><td colspan="7" style="text-align:center">Rata-rata</td><td class="num">${isFinite(st.meanTail) ? fmt(st.meanTail, 1) : '-'}</td><td class="num">${isFinite(st.meanPlates) ? fmt(st.meanPlates, 1) : '-'}</td></tr>
+        <tr class="highlight"><td colspan="7" class="ctr">Rata-rata</td><td class="ctr">${isFinite(st.meanTail) ? fmt(st.meanTail, 1) : '-'}</td><td class="ctr">${isFinite(st.meanPlates) ? fmt(st.meanPlates, 1) : '-'}</td></tr>
       </tbody>
     </table>`;
   });
 
   let grpHtml = '';
+  const sMinP = toNum(p.specMin), sMaxP = toNum(p.specMax);
   res.groupResults.forEach(gr => {
     const noPts = groupHasNoPoints(gr.group);
     const stdSt = gr.stdSt;
@@ -6984,27 +6994,28 @@ function printReportWindow(){
     gr.pointResults.forEach(pr => {
       const nR = Math.max(1, pr.repResults.length);
       pr.repResults.forEach((rp, idx) => {
+        const repOutSpec = isFinite(rp.pctKadar) && isFinite(sMinP) && isFinite(sMaxP) && (rp.pctKadar < sMinP || rp.pctKadar > sMaxP);
         rowsStr += `<tr>
-          ${!noPts && idx === 0 ? `<td rowspan="${nR}" style="font-weight:600">${escHtml(pr.point.name)}</td>` : ''}
+          ${!noPts && idx === 0 ? `<td rowspan="${nR}" style="font-weight:600;background:#f8fafc">${escHtml(pr.point.name)}</td>` : ''}
           <td class="num">${isFinite(rp.area) ? fmt(rp.area, 4) : '-'}</td>
-          ${firstG ? `<td rowspan="${totalRows}" style="text-align:center">${stdSt && isFinite(stdSt.ws) ? fmt(stdSt.ws, 2) : '-'}</td>` : ''}
-          <td class="num">${fmtQtyP(res.isPowder ? rp.wu : rp.qty)}</td>
+          ${firstG ? `<td rowspan="${totalRows}" class="ctr">${stdSt && isFinite(stdSt.ws) ? fmt(stdSt.ws, 2) : '-'}</td>` : ''}
+          <td class="ctr">${fmtQtyP(res.isPowder ? rp.wu : rp.qty)}</td>
           ${idx === 0 ? `
-            ${res.isPowder ? `<td rowspan="${nR}" class="num">${isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '-'}</td>` : ''}
-            <td rowspan="${nR}" class="num">${stdSt && isFinite(stdSt.ds) ? fmt(stdSt.ds, 0) : '-'}</td>
-            <td rowspan="${nR}" class="num">${isFinite(pr.du) ? fmt(pr.du, 0) : '-'}</td>
-            <td rowspan="${nR}" class="num">${isFinite(res.L) ? fmt(res.L, 2) : '-'}</td>
-            <td rowspan="${nR}" class="num">${isFinite(res.pot.pEff) ? fmt(res.pot.pEff * res.pot.mrFactor, 2) : '-'}</td>
+            ${res.isPowder ? `<td rowspan="${nR}" class="ctr">${isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '-'}</td>` : ''}
+            <td rowspan="${nR}" class="ctr">${stdSt ? fmtSmartNum(stdSt.ds) : '-'}</td>
+            <td rowspan="${nR}" class="ctr">${fmtSmartNum(pr.du)}</td>
+            <td rowspan="${nR}" class="ctr">${isFinite(res.L) ? fmt(res.L, 2) : '-'}</td>
+            <td rowspan="${nR}" class="ctr">${isFinite(res.pot.pEff) ? fmt(res.pot.pEff * res.pot.mrFactor, 2) : '-'}</td>
           ` : ''}
-          <td class="num">${isFinite(rp.pctKadar) ? fmt(rp.pctKadar, 1) + '%' : '-'}</td>
-          ${idx === 0 ? `<td rowspan="${nR}" class="num" style="font-weight:700">${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-'}</td>` : ''}
+          <td class="ctr" style="${repOutSpec ? 'color:#b91c1c;background:#fef2f2;font-weight:700' : ''}">${isFinite(rp.pctKadar) ? fmt(rp.pctKadar, 1) + '%' : '-'}</td>
+          ${idx === 0 ? `<td rowspan="${nR}" class="ctr" style="font-weight:700;${pr.passSpec === false ? 'color:#b91c1c;background:#fef2f2' : (pr.passSpec === true ? 'color:#15803d' : '')}">${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-'}</td>` : ''}
         </tr>`;
         firstG = false;
       });
     });
     grpHtml += `<div class="sec-title">*${escHtml(gr.group.name.toUpperCase())}</div>
     <table class="sheet-table">
-      <thead><tr>${!noPts ? '<th>Titik Sampling</th>' : ''}<th>Area Sampel</th><th>Ws (mg)</th><th>${escHtml(qtyHdr)}</th>${res.isPowder ? '<th>Avg. Wt</th>' : ''}<th>Ds</th><th>Du</th><th>${escHtml(lHdr)}</th><th>P</th><th>%Kadar</th><th>Avg %Kadar</th></tr></thead>
+      <thead><tr>${!noPts ? '<th style="text-align:left">Titik Sampling</th>' : ''}<th>Area Sampel</th><th>Ws (mg)</th><th>${escHtml(qtyHdr)}</th>${res.isPowder ? '<th>Avg. Wt</th>' : ''}<th>Ds</th><th>Du</th><th>${escHtml(lHdr)}</th><th>P</th><th>%Kadar</th><th>Avg %Kadar</th></tr></thead>
       <tbody>${rowsStr}</tbody>
     </table>`;
   });
@@ -7018,12 +7029,14 @@ function printReportWindow(){
     while (grpLbl && ciP + sp < cList.length && (cList[ciP + sp].componentGroup || '') === grpLbl && !cList[ciP + sp].component) sp++;
     for (let k = 0; k < sp; k++){
       const cr = cList[ciP + k];
+      const conclColor = cr.pass === true ? '#15803d' : (cr.pass === false ? '#b91c1c' : '#b45309');
+      const conclBg = cr.pass === true ? '#f0fdf4' : (cr.pass === false ? '#fef2f2' : '#fffbeb');
       critRowsHtml += `<tr>
         ${k === 0 ? `<td rowspan="${sp}" style="font-weight:600;background:#f8fafc">${escHtml(grpLbl)}</td>` : ''}
         <td>${escHtml(cr.parameter)}</td>
-        <td class="num" style="font-weight:600;${cr.pass === false ? 'color:#b91c1c' : ''}">${escHtml(cr.resultText)}</td>
-        <td style="text-align:center">${escHtml(cr.criteriaText)}</td>
-        <td style="text-align:center;font-weight:700;color:${cr.pass === true ? '#15803d' : (cr.pass === false ? '#b91c1c' : '#b45309')}">
+        <td class="ctr" style="font-weight:700;${cr.pass === false ? 'color:#b91c1c;background:#fef2f2' : ''}">${escHtml(cr.resultText)}</td>
+        <td class="ctr">${escHtml(cr.criteriaText)}</td>
+        <td class="ctr" style="font-weight:700;color:${conclColor};background:${conclBg}">
           ${cr.pass === true ? 'Memenuhi Syarat' : (cr.pass === false ? 'Tidak Memenuhi Syarat' : 'Belum Lengkap')}
         </td>
       </tr>`;
@@ -7032,7 +7045,7 @@ function printReportWindow(){
   }
   const critHtml = `<div class="sec-title">KRITERIA PENERIMAAN</div>
   <table class="sheet-table">
-    <thead><tr><th>Komponen</th><th>Parameter</th><th>Hasil</th><th>Kriteria Penerimaan</th><th>Kesimpulan</th></tr></thead>
+    <thead><tr><th style="text-align:left">Komponen</th><th style="text-align:left">Parameter</th><th>Hasil</th><th>Kriteria Penerimaan</th><th>Kesimpulan</th></tr></thead>
     <tbody>${critRowsHtml}</tbody>
   </table>`;
 
@@ -7049,9 +7062,10 @@ function printReportWindow(){
     .rep-header p { margin: 2px 0 0; font-size: 8.5px; color: #64748b; }
     .sec-title { font-size: 10px; font-weight: 700; color: #1d4ed8; margin: 10px 0 4px; border-bottom: 1.5px solid #1d4ed8; padding-bottom: 2px; }
     table.sheet-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 9px; }
-    table.sheet-table th, table.sheet-table td { border: 1px solid #cbd5e1; padding: 3.5px 6px; vertical-align: middle; }
-    table.sheet-table th { background: #f1f5f9; font-weight: 700; text-align: center; }
+    table.sheet-table th, table.sheet-table td { border: 1px solid #cbd5e1; padding: 4px 6px; vertical-align: middle; }
+    table.sheet-table th { background: #f1f5f9; font-weight: 700; text-align: center; color: #0f172a; }
     table.sheet-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    table.sheet-table td.ctr { text-align: center; font-variant-numeric: tabular-nums; }
     table.sheet-table td.lbl { background: #f8fafc; font-weight: 600; width: 18%; }
     table.sheet-table tr.highlight { background: #eff6ff; font-weight: 700; }
     .sign-table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 9.5px; }
@@ -7065,8 +7079,8 @@ function printReportWindow(){
       <p>Tanggal Analisa: ${escHtml(p.analysisDate || '-')} &bull; Scientist AD: ${escHtml(p.scientist || '-')} &bull; Dicetak: ${escHtml(printDate)} &bull; ${escHtml(APP_VERSION)}</p>
     </div>
     <table class="sheet-table">
-      <tr><th colspan="2">Informasi Standar</th><th colspan="2">Informasi Sampel</th></tr>
-      <tr><td class="lbl">Nama Standar</td><td>${escHtml(p.stdName || '-')}</td><td class="lbl">Nama Sampel</td><td><b>${escHtml(p.sampleName || '-')}</b></td></tr>
+      <tr><th colspan="2" style="text-align:left">Informasi Standar</th><th colspan="2" style="text-align:left">Informasi Sampel</th></tr>
+      <tr><td class="lbl">Nama Standar</td><td><b>${escHtml(p.stdName || '-')}</b></td><td class="lbl">Nama Sampel</td><td><b>${escHtml(p.sampleName || '-')}</b></td></tr>
       <tr><td class="lbl">No. LSA</td><td>${escHtml(p.stdLsa || '-')}</td><td class="lbl">Batch No.</td><td><b>${escHtml(p.sampleBatch || '-')}</b></td></tr>
       <tr><td class="lbl">Potensi</td><td>${escHtml(res.pot.displayStr || '-')}</td><td class="lbl">Manufacturing Date</td><td>${escHtml(p.sampleMfgDate || '-')}</td></tr>
       <tr><td class="lbl">Expired Date</td><td>${escHtml(p.stdEd || '-')}</td><td class="lbl">Expired Date</td><td>${escHtml(p.sampleEd || '-')}</td></tr>
@@ -7079,14 +7093,14 @@ function printReportWindow(){
     ${critHtml}
     <table class="sign-table">
       <tr><th>Dilakukan oleh :</th><th>Diperiksa oleh :</th></tr>
-      <tr><td style="height:48px;vertical-align:bottom;font-weight:600">${escHtml(p.scientist || '')}</td><td style="height:48px"></td></tr>
+      <tr><td style="height:54px;vertical-align:bottom;font-weight:700;padding-bottom:6px">${escHtml(p.scientist || '')}</td><td style="height:54px"></td></tr>
     </table>
     <script>window.onload = function(){ window.print(); };<\/script>
   </body></html>`);
   win.document.close();
 }
 
-// Vector PDF A4 Report using jsPDF + autoTable
+// Vector PDF A4 Report using jsPDF + autoTable (182mm exact content width on A4 portrait)
 function exportPDF(){
   const res = computeAssayResults();
   if (!S.model || (!S.model.stdSets.length && !S.model.groups.length)){
@@ -7099,150 +7113,260 @@ function exportPDF(){
   const doc = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const p = S.params;
   const printDate = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
-  const qtyPdfHdr = res.isPowder ? 'Wu' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
+  const qtyPdfHdr = res.isPowder ? 'Wu (mg)' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
   const lPdfHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
-  const fmtQtyPdf = v => !isFinite(v) ? '-' : (res.mode === 'unit' && Number.isInteger(v) ? String(v) : fmt(v, 2));
+  const fmtQtyPdf = v => !isFinite(v) ? '-' : (res.mode === 'unit' ? fmtSmartNum(v, 2) : fmt(v, 2));
 
-  doc.setFillColor(244, 249, 255);
-  doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(14, 10, 182, 16, 1.5, 1.5, 'FD');
-  doc.setFillColor(29, 78, 216);
-  doc.rect(14, 10, 182, 1.2, 'F');
+  // Shared typography & palette
+  const textDark = [15, 23, 42];
+  const textBody = [30, 41, 59];
+  const textMuted = [100, 116, 139];
+  const accentBlue = [29, 78, 216];
+  const divBlue = [191, 219, 254];
+  const borderCol = [203, 213, 225];
+  const headBg = [241, 245, 249];
+  const subtleBg = [248, 250, 252];
+  const avgBg = [239, 246, 255];
+  const okText = [21, 128, 61];
+  const okBg = [240, 253, 244];
+  const errText = [185, 28, 28];
+  const errBg = [254, 242, 242];
+  const warnText = [180, 83, 9];
+  const warnBg = [255, 251, 235];
+
+  const tableStyles = {
+    font: 'helvetica',
+    fontSize: 7.5,
+    textColor: textBody,
+    cellPadding: { top: 1.7, right: 2.0, bottom: 1.7, left: 2.0 },
+    lineColor: borderCol,
+    lineWidth: 0.2,
+    valign: 'middle'
+  };
+  const headStyles = {
+    fillColor: headBg,
+    textColor: textDark,
+    fontStyle: 'bold',
+    halign: 'center',
+    valign: 'middle',
+    cellPadding: { top: 2.0, right: 2.0, bottom: 2.0, left: 2.0 }
+  };
+
+  // Header Banner (182mm wide)
+  doc.setFillColor(246, 249, 255);
+  doc.setDrawColor(...borderCol);
+  doc.roundedRect(14, 10, 182, 18, 1.5, 1.5, 'FD');
+  doc.setFillColor(...accentBlue);
+  doc.rect(14, 10, 182, 1.4, 'F');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`LAPORAN ANALISA — KADAR ${(p.sampleName || 'PRODUK').toUpperCase()}`, 105, 15.8, { align: 'center' });
+  doc.setFontSize(11.5);
+  doc.setTextColor(...textDark);
+  doc.text(`LAPORAN ANALISA - KADAR ${(p.sampleName || 'PRODUK').toUpperCase()}`, 105, 16.5, { align: 'center' });
 
-  doc.setFontSize(8.2);
-  doc.setTextColor(29, 78, 216);
-  doc.text('Analytical Development - Pharos Indonesia', 105, 20.0, { align: 'center' });
+  doc.setFontSize(8.5);
+  doc.setTextColor(...accentBlue);
+  doc.text('Analytical Development - Pharos Indonesia', 105, 21.0, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.8);
-  doc.setTextColor(100, 116, 139);
-  doc.text(`Tanggal Analisa: ${p.analysisDate || '-'}  |  Scientist AD: ${p.scientist || '-'}  |  Dicetak: ${printDate}  |  ${APP_VERSION}`, 105, 24.0, { align: 'center' });
+  doc.setFontSize(7.2);
+  doc.setTextColor(...textMuted);
+  doc.text(`Tanggal Analisa: ${p.analysisDate || '-'}  |  Scientist AD: ${p.scientist || '-'}  |  Dicetak: ${printDate}  |  ${APP_VERSION}`, 105, 25.3, { align: 'center' });
 
+  // Info Standar & Sampel (30 + 61 + 33 + 58 = 182mm, merged headers colSpan: 2)
   doc.autoTable({
-    startY: 28.5,
-    head: [['Informasi Standar', '', 'Informasi Sampel', '']],
+    startY: 31,
+    head: [[
+      { content: 'Informasi Standar', colSpan: 2, styles: { halign: 'left' } },
+      { content: 'Informasi Sampel', colSpan: 2, styles: { halign: 'left' } }
+    ]],
     body: [
-      ['Nama', p.stdName || '-', 'Nama', p.sampleName || '-'],
-      ['No. LSA', p.stdLsa || '-', 'Batch No.', p.sampleBatch || '-'],
+      [
+        'Nama Standar',
+        { content: p.stdName || '-', styles: { fontStyle: 'bold', textColor: textDark } },
+        'Nama Sampel',
+        { content: p.sampleName || '-', styles: { fontStyle: 'bold', textColor: textDark } }
+      ],
+      [
+        'No. LSA',
+        p.stdLsa || '-',
+        'Batch No.',
+        { content: p.sampleBatch || '-', styles: { fontStyle: 'bold', textColor: textDark } }
+      ],
       ['Potensi', res.pot.displayStr || '-', 'Manufacturing Date', p.sampleMfgDate || '-'],
       ['Expired Date', p.stdEd || '-', 'Expired Date', p.sampleEd || '-'],
       ['Manufacturer', p.stdManufacturer || '-', 'Manufacturer', p.sampleManufacturer || '-']
     ],
     theme: 'grid',
-    styles: { fontSize: 7.2, cellPadding: 1.3, lineColor: [203, 213, 225], lineWidth: 0.2 },
-    headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold' },
-    columnStyles: { 0: { cellWidth: 28, fontStyle: 'bold' }, 1: { cellWidth: 63 }, 2: { cellWidth: 32, fontStyle: 'bold' }, 3: { cellWidth: 59 } },
+    styles: { ...tableStyles },
+    headStyles: { ...headStyles },
+    columnStyles: {
+      0: { cellWidth: 30, fontStyle: 'bold', fillColor: subtleBg, textColor: [51, 65, 85], halign: 'left' },
+      1: { cellWidth: 61, halign: 'left', textColor: textDark },
+      2: { cellWidth: 33, fontStyle: 'bold', fillColor: subtleBg, textColor: [51, 65, 85], halign: 'left' },
+      3: { cellWidth: 58, halign: 'left', textColor: textDark }
+    },
     margin: { left: 14, right: 14 }
   });
 
-  let curY = doc.lastAutoTable.finalY + 4;
+  let curY = doc.lastAutoTable.finalY + 5;
+  const drawSectionTitle = (label) => {
+    if (curY > 246){ doc.addPage(); curY = 16; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...accentBlue);
+    doc.text(label, 14, curY);
+    doc.setDrawColor(...divBlue);
+    doc.setLineWidth(0.3);
+    doc.line(14, curY + 1.3, 196, curY + 1.3);
+    return curY + 2.6;
+  };
 
-  // Tabel UKS (Opsional — bila ada Larutan UKS/SST)
+  // Tabel UKS (Opsional — tepat 182mm)
   (S.model.uksSets || []).forEach(u => {
     const ust = res.uksStatsMap && res.uksStatsMap[u.id];
     if (!ust) return;
-    if (curY > 245){ doc.addPage(); curY = 15; }
+    const startY = drawSectionTitle(`*${u.name.toUpperCase()}`);
     const hasRes = u.rows.some(r => isFinite(toNum(r.res)));
     const hasPv = u.rows.some(r => isFinite(toNum(r.pv)));
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.2); doc.setTextColor(29, 78, 216);
-    doc.text(`*${u.name.toUpperCase()}`, 14, curY);
-    const uHead = ['No.', 'Nama Injeksi', 'RT', 'Area', 'Tailing'];
-    if (hasRes) uHead.push('Res (Rs)');
-    if (hasPv) uHead.push('p/v');
-    uHead.push('Plates');
+
+    const wNo = 10, wRt = 18, wArea = 28, wTail = 18, wPl = 22;
+    const wRes = hasRes ? 19 : 0;
+    const wPv = hasPv ? 17 : 0;
+    const wName = 182 - (wNo + wRt + wArea + wTail + wRes + wPv + wPl);
+
+    const uHead = ['No.', { content: 'Nama Injeksi', styles: { halign: 'left' } }, 'RT', 'Area', 'Tailing'];
+    const uWidths = [wNo, wName, wRt, wArea, wTail];
+    const uAligns = ['center', 'left', 'center', 'right', 'center'];
+    if (hasRes){ uHead.push('Res (Rs)'); uWidths.push(wRes); uAligns.push('center'); }
+    if (hasPv){ uHead.push('p/v'); uWidths.push(wPv); uAligns.push('center'); }
+    uHead.push('Plates'); uWidths.push(wPl); uAligns.push('center');
+
+    const uColStyles = {};
+    uWidths.forEach((cw, ci) => { uColStyles[ci] = { cellWidth: cw, halign: uAligns[ci] }; });
+
     const uBody = u.rows.map((r, idx) => {
       const row = [
         { content: String(idx + 1), styles: { halign: 'center' } },
         { content: r.name || `UKS ${idx + 1}`, styles: { halign: 'left' } },
-        { content: isFinite(toNum(r.rt)) ? fmt(toNum(r.rt), 3) : '-', styles: { halign: 'right' } },
+        { content: isFinite(toNum(r.rt)) ? fmt(toNum(r.rt), 3) : '-', styles: { halign: 'center' } },
         { content: isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '-', styles: { halign: 'right' } },
-        { content: isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '-', styles: { halign: 'right' } }
+        { content: isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '-', styles: { halign: 'center' } }
       ];
-      if (hasRes) row.push({ content: isFinite(toNum(r.res)) ? fmt(toNum(r.res), 2) : '-', styles: { halign: 'right' } });
-      if (hasPv) row.push({ content: isFinite(toNum(r.pv)) ? fmt(toNum(r.pv), 2) : '-', styles: { halign: 'right' } });
-      row.push({ content: isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-', styles: { halign: 'right' } });
+      if (hasRes) row.push({ content: isFinite(toNum(r.res)) ? fmt(toNum(r.res), 2) : '-', styles: { halign: 'center' } });
+      if (hasPv) row.push({ content: isFinite(toNum(r.pv)) ? fmt(toNum(r.pv), 2) : '-', styles: { halign: 'center' } });
+      row.push({ content: isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-', styles: { halign: 'center' } });
       return row;
     });
     const avgRow = [
-      { content: u.rows.length > 1 ? `Rata-rata (%RSD: ${isFinite(ust.rsdArea) ? fmt(ust.rsdArea, 2) + '%' : '-'})` : 'Ringkasan UKS', colSpan: 2, styles: { halign: 'center', fontStyle: 'bold', fillColor: [239, 246, 255] } },
-      { content: isFinite(ust.meanRt) ? fmt(ust.meanRt, 3) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } },
-      { content: isFinite(ust.meanArea) ? fmt(ust.meanArea, 4) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } },
-      { content: isFinite(ust.meanTail) ? fmt(ust.meanTail, 2) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } }
+      { content: u.rows.length > 1 ? `Rata-rata (%RSD: ${isFinite(ust.rsdArea) ? fmt(ust.rsdArea, 2) + '%' : '-'})` : 'Ringkasan UKS', colSpan: 2, styles: { halign: 'center', fontStyle: 'bold', fillColor: avgBg, textColor: textDark } },
+      { content: isFinite(ust.meanRt) ? fmt(ust.meanRt, 3) : '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: avgBg, textColor: textDark } },
+      { content: isFinite(ust.meanArea) ? fmt(ust.meanArea, 4) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: avgBg, textColor: textDark } },
+      { content: isFinite(ust.meanTail) ? fmt(ust.meanTail, 2) : '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: avgBg, textColor: textDark } }
     ];
-    if (hasRes) avgRow.push({ content: isFinite(ust.meanRes) ? fmt(ust.meanRes, 2) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } });
-    if (hasPv) avgRow.push({ content: isFinite(ust.meanPv) ? fmt(ust.meanPv, 2) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } });
-    avgRow.push({ content: isFinite(ust.meanPlates) ? fmt(ust.meanPlates, 1) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } });
+    if (hasRes) avgRow.push({ content: isFinite(ust.meanRes) ? fmt(ust.meanRes, 2) : '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: avgBg, textColor: textDark } });
+    if (hasPv) avgRow.push({ content: isFinite(ust.meanPv) ? fmt(ust.meanPv, 2) : '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: avgBg, textColor: textDark } });
+    avgRow.push({ content: isFinite(ust.meanPlates) ? fmt(ust.meanPlates, 1) : '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: avgBg, textColor: textDark } });
     uBody.push(avgRow);
+
     doc.autoTable({
-      startY: curY + 1.5,
+      startY,
       head: [uHead],
       body: uBody,
       theme: 'grid',
-      styles: { fontSize: 7, cellPadding: 1.2, lineColor: [203, 213, 225], lineWidth: 0.2 },
-      headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], halign: 'center' },
+      styles: { ...tableStyles },
+      headStyles: { ...headStyles },
+      columnStyles: uColStyles,
       margin: { left: 14, right: 14 }
     });
-    curY = doc.lastAutoTable.finalY + 4;
+    curY = doc.lastAutoTable.finalY + 5;
   });
 
-  // Tabel Standar
+  // Tabel Standar (10 + 18 + 14 + 30 + 30 + 22 + 18 + 18 + 22 = 182mm)
   S.model.stdSets.forEach(s => {
     const st = res.stdStatsMap[s.id];
+    const startY = drawSectionTitle(`*STANDAR - ${s.name}`);
     const nRows = Math.max(1, s.stdRows.length);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.2); doc.setTextColor(29, 78, 216);
-    doc.text(`*STANDAR — ${s.name}`, 14, curY);
+    const stdCritRows = (res.criteriaRows || []).filter(c => c.stdId === s.id);
+    const rsdRule = stdCritRows.find(c => c.kind === 'std_rsd');
+    const rsdLim = (rsdRule && rsdRule.rule && isFinite(toNum(rsdRule.rule.max))) ? toNum(rsdRule.rule.max) : (toNum(p.critRsdMax) || 2.0);
+    const rsdBad = isFinite(st.rsdArea) && st.rsdArea > rsdLim;
+
     const stdBody = s.stdRows.map((r, idx) => {
       const row = [{ content: String(idx + 1), styles: { halign: 'center' } }];
       if (idx === 0){
-        row.push({ content: isFinite(st.ws) ? fmt(st.ws, 2) : '-', rowSpan: nRows, styles: { valign: 'middle', halign: 'center' } });
-        row.push({ content: isFinite(st.ds) ? fmt(st.ds, 0) : '-', rowSpan: nRows, styles: { valign: 'middle', halign: 'center' } });
+        row.push({ content: isFinite(st.ws) ? fmt(st.ws, 2) : '-', rowSpan: nRows, styles: { valign: 'middle', halign: 'center', fillColor: subtleBg } });
+        row.push({ content: fmtSmartNum(st.ds), rowSpan: nRows, styles: { valign: 'middle', halign: 'center', fillColor: subtleBg } });
       }
       row.push({ content: isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '-', styles: { halign: 'right' } });
       if (idx === 0){
-        row.push({ content: isFinite(st.meanArea) ? fmt(st.meanArea, 4) : '-', rowSpan: nRows, styles: { valign: 'middle', halign: 'right', fontStyle: 'bold' } });
+        row.push({ content: isFinite(st.meanArea) ? fmt(st.meanArea, 4) : '-', rowSpan: nRows, styles: { valign: 'middle', halign: 'right', fontStyle: 'bold', textColor: textDark } });
         row.push({ content: isFinite(st.sdArea) ? fmt(st.sdArea, 4) : '-', rowSpan: nRows, styles: { valign: 'middle', halign: 'right' } });
-        row.push({ content: isFinite(st.rsdArea) ? fmt(st.rsdArea, 2) + '%' : '-', rowSpan: nRows, styles: { valign: 'middle', halign: 'right', fontStyle: 'bold' } });
+        row.push({
+          content: isFinite(st.rsdArea) ? fmt(st.rsdArea, 2) + '%' : '-',
+          rowSpan: nRows,
+          styles: { valign: 'middle', halign: 'center', fontStyle: 'bold', textColor: rsdBad ? errText : textDark, ...(rsdBad ? { fillColor: errBg } : {}) }
+        });
       }
-      row.push({ content: isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 1) : '-', styles: { halign: 'right' } });
-      row.push({ content: isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-', styles: { halign: 'right' } });
+      row.push({ content: isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '-', styles: { halign: 'center' } });
+      row.push({ content: isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-', styles: { halign: 'center' } });
       return row;
     });
     stdBody.push([
-      { content: 'Rata-rata', colSpan: 7, styles: { halign: 'center', fontStyle: 'bold', fillColor: [239, 246, 255] } },
-      { content: isFinite(st.meanTail) ? fmt(st.meanTail, 1) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } },
-      { content: isFinite(st.meanPlates) ? fmt(st.meanPlates, 1) : '-', styles: { halign: 'right', fontStyle: 'bold', fillColor: [239, 246, 255] } }
+      { content: 'Rata-rata', colSpan: 7, styles: { halign: 'center', fontStyle: 'bold', fillColor: avgBg, textColor: textDark } },
+      { content: isFinite(st.meanTail) ? fmt(st.meanTail, 2) : '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: avgBg, textColor: textDark } },
+      { content: isFinite(st.meanPlates) ? fmt(st.meanPlates, 1) : '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: avgBg, textColor: textDark } }
     ]);
+
     doc.autoTable({
-      startY: curY + 1.5,
+      startY,
       head: [['No.', 'Ws (mg)', 'Ds', 'Area Standar', 'Rata-Rata Area', 'SD', '%RSD', 'Tailing', 'Plates']],
       body: stdBody,
       theme: 'grid',
-      styles: { fontSize: 7, cellPadding: 1.2, lineColor: [203, 213, 225], lineWidth: 0.2 },
-      headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], halign: 'center' },
+      styles: { ...tableStyles },
+      headStyles: { ...headStyles },
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        1: { cellWidth: 18, halign: 'center' },
+        2: { cellWidth: 14, halign: 'center' },
+        3: { cellWidth: 30, halign: 'right' },
+        4: { cellWidth: 30, halign: 'right' },
+        5: { cellWidth: 22, halign: 'right' },
+        6: { cellWidth: 18, halign: 'center' },
+        7: { cellWidth: 18, halign: 'center' },
+        8: { cellWidth: 22, halign: 'center' }
+      },
       margin: { left: 14, right: 14 }
     });
-    curY = doc.lastAutoTable.finalY + 4;
+    curY = doc.lastAutoTable.finalY + 5;
   });
 
-  // Tabel Kelompok Sampel
+  // Tabel Kelompok Sampel (tepat 182mm untuk seluruh 4 layout)
+  const sMinPdf = toNum(p.specMin), sMaxPdf = toNum(p.specMax);
   res.groupResults.forEach(gr => {
-    if (curY > 245){ doc.addPage(); curY = 15; }
     const noPts = groupHasNoPoints(gr.group);
     const stdSt = gr.stdSt;
     const totalRows = gr.pointResults.reduce((a, pr) => a + Math.max(1, pr.repResults.length), 0);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.2); doc.setTextColor(29, 78, 216);
-    doc.text(`*${gr.group.name.toUpperCase()}`, 14, curY);
+    const startY = drawSectionTitle(`*${gr.group.name.toUpperCase()}`);
 
     const gHeadRow = [];
-    if (!noPts) gHeadRow.push('Titik Sampling');
+    if (!noPts) gHeadRow.push({ content: 'Titik Sampling', styles: { halign: 'left' } });
     gHeadRow.push('Area Sampel', 'Ws', qtyPdfHdr);
     if (res.isPowder) gHeadRow.push('Avg. Wt');
     gHeadRow.push('Ds', 'Du', lPdfHdr, 'P', '%Kadar', 'Avg %Kadar');
+
+    let gWidths;
+    if (!noPts && res.isPowder) gWidths = [24, 25, 14, 15, 16, 13, 13, 13, 15, 17, 17];
+    else if (noPts && res.isPowder) gWidths = [28, 16, 17, 18, 15, 15, 15, 18, 20, 20];
+    else if (!noPts && !res.isPowder) gWidths = [26, 27, 15, 15, 14, 14, 15, 16, 20, 20];
+    else gWidths = [30, 18, 18, 16, 16, 18, 20, 23, 23];
+
+    const gColStyles = {};
+    gWidths.forEach((cw, ci) => {
+      const isPtCol = !noPts && ci === 0;
+      const isAreaCol = (!noPts && ci === 1) || (noPts && ci === 0);
+      gColStyles[ci] = { cellWidth: cw, halign: isPtCol ? 'left' : (isAreaCol ? 'right' : 'center') };
+    });
 
     const gBody = [];
     let firstG = true;
@@ -7250,46 +7374,58 @@ function exportPDF(){
       const nR = Math.max(1, pr.repResults.length);
       pr.repResults.forEach((rp, idx) => {
         const row = [];
-        if (!noPts && idx === 0) row.push({ content: pr.point.name, rowSpan: nR, styles: { valign: 'middle', fontStyle: 'bold' } });
+        if (!noPts && idx === 0) row.push({ content: pr.point.name, rowSpan: nR, styles: { valign: 'middle', halign: 'left', fontStyle: 'bold', fillColor: subtleBg, textColor: textDark } });
         row.push({ content: isFinite(rp.area) ? fmt(rp.area, 4) : '-', styles: { halign: 'right' } });
         if (firstG){
           row.push({ content: stdSt && isFinite(stdSt.ws) ? fmt(stdSt.ws, 2) : '-', rowSpan: totalRows, styles: { valign: 'middle', halign: 'center' } });
           firstG = false;
         }
-        row.push({ content: fmtQtyPdf(res.isPowder ? rp.wu : rp.qty), styles: { halign: 'right' } });
+        row.push({ content: fmtQtyPdf(res.isPowder ? rp.wu : rp.qty), styles: { halign: 'center' } });
         if (idx === 0){
           if (res.isPowder){
-            row.push({ content: isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
+            row.push({ content: isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'center' } });
           }
-          row.push({ content: stdSt && isFinite(stdSt.ds) ? fmt(stdSt.ds, 0) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
-          row.push({ content: isFinite(pr.du) ? fmt(pr.du, 0) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
-          row.push({ content: isFinite(res.L) ? fmt(res.L, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
-          row.push({ content: isFinite(res.pot.pEff) ? fmt(res.pot.pEff * res.pot.mrFactor, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right' } });
+          row.push({ content: stdSt ? fmtSmartNum(stdSt.ds) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'center' } });
+          row.push({ content: fmtSmartNum(pr.du), rowSpan: nR, styles: { valign: 'middle', halign: 'center' } });
+          row.push({ content: fmtSmartNum(res.L, 2), rowSpan: nR, styles: { valign: 'middle', halign: 'center' } });
+          row.push({ content: isFinite(res.pot.pEff) ? fmt(res.pot.pEff * res.pot.mrFactor, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'center' } });
         }
-        row.push({ content: isFinite(rp.pctKadar) ? fmt(rp.pctKadar, 1) + '%' : '-', styles: { halign: 'right' } });
+        const repOutSpec = isFinite(rp.pctKadar) && isFinite(sMinPdf) && isFinite(sMaxPdf) && (rp.pctKadar < sMinPdf || rp.pctKadar > sMaxPdf);
+        row.push({
+          content: isFinite(rp.pctKadar) ? fmt(rp.pctKadar, 1) + '%' : '-',
+          styles: { halign: 'center', fontStyle: repOutSpec ? 'bold' : 'normal', textColor: repOutSpec ? errText : textBody, ...(repOutSpec ? { fillColor: errBg } : {}) }
+        });
         if (idx === 0){
-          row.push({ content: isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'right', fontStyle: 'bold' } });
+          row.push({
+            content: isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-',
+            rowSpan: nR,
+            styles: {
+              valign: 'middle', halign: 'center', fontStyle: 'bold',
+              textColor: pr.passSpec === false ? errText : (pr.passSpec === true ? okText : textDark),
+              ...(pr.passSpec === false ? { fillColor: errBg } : {})
+            }
+          });
         }
         gBody.push(row);
       });
     });
 
     doc.autoTable({
-      startY: curY + 1.5,
+      startY,
       head: [gHeadRow],
       body: gBody,
       theme: 'grid',
-      styles: { fontSize: 6.9, cellPadding: 1.2, lineColor: [203, 213, 225], lineWidth: 0.2 },
-      headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], halign: 'center' },
+      styles: { ...tableStyles },
+      headStyles: { ...headStyles },
+      columnStyles: gColStyles,
       margin: { left: 14, right: 14 }
     });
-    curY = doc.lastAutoTable.finalY + 4;
+    curY = doc.lastAutoTable.finalY + 5;
   });
 
-  // Tabel Kriteria Penerimaan (dengan rowSpan merge rapi pada Komponen)
-  if (curY > 235){ doc.addPage(); curY = 15; }
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.2); doc.setTextColor(29, 78, 216);
-  doc.text('KRITERIA PENERIMAAN', 14, curY);
+  // Tabel Kriteria Penerimaan (44 + 42 + 24 + 36 + 36 = 182mm, rowSpan merge rapi pada Komponen)
+  if (curY > 235){ doc.addPage(); curY = 16; }
+  const critStartY = drawSectionTitle('KRITERIA PENERIMAAN');
   const pdfCritBody = [];
   const pdfCritList = res.criteriaRows || [];
   let ciPdf = 0;
@@ -7301,17 +7437,19 @@ function exportPDF(){
       const cr = pdfCritList[ciPdf + k];
       const row = [];
       if (k === 0){
-        row.push({ content: grpLbl, rowSpan: sp, styles: { valign: 'middle', fontStyle: 'bold', fillColor: [248, 250, 252] } });
+        row.push({ content: grpLbl, rowSpan: sp, styles: { valign: 'middle', halign: 'left', fontStyle: 'bold', fillColor: subtleBg, textColor: textDark } });
       }
+      const isOk = cr.pass === true, isErr = cr.pass === false;
       row.push(
-        cr.parameter,
-        { content: cr.resultText, styles: { halign: 'right', fontStyle: 'bold' } },
+        { content: cr.parameter, styles: { halign: 'left' } },
+        { content: cr.resultText, styles: { halign: 'center', fontStyle: 'bold', textColor: isErr ? errText : textDark, ...(isErr ? { fillColor: errBg } : {}) } },
         { content: cr.criteriaText, styles: { halign: 'center' } },
         {
-          content: cr.pass === true ? 'Memenuhi Syarat' : (cr.pass === false ? 'Tidak Memenuhi Syarat' : 'Belum Lengkap'),
+          content: isOk ? 'Memenuhi Syarat' : (isErr ? 'Tidak Memenuhi Syarat' : 'Belum Lengkap'),
           styles: {
             halign: 'center', fontStyle: 'bold',
-            textColor: cr.pass === true ? [21, 128, 61] : (cr.pass === false ? [185, 28, 28] : [180, 83, 9])
+            textColor: isOk ? okText : (isErr ? errText : warnText),
+            fillColor: isOk ? okBg : (isErr ? errBg : warnBg)
           }
         }
       );
@@ -7320,26 +7458,61 @@ function exportPDF(){
     ciPdf += sp;
   }
   doc.autoTable({
-    startY: curY + 1.5,
-    head: [['Komponen', 'Parameter', 'Hasil', 'Kriteria Penerimaan', 'Kesimpulan']],
+    startY: critStartY,
+    head: [[
+      { content: 'Komponen', styles: { halign: 'left' } },
+      { content: 'Parameter', styles: { halign: 'left' } },
+      'Hasil',
+      'Kriteria Penerimaan',
+      'Kesimpulan'
+    ]],
     body: pdfCritBody,
     theme: 'grid',
-    styles: { fontSize: 7.2, cellPadding: 1.3, lineColor: [203, 213, 225], lineWidth: 0.2 },
-    headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], halign: 'center' },
+    styles: { ...tableStyles },
+    headStyles: { ...headStyles },
+    columnStyles: {
+      0: { cellWidth: 44, halign: 'left' },
+      1: { cellWidth: 42, halign: 'left' },
+      2: { cellWidth: 24, halign: 'center' },
+      3: { cellWidth: 36, halign: 'center' },
+      4: { cellWidth: 36, halign: 'center' }
+    },
     margin: { left: 14, right: 14 }
   });
 
-  curY = doc.lastAutoTable.finalY + 6;
-  if (curY > 260){ doc.addPage(); curY = 20; }
+  curY = doc.lastAutoTable.finalY + 7;
+  if (curY > 250){ doc.addPage(); curY = 18; }
   doc.autoTable({
     startY: curY,
     head: [['Dilakukan oleh :', 'Diperiksa oleh :']],
-    body: [[{ content: `\n\n\n${p.scientist || ''}`, styles: { halign: 'center', fontStyle: 'bold' } }, { content: '\n\n\n', styles: { halign: 'center' } }]],
+    body: [[
+      { content: p.scientist || '', styles: { minCellHeight: 22, valign: 'bottom', halign: 'center', fontStyle: 'bold', textColor: textDark, cellPadding: { top: 2, right: 4, bottom: 2.5, left: 4 } } },
+      { content: '', styles: { minCellHeight: 22, valign: 'bottom', halign: 'center', cellPadding: { top: 2, right: 4, bottom: 2.5, left: 4 } } }
+    ]],
     theme: 'grid',
-    styles: { fontSize: 7.5, cellPadding: 2, lineColor: [203, 213, 225], lineWidth: 0.2 },
-    headStyles: { fillColor: [248, 250, 252], textColor: [71, 85, 105], halign: 'center' },
+    styles: { ...tableStyles },
+    headStyles: { fillColor: subtleBg, textColor: [51, 65, 85], fontStyle: 'bold', halign: 'center', cellPadding: { top: 2, right: 4, bottom: 2, left: 4 } },
+    columnStyles: {
+      0: { cellWidth: 91 },
+      1: { cellWidth: 91 }
+    },
     margin: { left: 14, right: 14 }
   });
+
+  // Page Footer across all pages
+  const totalPages = doc.internal.getNumberOfPages();
+  const prodFooter = `Laporan Analisa Kadar - ${p.sampleName || 'Produk'}${p.sampleBatch ? ` (${p.sampleBatch})` : ''}`;
+  for (let pi = 1; pi <= totalPages; pi++){
+    doc.setPage(pi);
+    doc.setDrawColor(...borderCol);
+    doc.setLineWidth(0.2);
+    doc.line(14, 285, 196, 285);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(...textMuted);
+    doc.text(prodFooter, 14, 289);
+    doc.text(`Halaman ${pi} / ${totalPages}`, 196, 289, { align: 'right' });
+  }
 
   const safeFn = `Laporan_Kadar_${(p.sampleName || 'Produk').replace(/[^A-Za-z0-9_-]+/g, '_')}_${(p.sampleBatch || 'Batch').replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`;
   doc.save(safeFn);
@@ -7889,13 +8062,33 @@ function updateExportProgress(pct, label, isErr = false){
   }
 }
 
+const COMMA_DECIMAL_LOCALE_RE = /^(?:id|de|fr|es|it|nl|pt|ru|pl|cs|sk|hu|ro|bg|hr|sl|sr|uk|tr|vi|sv|da|nb|no|nn|fi|et|lv|lt|el|ca|gl|eu|is|af|sq|az|be|bs|ka|kk|ky|mk|mn|uz)(?:_|$)/i;
+function isCommaDecimalLocale(locale){
+  const loc = String(locale || 'id_ID').trim();
+  if (/^(?:es_MX|es_419|en|ja|ko|zh|th|ms|hi|ar|he|bn|ta|te|ur)(?:_|$)/i.test(loc)) return false;
+  return COMMA_DECIMAL_LOCALE_RE.test(loc);
+}
+
 // Build formatting + cell values + live Excel formulas for Tab 'Kadar  ' in Master Template
 async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts = {}){
   assertWritable(spreadsheetId);
   const sp = await call(SHEETS, 'get_spreadsheet', {
     spreadsheetId,
-    fields: ['properties.title', 'sheets.properties.sheetId', 'sheets.properties.title', 'sheets.properties.gridProperties.rowCount']
+    fields: ['properties.title', 'properties.locale', 'sheets.properties.sheetId', 'sheets.properties.title', 'sheets.properties.gridProperties.rowCount']
   });
+  const sheetLocale = (sp.properties && sp.properties.locale) || 'id_ID';
+  const useCommaDec = isCommaDecimalLocale(sheetLocale);
+  const fArgSep = useCommaDec ? ';' : ',';
+  const fNum = (n) => {
+    const num = Number(n);
+    const s = Number.isFinite(num) ? String(num) : '0';
+    return useCommaDec ? s.replace(/(\d)\.(\d)/g, '$1,$2') : s;
+  };
+  const fExpr = (expr) => {
+    const raw = String(expr == null ? '' : expr).replace(/(^|[^\d])\.(\d)/g, '$10.$2');
+    return useCommaDec ? raw.replace(/(\d)\.(\d)/g, '$1,$2') : raw;
+  };
+  const fValOrExpr = v => (typeof v === 'number') ? (isFinite(v) ? v : '') : (v !== '' && v != null ? fExpr(v) : '');
   const sheets = (sp.sheets || []).map(s => s.properties);
   let kadarSheet = sheets.find(s => /^kadar\s*$/i.test(s.title)) || sheets.find(s => /kadar|assay/i.test(s.title));
   if (!kadarSheet){
@@ -7931,6 +8124,7 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
   const isExactNativeGeometry = (
     res.isPowder &&
     !uksSets.length &&
+    (S.model.stdSets || []).length === 1 &&
     isNativeThreeRuleSst &&
     nStd === 5 &&
     !st.bmAreas.length &&
@@ -7966,8 +8160,13 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
 
   if (!isExactNativeGeometry){
     // Dynamic clean rebuild from Row 18 downwards so ZERO leftover Empagliflozin cells remain!
+    const allStdSets = (S.model.stdSets && S.model.stdSets.length) ? S.model.stdSets : [primaryStd];
     const uksRowsNeeded = uksSets.reduce((a, u) => a + 5 + Math.max(1, u.rows.length), 0);
-    const totalRowsNeeded = 28 + uksRowsNeeded + nStd + selectedGroups.reduce((a, g) => a + 4 + g.pointResults.reduce((b, pt) => b + pt.repResults.length, 0), 0) + res.criteriaRows.length + 14;
+    const stdRowsNeeded = allStdSets.reduce((a, ss) => {
+      const sSt = res.stdStatsMap[ss.id] || { bmAreas: [], beAreas: [] };
+      return a + 5 + Math.max(1, (ss.stdRows || []).length) + sSt.bmAreas.length + sSt.beAreas.length;
+    }, 0);
+    const totalRowsNeeded = 24 + uksRowsNeeded + stdRowsNeeded + selectedGroups.reduce((a, g) => a + 4 + g.pointResults.reduce((b, pt) => b + pt.repResults.length, 0), 0) + res.criteriaRows.length + 14;
     const curGridRows = (kadarSheet.gridProperties && kadarSheet.gridProperties.rowCount) || 70;
     const structReqs = [];
     if (totalRowsNeeded > curGridRows){
@@ -7988,9 +8187,10 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
             userEnteredFormat: {
               backgroundColor: { red: 1, green: 1, blue: 1 },
               borders: {},
-              textFormat: { bold: false, fontSize: 10 },
+              textFormat: { fontFamily: 'Times New Roman', bold: false, fontSize: 11, foregroundColor: { red: 0, green: 0, blue: 0 } },
               horizontalAlignment: 'LEFT',
               verticalAlignment: 'MIDDLE',
+              wrapStrategy: 'OVERFLOW_CELL',
               numberFormat: { type: 'NUMBER', pattern: 'General' }
             }
           },
@@ -8001,6 +8201,9 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
 
     const thinBorder = { style: 'SOLID', color: { red: 0.72, green: 0.76, blue: 0.82 } };
     const boxBorders = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
+    const secTitleColor = { red: 0.12, green: 0.23, blue: 0.54 };
+    const hdrBg = { red: 0.93, green: 0.95, blue: 0.98 };
+    const avgBg = { red: 0.96, green: 0.97, blue: 0.99 };
     const addMerge = (r1, r2, c1, c2) => {
       if (r2 > r1 || c2 > c1){
         structReqs.push({
@@ -8012,20 +8215,41 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
       }
     };
     const styleRange = (r1, r2, c1, c2, optsFmt = {}) => {
-      const uef = { borders: boxBorders, verticalAlignment: 'MIDDLE' };
-      if (optsFmt.bg) uef.backgroundColor = optsFmt.bg;
-      if (optsFmt.bold) uef.textFormat = { bold: true, fontSize: 10 };
-      if (optsFmt.align) uef.horizontalAlignment = optsFmt.align;
-      if (optsFmt.numFmt) uef.numberFormat = optsFmt.numFmt;
+      const uef = {
+        borders: optsFmt.noBorder ? {} : boxBorders,
+        verticalAlignment: optsFmt.valign || 'MIDDLE'
+      };
+      const fieldList = ['borders', 'verticalAlignment'];
+      if (optsFmt.bg){
+        uef.backgroundColor = optsFmt.bg;
+        fieldList.push('backgroundColor');
+      }
+      if (optsFmt.bold !== undefined || optsFmt.fontSize || optsFmt.textColor || optsFmt.fontFamily){
+        uef.textFormat = {
+          fontFamily: optsFmt.fontFamily || 'Times New Roman',
+          fontSize: optsFmt.fontSize || 11,
+          bold: !!optsFmt.bold
+        };
+        if (optsFmt.textColor) uef.textFormat.foregroundColor = optsFmt.textColor;
+        fieldList.push('textFormat');
+      }
+      if (optsFmt.align){
+        uef.horizontalAlignment = optsFmt.align;
+        fieldList.push('horizontalAlignment');
+      }
+      if (optsFmt.wrap !== undefined){
+        uef.wrapStrategy = optsFmt.wrap ? 'WRAP' : 'OVERFLOW_CELL';
+        fieldList.push('wrapStrategy');
+      }
+      if (optsFmt.numFmt){
+        uef.numberFormat = optsFmt.numFmt;
+        fieldList.push('numberFormat');
+      }
       structReqs.push({
         repeatCell: {
           range: { sheetId: kadarSheetId, startRowIndex: r1 - 1, endRowIndex: r2, startColumnIndex: c1, endColumnIndex: c2 + 1 },
           cell: { userEnteredFormat: uef },
-          fields: 'userEnteredFormat(borders,verticalAlignment'
-            + (optsFmt.bg ? ',backgroundColor' : '')
-            + (optsFmt.bold ? ',textFormat' : '')
-            + (optsFmt.align ? ',horizontalAlignment' : '')
-            + (optsFmt.numFmt ? ',numberFormat' : '') + ')'
+          fields: `userEnteredFormat(${fieldList.join(',')})`
         }
       });
     };
@@ -8033,13 +8257,14 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
 
     // Dynamic Row Cursor starting at Row 18 (*UKS bila ada, lalu *STANDAR)
     let r = 18;
-    const uksCellMap = {}; // uksId -> { rtAvgCell, areaAvgCell, rsdCell, tailAvgCell, resAvgCell, pvAvgCell, platesAvgCell }
+    const uksCellMap = {}; // uksId -> { rtAvgCell, areaAvgCell, rsdCell, tailAvgCell, tailCritCell, resAvgCell, pvAvgCell, platesAvgCell }
 
     for (const u of uksSets){
       const nU = Math.max(1, u.rows.length);
       const hasRes = u.rows.some(row => isFinite(toNum(row.res)));
       const hasPv = u.rows.some(row => isFinite(toNum(row.pv)));
       w(`A${r}`, [[`*${u.name.toUpperCase()}`]]);
+      styleRange(r, r, 0, 0, { noBorder: true, bold: true, fontSize: 11, textColor: secTitleColor, align: 'LEFT' });
       r++;
       const uHdr = ['No.', 'Nama Injeksi', 'RT (min)', 'Area', 'Tailing Factor'];
       const cRes = hasRes ? uHdr.length : -1;
@@ -8053,14 +8278,16 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
       const uLastCol = uHdr.length - 1;
 
       w(`A${r}:${colLetter(uLastCol)}${r}`, [uHdr]);
-      styleRange(r, r, 0, uLastCol, { bg: { red: 0.93, green: 0.95, blue: 0.98 }, bold: true, align: 'CENTER' });
+      styleRange(r, r, 0, uLastCol, { bg: hdrBg, bold: true, align: 'CENTER', wrap: true });
       const uStart = r + 1;
       const uEnd = uStart + nU - 1;
       const uAvgRow = uEnd + 1;
 
+      let lastUksTailIdx = nU - 1;
       for (let i = 0; i < nU; i++){
         const uRowNum = uStart + i;
         const ur = u.rows[i] || {};
+        if (isFinite(toNum(ur.tail))) lastUksTailIdx = i;
         const rowVals = [
           i + 1,
           ur.name || `UKS ${i + 1}`,
@@ -8075,39 +8302,54 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
       }
       if (nU >= 2){
         const lRsd = colLetter(cRsd);
-        w(`${lRsd}${uStart}`, [[`=STDEV(D${uStart}:D${uEnd})/AVERAGE(D${uStart}:D${uEnd})*100`]]);
+        w(`${lRsd}${uStart}`, [[`=IF(COUNT(D${uStart}:D${uEnd})>=2${fArgSep}STDEV(D${uStart}:D${uEnd})/AVERAGE(D${uStart}:D${uEnd})*100${fArgSep}"-")`]]);
         addMerge(uStart, uEnd, cRsd, cRsd);
-        styleRange(uStart, uEnd, cRsd, cRsd, { numFmt: { type: 'NUMBER', pattern: '0.00' }, align: 'RIGHT' });
       }
       const avgVals = [
         'Rata-rata', '',
-        `=IF(COUNT(C${uStart}:C${uEnd})>0, AVERAGE(C${uStart}:C${uEnd}), "-")`,
-        `=IF(COUNT(D${uStart}:D${uEnd})>0, AVERAGE(D${uStart}:D${uEnd}), "-")`,
-        `=IF(COUNT(E${uStart}:E${uEnd})>0, AVERAGE(E${uStart}:E${uEnd}), "-")`
+        `=IF(COUNT(C${uStart}:C${uEnd})>0${fArgSep}AVERAGE(C${uStart}:C${uEnd})${fArgSep}"-")`,
+        `=IF(COUNT(D${uStart}:D${uEnd})>0${fArgSep}AVERAGE(D${uStart}:D${uEnd})${fArgSep}"-")`,
+        `=IF(COUNT(E${uStart}:E${uEnd})>0${fArgSep}AVERAGE(E${uStart}:E${uEnd})${fArgSep}"-")`
       ];
       if (hasRes){
         const lRes = colLetter(cRes);
-        avgVals.push(`=IF(COUNT(${lRes}${uStart}:${lRes}${uEnd})>0, AVERAGE(${lRes}${uStart}:${lRes}${uEnd}), "-")`);
+        avgVals.push(`=IF(COUNT(${lRes}${uStart}:${lRes}${uEnd})>0${fArgSep}AVERAGE(${lRes}${uStart}:${lRes}${uEnd})${fArgSep}"-")`);
       }
       if (hasPv){
         const lPv = colLetter(cPv);
-        avgVals.push(`=IF(COUNT(${lPv}${uStart}:${lPv}${uEnd})>0, AVERAGE(${lPv}${uStart}:${lPv}${uEnd}), "-")`);
+        avgVals.push(`=IF(COUNT(${lPv}${uStart}:${lPv}${uEnd})>0${fArgSep}AVERAGE(${lPv}${uStart}:${lPv}${uEnd})${fArgSep}"-")`);
       }
       const lPl = colLetter(cPl);
-      avgVals.push(`=IF(COUNT(${lPl}${uStart}:${lPl}${uEnd})>0, AVERAGE(${lPl}${uStart}:${lPl}${uEnd}), "-")`);
-      w(`A${uAvgRow}:${colLetter(cPl)}${uAvgRow}`, [avgVals]);
+      avgVals.push(`=IF(COUNT(${lPl}${uStart}:${lPl}${uEnd})>0${fArgSep}AVERAGE(${lPl}${uStart}:${lPl}${uEnd})${fArgSep}"-")`);
+      if (cRsd >= 0) avgVals.push('-');
+      w(`A${uAvgRow}:${colLetter(uLastCol)}${uAvgRow}`, [avgVals]);
       addMerge(uAvgRow, uAvgRow, 0, 1);
 
-      styleRange(uStart, uAvgRow, 0, uLastCol, { align: 'RIGHT' });
-      styleRange(uStart, uEnd, 0, 0, { align: 'CENTER' });
+      styleRange(uStart, uEnd, 0, 0, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0' } });
       styleRange(uStart, uEnd, 1, 1, { align: 'LEFT' });
-      styleRange(uAvgRow, uAvgRow, 0, uLastCol, { bg: { red: 0.96, green: 0.97, blue: 0.99 }, bold: true });
+      styleRange(uStart, uEnd, 2, 2, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.000' } });
+      styleRange(uStart, uEnd, 3, 3, { align: 'RIGHT', numFmt: { type: 'NUMBER', pattern: '0.0000' } });
+      styleRange(uStart, uEnd, 4, 4, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      if (cRes >= 0) styleRange(uStart, uEnd, cRes, cRes, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      if (cPv >= 0) styleRange(uStart, uEnd, cPv, cPv, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      styleRange(uStart, uEnd, cPl, cPl, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0' } });
+      if (cRsd >= 0) styleRange(uStart, uEnd, cRsd, cRsd, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
 
+      styleRange(uAvgRow, uAvgRow, 0, uLastCol, { bg: avgBg, bold: true, align: 'CENTER' });
+      styleRange(uAvgRow, uAvgRow, 2, 2, { bg: avgBg, bold: true, align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.000' } });
+      styleRange(uAvgRow, uAvgRow, 3, 3, { bg: avgBg, bold: true, align: 'RIGHT', numFmt: { type: 'NUMBER', pattern: '0.0000' } });
+      styleRange(uAvgRow, uAvgRow, 4, 4, { bg: avgBg, bold: true, align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      if (cRes >= 0) styleRange(uAvgRow, uAvgRow, cRes, cRes, { bg: avgBg, bold: true, align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      if (cPv >= 0) styleRange(uAvgRow, uAvgRow, cPv, cPv, { bg: avgBg, bold: true, align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      styleRange(uAvgRow, uAvgRow, cPl, cPl, { bg: avgBg, bold: true, align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0' } });
+
+      const uLastTailRow = uStart + lastUksTailIdx;
       uksCellMap[u.id] = {
         rtAvgCell: `C${uAvgRow}`,
         areaAvgCell: `D${uAvgRow}`,
         rsdCell: cRsd >= 0 ? `${colLetter(cRsd)}${uStart}` : '',
         tailAvgCell: `E${uAvgRow}`,
+        tailCritCell: p.critTailSource === 'last' ? `E${uLastTailRow}` : `E${uAvgRow}`,
         resAvgCell: cRes >= 0 ? `${colLetter(cRes)}${uAvgRow}` : '',
         pvAvgCell: cPv >= 0 ? `${colLetter(cPv)}${uAvgRow}` : '',
         platesAvgCell: `${lPl}${uAvgRow}`
@@ -8115,56 +8357,122 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
       r = uAvgRow + 2;
     }
 
-    w(`A${r}`, [['*STANDAR']]);
-    r++; // r = 19 (Header Standar)
-    w(`A${r}:I${r}`, [['No.', 'Ws (mg)', 'Ds', 'Area Standar', 'Rata-Rata Area Standar', 'SD', '%RSD', 'Tailing Factor', 'Theoretical Plates']]);
-    styleRange(r, r, 0, 8, { bg: { red: 0.93, green: 0.95, blue: 0.98 }, bold: true, align: 'CENTER' });
+    const stdCellMap = {}; // stdSetId -> { meanCell, sdCell, rsdCell, tailAvgCell, tailCritCell, platesAvgCell, bmRecCell, beRecCell }
+    for (const ss of allStdSets){
+      const sStat = res.stdStatsMap[ss.id] || st;
+      const sRows = ss.stdRows || [];
+      const nS = Math.max(1, sRows.length);
+      const stdTitle = allStdSets.length > 1 ? `*STANDAR (${ss.name.toUpperCase()})` : '*STANDAR';
+      w(`A${r}`, [[stdTitle]]);
+      styleRange(r, r, 0, 0, { noBorder: true, bold: true, fontSize: 11, textColor: secTitleColor, align: 'LEFT' });
+      r++;
+      w(`A${r}:I${r}`, [['No.', 'Ws (mg)', 'Ds', 'Area Standar', 'Rata-Rata Area Standar', 'SD', '%RSD', 'Tailing Factor', 'Theoretical Plates']]);
+      styleRange(r, r, 0, 8, { bg: hdrBg, bold: true, align: 'CENTER', wrap: true });
 
-    const stdStart = r + 1;
-    const stdEnd = stdStart + nStd - 1;
-    const stdAvgRow = stdEnd + 1;
+      const stdStart = r + 1;
+      const stdEnd = stdStart + nS - 1;
+      const stdAvgRow = stdEnd + 1;
 
-    styleRange(stdStart, stdAvgRow, 0, 8, { align: 'RIGHT' });
-    styleRange(stdStart, stdEnd, 0, 2, { align: 'CENTER' });
-    styleRange(stdStart, stdEnd, 3, 6, { numFmt: { type: 'NUMBER', pattern: '0.0000' } });
-    styleRange(stdStart, stdEnd, 6, 6, { numFmt: { type: 'NUMBER', pattern: '0.00' } });
-    styleRange(stdAvgRow, stdAvgRow, 0, 8, { bg: { red: 0.96, green: 0.97, blue: 0.99 }, bold: true });
+      if (nS > 1){
+        addMerge(stdStart, stdEnd, 1, 1); // Ws
+        addMerge(stdStart, stdEnd, 2, 2); // Ds
+        addMerge(stdStart, stdEnd, 4, 4); // Mean
+        addMerge(stdStart, stdEnd, 5, 5); // SD
+        addMerge(stdStart, stdEnd, 6, 6); // %RSD
+      }
+      addMerge(stdAvgRow, stdAvgRow, 0, 6); // Rata-rata label
 
-    if (nStd > 1){
-      addMerge(stdStart, stdEnd, 1, 1); // Ws
-      addMerge(stdStart, stdEnd, 2, 2); // Ds
-      addMerge(stdStart, stdEnd, 4, 4); // Mean
-      addMerge(stdStart, stdEnd, 5, 5); // SD
-      addMerge(stdStart, stdEnd, 6, 6); // %RSD
-    }
-    addMerge(stdAvgRow, stdAvgRow, 0, 6); // Rata-rata label
-
-    for (let i = 0; i < nStd; i++){
-      const rowNum = stdStart + i;
-      const sr = primaryStd.stdRows[i] || {};
-      w(`A${rowNum}`, [[i + 1]]);
-      w(`D${rowNum}`, [[isFinite(toNum(sr.area)) ? toNum(sr.area) : '']]);
-      w(`H${rowNum}:I${rowNum}`, [[
-        isFinite(toNum(sr.tail)) ? toNum(sr.tail) : '',
-        isFinite(toNum(sr.plates)) ? toNum(sr.plates) : ''
+      let lastStdTailIdx = nS - 1;
+      for (let i = 0; i < nS; i++){
+        const rowNum = stdStart + i;
+        const sr = sRows[i] || {};
+        if (isFinite(toNum(sr.tail))) lastStdTailIdx = i;
+        w(`A${rowNum}`, [[i + 1]]);
+        w(`D${rowNum}`, [[isFinite(toNum(sr.area)) ? toNum(sr.area) : '']]);
+        w(`H${rowNum}:I${rowNum}`, [[
+          isFinite(toNum(sr.tail)) ? toNum(sr.tail) : '',
+          isFinite(toNum(sr.plates)) ? toNum(sr.plates) : ''
+        ]]);
+      }
+      w(`B${stdStart}:C${stdStart}`, [[
+        isFinite(sStat.ws) ? sStat.ws : '',
+        fValOrExpr(sStat.dsFormula)
       ]]);
-    }
-    w(`B${stdStart}:C${stdStart}`, [[
-      isFinite(st.ws) ? st.ws : '',
-      st.dsFormula !== '' ? st.dsFormula : ''
-    ]]);
-    w(`E${stdStart}:G${stdStart}`, [[
-      `=AVERAGE(D${stdStart}:D${stdEnd})`,
-      nStd >= 2 ? `=STDEV(D${stdStart}:D${stdEnd})` : 0,
-      nStd >= 2 ? `=STDEV(D${stdStart}:D${stdEnd})/E${stdStart}*100` : 0
-    ]]);
-    w(`A${stdAvgRow}`, [['Rata-rata']]);
-    w(`H${stdAvgRow}:I${stdAvgRow}`, [[
-      `=IF(COUNT(H${stdStart}:H${stdEnd})>0, AVERAGE(H${stdStart}:H${stdEnd}), "-")`,
-      `=IF(COUNT(I${stdStart}:I${stdEnd})>0, AVERAGE(I${stdStart}:I${stdEnd}), "-")`
-    ]]);
+      w(`E${stdStart}:G${stdStart}`, [[
+        `=IF(COUNT(D${stdStart}:D${stdEnd})>0${fArgSep}AVERAGE(D${stdStart}:D${stdEnd})${fArgSep}"-")`,
+        nS >= 2 ? `=IF(COUNT(D${stdStart}:D${stdEnd})>=2${fArgSep}STDEV(D${stdStart}:D${stdEnd})${fArgSep}0)` : 0,
+        nS >= 2 ? `=IF(AND(COUNT(D${stdStart}:D${stdEnd})>=2${fArgSep}ISNUMBER(E${stdStart})${fArgSep}E${stdStart}>0)${fArgSep}STDEV(D${stdStart}:D${stdEnd})/E${stdStart}*100${fArgSep}"-")` : 0
+      ]]);
+      w(`A${stdAvgRow}`, [['Rata-rata']]);
+      w(`H${stdAvgRow}:I${stdAvgRow}`, [[
+        `=IF(COUNT(H${stdStart}:H${stdEnd})>0${fArgSep}AVERAGE(H${stdStart}:H${stdEnd})${fArgSep}"-")`,
+        `=IF(COUNT(I${stdStart}:I${stdEnd})>0${fArgSep}AVERAGE(I${stdStart}:I${stdEnd})${fArgSep}"-")`
+      ]]);
 
-    r = stdAvgRow + 2;
+      styleRange(stdStart, stdEnd, 0, 0, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0' } });
+      styleRange(stdStart, stdEnd, 1, 1, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      styleRange(stdStart, stdEnd, 2, 2, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.##' } });
+      styleRange(stdStart, stdEnd, 3, 5, { align: 'RIGHT', numFmt: { type: 'NUMBER', pattern: '0.0000' } });
+      styleRange(stdStart, stdEnd, 6, 6, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      styleRange(stdStart, stdEnd, 7, 7, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      styleRange(stdStart, stdEnd, 8, 8, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0' } });
+      styleRange(stdAvgRow, stdAvgRow, 0, 8, { bg: avgBg, bold: true, align: 'CENTER' });
+      styleRange(stdAvgRow, stdAvgRow, 7, 7, { bg: avgBg, bold: true, align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      styleRange(stdAvgRow, stdAvgRow, 8, 8, { bg: avgBg, bold: true, align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0' } });
+
+      let stdCurEnd = stdAvgRow;
+      let bmRecCell = '', beRecCell = '';
+      const writeBracketingBlock = (bRows, bLabel) => {
+        const validRows = (bRows || []).filter(br => isFinite(toNum(br.area)));
+        if (!validRows.length) return '';
+        const bStart = stdCurEnd + 1;
+        const bEnd = bStart + validRows.length - 1;
+        validRows.forEach((br, idx) => {
+          const bRowNum = bStart + idx;
+          w(`A${bRowNum}`, [[idx === 0 ? bLabel : '']]);
+          w(`D${bRowNum}`, [[toNum(br.area)]]);
+          w(`H${bRowNum}:I${bRowNum}`, [[
+            isFinite(toNum(br.tail)) ? toNum(br.tail) : '',
+            isFinite(toNum(br.plates)) ? toNum(br.plates) : ''
+          ]]);
+        });
+        addMerge(bStart, bEnd, 0, 2);
+        if (bEnd > bStart){
+          addMerge(bStart, bEnd, 4, 4);
+          addMerge(bStart, bEnd, 5, 5);
+          addMerge(bStart, bEnd, 6, 6);
+        }
+        w(`E${bStart}:G${bStart}`, [[
+          `=IF(COUNT(D${bStart}:D${bEnd})>0${fArgSep}AVERAGE(D${bStart}:D${bEnd})${fArgSep}"-")`,
+          '%Recovery',
+          `=IF(AND(ISNUMBER(E${bStart})${fArgSep}ISNUMBER(E${stdStart})${fArgSep}E${stdStart}>0)${fArgSep}E${bStart}/E${stdStart}*100${fArgSep}"-")`
+        ]]);
+        styleRange(bStart, bEnd, 0, 2, { bg: avgBg, bold: true, align: 'CENTER' });
+        styleRange(bStart, bEnd, 3, 4, { align: 'RIGHT', numFmt: { type: 'NUMBER', pattern: '0.0000' } });
+        styleRange(bStart, bEnd, 5, 5, { bg: avgBg, bold: true, align: 'CENTER' });
+        styleRange(bStart, bEnd, 6, 6, { bold: true, align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+        styleRange(bStart, bEnd, 7, 7, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+        styleRange(bStart, bEnd, 8, 8, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0' } });
+        stdCurEnd = bEnd;
+        return `G${bStart}`;
+      };
+      if (sStat.bmAreas && sStat.bmAreas.length) bmRecCell = writeBracketingBlock(ss.bsMidRows, 'Bracketing Mid');
+      if (sStat.beAreas && sStat.beAreas.length) beRecCell = writeBracketingBlock(ss.bsEndRows, 'Bracketing End');
+
+      const stdLastTailRow = stdStart + lastStdTailIdx;
+      stdCellMap[ss.id] = {
+        meanCell: `E${stdStart}`,
+        sdCell: `F${stdStart}`,
+        rsdCell: `G${stdStart}`,
+        tailAvgCell: `H${stdAvgRow}`,
+        tailCritCell: p.critTailSource === 'last' ? `H${stdLastTailRow}` : `H${stdAvgRow}`,
+        platesAvgCell: `I${stdAvgRow}`,
+        bmRecCell,
+        beRecCell
+      };
+      r = stdCurEnd + 2;
+    }
+
     const pointAvgCellMap = {}; // pointId -> <AvgCol><row>
     const qtySheetHdr = res.isPowder ? 'Wu (mg)' : (res.mode === 'unit' ? 'N (unit)' : 'Vu (mL)');
     const lSheetHdr = res.mode === 'liquid' ? 'L (mg/mL)' : 'L';
@@ -8173,6 +8481,7 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     for (const gr of selectedGroups){
       const noPts = groupHasNoPoints(gr.group);
       w(`A${r}`, [[`*${gr.group.name.toUpperCase()}`]]);
+      styleRange(r, r, 0, 0, { noBorder: true, bold: true, fontSize: 11, textColor: secTitleColor, align: 'LEFT' });
       r++;
 
       // Susunan kolom fleksibel:
@@ -8196,10 +8505,14 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
       const lastColIdx = hdrCols.length - 1;
 
       w(`A${r}:${colLetter(lastColIdx)}${r}`, [hdrCols]);
-      styleRange(r, r, 0, lastColIdx, { bg: { red: 0.93, green: 0.95, blue: 0.98 }, bold: true, align: 'CENTER' });
+      styleRange(r, r, 0, lastColIdx, { bg: hdrBg, bold: true, align: 'CENTER', wrap: true });
       const grpStartRow = r + 1;
       let curRow = grpStartRow;
       const gStd = gr.stdSt || st;
+      const gStdId = (gStd.stdSet && gStd.stdSet.id) || primaryStd.id;
+      const gStdCells = stdCellMap[gStdId] || stdCellMap[primaryStd.id] || { meanCell: 'E20' };
+      const gStdMatch = String(gStdCells.meanCell || 'E20').match(/^([A-Z]+)(\d+)$/);
+      const gStdMeanRef = gStdMatch ? `$${gStdMatch[1]}$${gStdMatch[2]}` : '$E$20';
 
       const lArea = colLetter(cArea), lWs = colLetter(cWs), lQty = colLetter(cQty);
       const lAvgW = cAvgW >= 0 ? colLetter(cAvgW) : '';
@@ -8216,15 +8529,15 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
         if (res.isPowder){
           w(`${lAvgW}${ptStart}:${lP}${ptStart}`, [[
             isFinite(pr.avgWt) ? pr.avgWt : '',
-            gStd.dsFormula !== '' ? gStd.dsFormula : '',
-            pr.duFormula !== '' ? pr.duFormula : '',
+            fValOrExpr(gStd.dsFormula),
+            fValOrExpr(pr.duFormula),
             isFinite(res.L) ? res.L : '',
             pEffVal
           ]]);
         } else {
           w(`${lDs}${ptStart}:${lP}${ptStart}`, [[
-            gStd.dsFormula !== '' ? gStd.dsFormula : '',
-            pr.duFormula !== '' ? pr.duFormula : '',
+            fValOrExpr(gStd.dsFormula),
+            fValOrExpr(pr.duFormula),
             isFinite(res.L) ? res.L : '',
             pEffVal
           ]]);
@@ -8236,12 +8549,13 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
           const qVal = res.isPowder ? rp.wu : rp.qty;
           w(`${lArea}${rRow}`, [[isFinite(rp.area) ? rp.area : '']]);
           w(`${lQty}${rRow}`, [[isFinite(qVal) ? qVal : '']]);
-          const kadarFormula = res.isPowder
-            ? `=(${lArea}${rRow}/$E$${stdStart})*($${lWs}$${grpStartRow}/${lQty}${rRow})*($${lDu}$${ptStart}/$${lDs}$${ptStart})*($${lAvgW}$${ptStart}/$${lL}$${ptStart})*$${lP}$${ptStart}`
-            : `=(${lArea}${rRow}/$E$${stdStart})*($${lWs}$${grpStartRow}/$${lDs}$${ptStart})*($${lDu}$${ptStart}/(${lQty}${rRow}*$${lL}$${ptStart}))*$${lP}$${ptStart}`;
+          const coreKadarExpr = res.isPowder
+            ? `(${lArea}${rRow}/${gStdMeanRef})*($${lWs}$${grpStartRow}/${lQty}${rRow})*($${lDu}$${ptStart}/$${lDs}$${ptStart})*($${lAvgW}$${ptStart}/$${lL}$${ptStart})*$${lP}$${ptStart}`
+            : `(${lArea}${rRow}/${gStdMeanRef})*($${lWs}$${grpStartRow}/$${lDs}$${ptStart})*($${lDu}$${ptStart}/(${lQty}${rRow}*$${lL}$${ptStart}))*$${lP}$${ptStart}`;
+          const kadarFormula = `=IF(AND(ISNUMBER(${lArea}${rRow})${fArgSep}ISNUMBER(${lQty}${rRow})${fArgSep}${lQty}${rRow}>0${fArgSep}ISNUMBER(${gStdMeanRef})${fArgSep}${gStdMeanRef}>0)${fArgSep}${coreKadarExpr}${fArgSep}"-")`;
           w(`${lKad}${rRow}`, [[kadarFormula]]);
         }
-        w(`${lAvgK}${ptStart}`, [[`=AVERAGE(${lKad}${ptStart}:${lKad}${ptEnd})`]]);
+        w(`${lAvgK}${ptStart}`, [[`=IF(COUNT(${lKad}${ptStart}:${lKad}${ptEnd})>0${fArgSep}AVERAGE(${lKad}${ptStart}:${lKad}${ptEnd})${fArgSep}"-")`]]);
 
         if (nR > 1){
           if (!noPts) addMerge(ptStart, ptEnd, 0, 0);
@@ -8259,10 +8573,17 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
       w(`${lWs}${grpStartRow}`, [[isFinite(gStd.ws) ? gStd.ws : '']]);
       if (grpEndRow > grpStartRow) addMerge(grpStartRow, grpEndRow, cWs, cWs);
 
-      styleRange(grpStartRow, grpEndRow, 0, lastColIdx, { align: 'RIGHT' });
       if (!noPts) styleRange(grpStartRow, grpEndRow, 0, 0, { align: 'CENTER', bold: true });
-      styleRange(grpStartRow, grpEndRow, cWs, cWs, { align: 'CENTER' });
-      styleRange(grpStartRow, grpEndRow, cKad, cAvgK, { numFmt: { type: 'NUMBER', pattern: '0.0' }, bold: true });
+      styleRange(grpStartRow, grpEndRow, cArea, cArea, { align: 'RIGHT', numFmt: { type: 'NUMBER', pattern: '0.0000' } });
+      styleRange(grpStartRow, grpEndRow, cWs, cWs, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      styleRange(grpStartRow, grpEndRow, cQty, cQty, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: res.mode === 'unit' ? '0.##' : '0.00' } });
+      if (cAvgW >= 0) styleRange(grpStartRow, grpEndRow, cAvgW, cAvgW, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      styleRange(grpStartRow, grpEndRow, cDs, cDs, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.##' } });
+      styleRange(grpStartRow, grpEndRow, cDu, cDu, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.##' } });
+      styleRange(grpStartRow, grpEndRow, cL, cL, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.##' } });
+      styleRange(grpStartRow, grpEndRow, cP, cP, { align: 'CENTER', numFmt: { type: 'NUMBER', pattern: '0.00' } });
+      styleRange(grpStartRow, grpEndRow, cKad, cKad, { align: 'CENTER', bold: true, numFmt: { type: 'NUMBER', pattern: '0.0' } });
+      styleRange(grpStartRow, grpEndRow, cAvgK, cAvgK, { bg: avgBg, align: 'CENTER', bold: true, numFmt: { type: 'NUMBER', pattern: '0.0' } });
 
       r = grpEndRow + 2;
     }
@@ -8270,9 +8591,10 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     // Kriteria Penerimaan Table
     r++;
     w(`A${r}`, [['Kriteria Penerimaan']]);
+    styleRange(r, r, 0, 0, { noBorder: true, bold: true, fontSize: 11, textColor: secTitleColor, align: 'LEFT' });
     r++;
-    w(`A${r}:E${r}`, [['Komponen', 'Parameter', 'Hasil', 'Kriteria penerimaan', 'Kesimpulan']]);
-    styleRange(r, r, 0, 4, { bg: { red: 0.93, green: 0.95, blue: 0.98 }, bold: true, align: 'CENTER' });
+    w(`A${r}:E${r}`, [['Komponen', 'Parameter', 'Hasil', 'Kriteria Penerimaan', 'Kesimpulan']]);
+    styleRange(r, r, 0, 4, { bg: hdrBg, bold: true, align: 'CENTER', wrap: true });
 
     const critStart = r + 1;
     const filteredCriteria = res.criteriaRows.filter(cr => !cr.groupId || selectedGroups.some(sg => sg.group.id === cr.groupId));
@@ -8290,18 +8612,26 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
       grpMergeStart = grpMergeEnd + 1;
     }
 
+    const critEnd = critStart + filteredCriteria.length - 1;
+    if (critEnd >= critStart){
+      styleRange(critStart, critEnd, 0, 4, { align: 'CENTER', wrap: true });
+      styleRange(critStart, critEnd, 0, 0, { align: 'LEFT', bold: true, wrap: true });
+      styleRange(critStart, critEnd, 1, 1, { align: 'LEFT', wrap: true });
+    }
+
     const sMin = toNum(p.specMin) || 90.0, sMax = toNum(p.specMax) || 110.0;
+    const bsMin = toNum(p.critBsMin), bsMax = toNum(p.critBsMax);
     const makeRuleIfFormula = (rule, cellRef) => {
       if (!rule || !cellRef) return '';
       const mn = toNum(rule.min), mx = toNum(rule.max);
       if (rule.op === 'max' && isFinite(mx)){
-        return `=IF(${cellRef}<=${mx},"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
+        return `=IF(ISNUMBER(${cellRef})${fArgSep}IF(${cellRef}<=${fNum(mx)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`;
       }
       if (rule.op === 'min' && isFinite(mn)){
-        return `=IF(${cellRef}>=${mn},"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
+        return `=IF(ISNUMBER(${cellRef})${fArgSep}IF(${cellRef}>=${fNum(mn)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`;
       }
       if (isFinite(mn) && isFinite(mx)){
-        return `=IF(AND(${cellRef}>=${mn},${cellRef}<=${mx}),"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
+        return `=IF(ISNUMBER(${cellRef})${fArgSep}IF(AND(${cellRef}>=${fNum(mn)}${fArgSep}${cellRef}<=${fNum(mx)})${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`;
       }
       return '';
     };
@@ -8310,73 +8640,101 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
       const crRow = critStart + idx;
       let cFormula = '';
       let eFormula = '';
-      let isPctFmt = false;
+      let cNumFmt = null;
       const uCells = cr.uksId ? uksCellMap[cr.uksId] : null;
+      const sCells = cr.stdId ? (stdCellMap[cr.stdId] || stdCellMap[primaryStd.id]) : stdCellMap[primaryStd.id];
 
-      if (cr.kind === 'std_rsd'){
-        cFormula = `=G${stdStart}/100`;
-        eFormula = makeRuleIfFormula(cr.rule, `G${stdStart}`) || `=IF(G${stdStart}<=${toNum(p.critRsdMax) || 2.0},"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
-        isPctFmt = true;
-      } else if (cr.kind === 'std_tail'){
-        cFormula = `=H${stdAvgRow}`;
-        eFormula = makeRuleIfFormula(cr.rule, `H${stdAvgRow}`);
-      } else if (cr.kind === 'std_plates'){
-        cFormula = `=I${stdAvgRow}`;
-        eFormula = makeRuleIfFormula(cr.rule, `I${stdAvgRow}`);
+      if (cr.kind === 'std_rsd' && sCells && sCells.rsdCell){
+        cFormula = `=IF(ISNUMBER(${sCells.rsdCell})${fArgSep}${sCells.rsdCell}/100${fArgSep}"-")`;
+        eFormula = makeRuleIfFormula(cr.rule, sCells.rsdCell) || `=IF(ISNUMBER(${sCells.rsdCell})${fArgSep}IF(${sCells.rsdCell}<=${fNum(toNum(p.critRsdMax) || 2.0)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`;
+        cNumFmt = { type: 'PERCENT', pattern: '0.00%' };
+      } else if (cr.kind === 'std_tail' && sCells && (sCells.tailCritCell || sCells.tailAvgCell)){
+        const tRef = sCells.tailCritCell || sCells.tailAvgCell;
+        cFormula = `=${tRef}`;
+        eFormula = makeRuleIfFormula(cr.rule, tRef);
+        cNumFmt = { type: 'NUMBER', pattern: '0.00' };
+      } else if (cr.kind === 'std_plates' && sCells && sCells.platesAvgCell){
+        cFormula = `=${sCells.platesAvgCell}`;
+        eFormula = makeRuleIfFormula(cr.rule, sCells.platesAvgCell);
+        cNumFmt = { type: 'NUMBER', pattern: '0' };
+      } else if (cr.kind === 'std_bs_mid' && sCells && sCells.bmRecCell){
+        cFormula = `=IF(ISNUMBER(${sCells.bmRecCell})${fArgSep}${sCells.bmRecCell}/100${fArgSep}"-")`;
+        eFormula = (isFinite(bsMin) && isFinite(bsMax))
+          ? `=IF(ISNUMBER(${sCells.bmRecCell})${fArgSep}IF(AND(${sCells.bmRecCell}>=${fNum(bsMin)}${fArgSep}${sCells.bmRecCell}<=${fNum(bsMax)})${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`
+          : (cr.pass === true ? 'Memenuhi Syarat' : (cr.pass === false ? 'Tidak Memenuhi Syarat' : 'Belum Lengkap'));
+        cNumFmt = { type: 'PERCENT', pattern: '0.00%' };
+      } else if (cr.kind === 'std_bs_end' && sCells && sCells.beRecCell){
+        cFormula = `=IF(ISNUMBER(${sCells.beRecCell})${fArgSep}${sCells.beRecCell}/100${fArgSep}"-")`;
+        eFormula = (isFinite(bsMin) && isFinite(bsMax))
+          ? `=IF(ISNUMBER(${sCells.beRecCell})${fArgSep}IF(AND(${sCells.beRecCell}>=${fNum(bsMin)}${fArgSep}${sCells.beRecCell}<=${fNum(bsMax)})${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`
+          : (cr.pass === true ? 'Memenuhi Syarat' : (cr.pass === false ? 'Tidak Memenuhi Syarat' : 'Belum Lengkap'));
+        cNumFmt = { type: 'PERCENT', pattern: '0.00%' };
       } else if (cr.kind === 'uks_rsd' && uCells && uCells.rsdCell){
-        cFormula = `=${uCells.rsdCell}/100`;
+        cFormula = `=IF(ISNUMBER(${uCells.rsdCell})${fArgSep}${uCells.rsdCell}/100${fArgSep}"-")`;
         eFormula = makeRuleIfFormula(cr.rule, uCells.rsdCell);
-        isPctFmt = true;
-      } else if (cr.kind === 'uks_tail' && uCells && uCells.tailAvgCell){
-        cFormula = `=${uCells.tailAvgCell}`;
-        eFormula = makeRuleIfFormula(cr.rule, uCells.tailAvgCell);
+        cNumFmt = { type: 'PERCENT', pattern: '0.00%' };
+      } else if (cr.kind === 'uks_tail' && uCells && (uCells.tailCritCell || uCells.tailAvgCell)){
+        const utRef = uCells.tailCritCell || uCells.tailAvgCell;
+        cFormula = `=${utRef}`;
+        eFormula = makeRuleIfFormula(cr.rule, utRef);
+        cNumFmt = { type: 'NUMBER', pattern: '0.00' };
       } else if (cr.kind === 'uks_res' && uCells && uCells.resAvgCell){
         cFormula = `=${uCells.resAvgCell}`;
         eFormula = makeRuleIfFormula(cr.rule, uCells.resAvgCell);
+        cNumFmt = { type: 'NUMBER', pattern: '0.00' };
       } else if (cr.kind === 'uks_pv' && uCells && uCells.pvAvgCell){
         cFormula = `=${uCells.pvAvgCell}`;
         eFormula = makeRuleIfFormula(cr.rule, uCells.pvAvgCell);
+        cNumFmt = { type: 'NUMBER', pattern: '0.00' };
       } else if (cr.kind === 'uks_plates' && uCells && uCells.platesAvgCell){
         cFormula = `=${uCells.platesAvgCell}`;
         eFormula = makeRuleIfFormula(cr.rule, uCells.platesAvgCell);
+        cNumFmt = { type: 'NUMBER', pattern: '0' };
       } else if (cr.kind === 'sample_kadar' && pointAvgCellMap[cr.pointId]){
         const kRef = pointAvgCellMap[cr.pointId];
-        cFormula = `=${kRef}/100`;
-        eFormula = `=IF(AND(${kRef}>=${sMin},${kRef}<=${sMax}),"Memenuhi Syarat","Tidak Memenuhi Syarat")`;
-        isPctFmt = true;
+        cFormula = `=IF(ISNUMBER(${kRef})${fArgSep}${kRef}/100${fArgSep}"-")`;
+        eFormula = `=IF(ISNUMBER(${kRef})${fArgSep}IF(AND(${kRef}>=${fNum(sMin)}${fArgSep}${kRef}<=${fNum(sMax)})${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`;
+        cNumFmt = { type: 'PERCENT', pattern: '0.0%' };
       } else {
-        cFormula = isFinite(cr.valueNum) ? cr.valueNum : cr.resultText;
+        cFormula = isFinite(cr.valueNum) ? cr.valueNum : (cr.resultText || '-');
         eFormula = (cr.rule && isFinite(cr.valueNum))
           ? makeRuleIfFormula(cr.rule, `C${crRow}`)
-          : (cr.pass === true ? 'Memenuhi Syarat' : (cr.pass === false ? 'Tidak Memenuhi Syarat' : ''));
+          : (cr.pass === true ? 'Memenuhi Syarat' : (cr.pass === false ? 'Tidak Memenuhi Syarat' : 'Belum Lengkap'));
+        if (isFinite(cr.valueNum)){
+          const pType = cr.rule && cr.rule.param;
+          cNumFmt = { type: 'NUMBER', pattern: pType === 'plates' ? '0' : (pType === 'rrt' ? '0.000' : '0.00') };
+        }
       }
 
       w(`A${crRow}:E${crRow}`, [[cr.component || '', cr.parameter, cFormula, cr.criteriaText, eFormula]]);
-      if (isPctFmt){
-        const pctPat = cr.kind === 'sample_kadar' ? '0.0%' : '0.00%';
-        styleRange(crRow, crRow, 2, 2, { numFmt: { type: 'PERCENT', pattern: pctPat }, align: 'CENTER' });
+      if (cNumFmt){
+        styleRange(crRow, crRow, 2, 2, { numFmt: cNumFmt, align: 'CENTER', wrap: true });
       }
+      const kesFmt = cr.pass === true
+        ? { bg: { red: 0.90, green: 0.97, blue: 0.92 }, textColor: { red: 0.08, green: 0.45, blue: 0.22 }, bold: true, align: 'CENTER', wrap: true }
+        : (cr.pass === false
+          ? { bg: { red: 0.99, green: 0.91, blue: 0.91 }, textColor: { red: 0.68, green: 0.12, blue: 0.12 }, bold: true, align: 'CENTER', wrap: true }
+          : { bg: { red: 1.0, green: 0.97, blue: 0.88 }, textColor: { red: 0.60, green: 0.40, blue: 0.05 }, bold: true, align: 'CENTER', wrap: true });
+      styleRange(crRow, crRow, 4, 4, kesFmt);
     });
 
-    const critEnd = critStart + filteredCriteria.length - 1;
-    if (critEnd >= critStart){
-      styleRange(critStart, critEnd, 0, 4, { align: 'CENTER' });
-      styleRange(critStart, critEnd, 0, 1, { align: 'LEFT' });
-    }
-
     const signRow = critEnd + 3;
-    w(`A${signRow}:C${signRow}`, [['Dilakukan oleh :', '', 'Diperiksa oleh :']]);
-    w(`A${signRow + 1}:C${signRow + 1}`, [[p.scientist || '', '', '']]);
+    w(`A${signRow}:E${signRow}`, [['Dilakukan oleh :', '', 'Diperiksa oleh :', '', '']]);
+    w(`A${signRow + 1}:E${signRow + 1}`, [[p.scientist || '', '', '', '', '']]);
     addMerge(signRow, signRow, 0, 1);
+    addMerge(signRow, signRow, 2, 4);
     addMerge(signRow + 1, signRow + 4, 0, 1);
-    addMerge(signRow + 1, signRow + 4, 2, 2);
-    styleRange(signRow, signRow + 4, 0, 2, { align: 'CENTER' });
+    addMerge(signRow + 1, signRow + 4, 2, 4);
+    styleRange(signRow, signRow, 0, 4, { bg: hdrBg, bold: true, align: 'CENTER' });
+    styleRange(signRow + 1, signRow + 4, 0, 4, { align: 'CENTER', valign: 'BOTTOM', bold: true });
 
     await call(SHEETS, 'update_spreadsheet', { spreadsheetId, requests: structReqs });
   } else {
     // Exact Native Master Template Geometry (5 Std + 2 Groups × 3 Points × 2 Reps)
+    let lastNativeTailIdx = 4;
     for (let i = 0; i < 5; i++){
       const sr = primaryStd.stdRows[i];
+      if (isFinite(toNum(sr.tail))) lastNativeTailIdx = i;
       w(`A${20 + i}`, [[i + 1]]);
       w(`D${20 + i}`, [[isFinite(toNum(sr.area)) ? toNum(sr.area) : '']]);
       w(`H${20 + i}:I${20 + i}`, [[
@@ -8384,9 +8742,16 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
         isFinite(toNum(sr.plates)) ? toNum(sr.plates) : ''
       ]]);
     }
-    w('B20:C20', [[isFinite(st.ws) ? st.ws : '', st.dsFormula !== '' ? st.dsFormula : '']]);
-    w('E20:G20', [['=AVERAGE(D20:D24)', '=STDEV(D20:D24)', '=STDEV(D20:D24)/E20*100']]);
-    w('H25:I25', [['=AVERAGE(H20:H24)', '=AVERAGE(I20:I24)']]);
+    w('B20:C20', [[isFinite(st.ws) ? st.ws : '', fValOrExpr(st.dsFormula)]]);
+    w('E20:G20', [[
+      `=IF(COUNT(D20:D24)>0${fArgSep}AVERAGE(D20:D24)${fArgSep}"-")`,
+      `=IF(COUNT(D20:D24)>=2${fArgSep}STDEV(D20:D24)${fArgSep}0)`,
+      `=IF(AND(COUNT(D20:D24)>=2${fArgSep}ISNUMBER(E20)${fArgSep}E20>0)${fArgSep}STDEV(D20:D24)/E20*100${fArgSep}"-")`
+    ]]);
+    w('H25:I25', [[
+      `=IF(COUNT(H20:H24)>0${fArgSep}AVERAGE(H20:H24)${fArgSep}"-")`,
+      `=IF(COUNT(I20:I24)>0${fArgSep}AVERAGE(I20:I24)${fArgSep}"-")`
+    ]]);
 
     const writeNativeGroup = (gr, hdrRow, startRow) => {
       const gStd = gr.stdSt || st;
@@ -8401,32 +8766,51 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
         w(`D${r1}:D${r2}`, [[isFinite(rp1.wu) ? rp1.wu : ''], [isFinite(rp2.wu) ? rp2.wu : '']]);
         w(`E${r1}:I${r1}`, [[
           isFinite(pr.avgWt) ? pr.avgWt : '',
-          gStd.dsFormula !== '' ? gStd.dsFormula : '',
-          pr.duFormula !== '' ? pr.duFormula : '',
+          fValOrExpr(gStd.dsFormula),
+          fValOrExpr(pr.duFormula),
           isFinite(res.L) ? res.L : '',
           isFinite(res.pot.pEff) ? Number((res.pot.pEff * res.pot.mrFactor).toFixed(4)) : ''
         ]]);
         w(`J${r1}:J${r2}`, [
-          [`=(B${r1}/$E$20)*($C$${startRow}/D${r1})*($G$${r1}/$F$${r1})*($E$${r1}/$H$${r1})*$I$${r1}`],
-          [`=(B${r2}/$E$20)*($C$${startRow}/D${r2})*($G$${r1}/$F$${r1})*($E$${r1}/$H$${r1})*$I$${r1}`]
+          [`=IF(AND(ISNUMBER(B${r1})${fArgSep}ISNUMBER(D${r1})${fArgSep}D${r1}>0${fArgSep}ISNUMBER($E$20)${fArgSep}$E$20>0)${fArgSep}(B${r1}/$E$20)*($C$${startRow}/D${r1})*($G$${r1}/$F$${r1})*($E$${r1}/$H$${r1})*$I$${r1}${fArgSep}"-")`] ,
+          [`=IF(AND(ISNUMBER(B${r2})${fArgSep}ISNUMBER(D${r2})${fArgSep}D${r2}>0${fArgSep}ISNUMBER($E$20)${fArgSep}$E$20>0)${fArgSep}(B${r2}/$E$20)*($C$${startRow}/D${r2})*($G$${r1}/$F$${r1})*($E$${r1}/$H$${r1})*$I$${r1}${fArgSep}"-")`]
         ]);
-        w(`K${r1}`, [[`=AVERAGE(J${r1}:J${r2})`]]);
+        w(`K${r1}`, [[`=IF(COUNT(J${r1}:J${r2})>0${fArgSep}AVERAGE(J${r1}:J${r2})${fArgSep}"-")`]]);
       });
     };
 
     writeNativeGroup(selectedGroups[0], 27, 29);
     writeNativeGroup(selectedGroups[1], 36, 38);
 
-    const rsdLim = toNum(p.critRsdMax) || 2.0;
-    const tfMin = toNum(p.critTailMin) || 0.8, tfMax = toNum(p.critTailMax) || 1.8;
-    const plMin = toNum(p.critPlatesMin) || 5000;
+    const rsdRule = activeSstRules[0] || {};
+    const tailRule = activeSstRules[1] || {};
+    const platesRule = activeSstRules[2] || {};
+    const rsdLim = isFinite(toNum(rsdRule.max)) ? toNum(rsdRule.max) : (toNum(p.critRsdMax) || 2.0);
+    const tailCell = p.critTailSource === 'last' ? `H${20 + lastNativeTailIdx}` : 'H25';
+    let tailCritText = '', tailFormula = '';
+    if (tailRule.op === 'max' && isFinite(toNum(tailRule.max))){
+      const tfMax = toNum(tailRule.max);
+      tailCritText = `NMT ${fmt(tfMax, 1)}`;
+      tailFormula = `=IF(ISNUMBER(${tailCell})${fArgSep}IF(${tailCell}<=${fNum(tfMax)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`;
+    } else if (tailRule.op === 'min' && isFinite(toNum(tailRule.min))){
+      const tfMin = toNum(tailRule.min);
+      tailCritText = `NLT ${fmt(tfMin, 1)}`;
+      tailFormula = `=IF(ISNUMBER(${tailCell})${fArgSep}IF(${tailCell}>=${fNum(tfMin)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`;
+    } else {
+      const tfMin = isFinite(toNum(tailRule.min)) ? toNum(tailRule.min) : (toNum(p.critTailMin) || 0.8);
+      const tfMax = isFinite(toNum(tailRule.max)) ? toNum(tailRule.max) : (toNum(p.critTailMax) || 1.8);
+      tailCritText = `${fmt(tfMin, 1)} - ${fmt(tfMax, 1)}`;
+      tailFormula = `=IF(ISNUMBER(${tailCell})${fArgSep}IF(AND(${tailCell}>=${fNum(tfMin)}${fArgSep}${tailCell}<=${fNum(tfMax)})${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`;
+    }
+    const plMin = isFinite(toNum(platesRule.min)) ? toNum(platesRule.min) : (toNum(p.critPlatesMin) || 5000);
     const sMin = toNum(p.specMin) || 90.0, sMax = toNum(p.specMax) || 110.0;
-    const specTxt = `${fmtDot(sMin, 1)}-${fmtDot(sMax, 1)}%`;
+    const specTxt = `${fmt(sMin, 1)}-${fmt(sMax, 1)}%`;
 
+    w('D47', [['Kriteria Penerimaan']]);
     w('C48:E50', [
-      ['=G20/100', `NMT ${fmtDot(rsdLim, 1)}%`, `=IF(G20<=${rsdLim},"Memenuhi Syarat","Tidak Memenuhi Syarat")`],
-      ['=H25', `${fmt(tfMin, 1)} - ${fmt(tfMax, 1)}`, `=IF(AND(H25>=${tfMin},H25<=${tfMax}),"Memenuhi Syarat","Tidak Memenuhi Syarat")`],
-      ['=I25', `NLT ${Math.round(plMin)}`, `=IF(I25>=${plMin},"Memenuhi Syarat","Tidak Memenuhi Syarat")`]
+      [`=IF(ISNUMBER(G20)${fArgSep}G20/100${fArgSep}"-")`, `NMT ${fmt(rsdLim, 1)}%`, `=IF(ISNUMBER(G20)${fArgSep}IF(G20<=${fNum(rsdLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`],
+      [`=${tailCell}`, tailCritText, tailFormula],
+      [`=I25`, `NLT ${Math.round(plMin)}`, `=IF(ISNUMBER(I25)${fArgSep}IF(I25>=${fNum(plMin)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`]
     ]);
 
     const kCells = ['K29', 'K31', 'K33', 'K38', 'K40', 'K42'];
@@ -8438,12 +8822,79 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
       w(`A${51 + i}:E${51 + i}`, [[
         compNames[i],
         '%Kadar',
-        `=${kCells[i]}/100`,
+        `=IF(ISNUMBER(${kCells[i]})${fArgSep}${kCells[i]}/100${fArgSep}"-")`,
         specTxt,
-        `=IF(AND(${kCells[i]}>=${sMin},${kCells[i]}<=${sMax}),"Memenuhi Syarat","Tidak Memenuhi Syarat")`
+        `=IF(ISNUMBER(${kCells[i]})${fArgSep}IF(AND(${kCells[i]}>=${fNum(sMin)}${fArgSep}${kCells[i]}<=${fNum(sMax)})${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`
       ]]);
     }
     w('A60', [[p.scientist || '']]);
+
+    // Polish number formats, wrap, and Kesimpulan highlight on Native geometry without altering structure
+    const nativeReqs = [
+      {
+        repeatCell: {
+          range: { sheetId: kadarSheetId, startRowIndex: 47, endRowIndex: 56, startColumnIndex: 0, endColumnIndex: 5 },
+          cell: { userEnteredFormat: { wrapStrategy: 'WRAP', textFormat: { fontFamily: 'Times New Roman', fontSize: 11 } } },
+          fields: 'userEnteredFormat(wrapStrategy,textFormat(fontFamily,fontSize))'
+        }
+      },
+      {
+        repeatCell: {
+          range: { sheetId: kadarSheetId, startRowIndex: 47, endRowIndex: 48, startColumnIndex: 2, endColumnIndex: 3 },
+          cell: { userEnteredFormat: { numberFormat: { type: 'PERCENT', pattern: '0.00%' }, horizontalAlignment: 'CENTER' } },
+          fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
+        }
+      },
+      {
+        repeatCell: {
+          range: { sheetId: kadarSheetId, startRowIndex: 48, endRowIndex: 49, startColumnIndex: 2, endColumnIndex: 3 },
+          cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '0.00' }, horizontalAlignment: 'CENTER' } },
+          fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
+        }
+      },
+      {
+        repeatCell: {
+          range: { sheetId: kadarSheetId, startRowIndex: 49, endRowIndex: 50, startColumnIndex: 2, endColumnIndex: 3 },
+          cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '0' }, horizontalAlignment: 'CENTER' } },
+          fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
+        }
+      },
+      {
+        repeatCell: {
+          range: { sheetId: kadarSheetId, startRowIndex: 50, endRowIndex: 56, startColumnIndex: 2, endColumnIndex: 3 },
+          cell: { userEnteredFormat: { numberFormat: { type: 'PERCENT', pattern: '0.0%' }, horizontalAlignment: 'CENTER' } },
+          fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
+        }
+      },
+      {
+        repeatCell: {
+          range: { sheetId: kadarSheetId, startRowIndex: 28, endRowIndex: 34, startColumnIndex: 9, endColumnIndex: 11 },
+          cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '0.0' }, horizontalAlignment: 'CENTER' } },
+          fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
+        }
+      },
+      {
+        repeatCell: {
+          range: { sheetId: kadarSheetId, startRowIndex: 37, endRowIndex: 43, startColumnIndex: 9, endColumnIndex: 11 },
+          cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '0.0' }, horizontalAlignment: 'CENTER' } },
+          fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
+        }
+      }
+    ];
+    const nativeCritRows = res.criteriaRows.filter(cr => !cr.groupId || selectedGroups.some(sg => sg.group.id === cr.groupId));
+    nativeCritRows.slice(0, 9).forEach((cr, idx) => {
+      const rIdx = 47 + idx;
+      const bg = cr.pass === true ? { red: 0.90, green: 0.97, blue: 0.92 } : (cr.pass === false ? { red: 0.99, green: 0.91, blue: 0.91 } : { red: 1.0, green: 0.97, blue: 0.88 });
+      const fg = cr.pass === true ? { red: 0.08, green: 0.45, blue: 0.22 } : (cr.pass === false ? { red: 0.68, green: 0.12, blue: 0.12 } : { red: 0.60, green: 0.40, blue: 0.05 });
+      nativeReqs.push({
+        repeatCell: {
+          range: { sheetId: kadarSheetId, startRowIndex: rIdx, endRowIndex: rIdx + 1, startColumnIndex: 4, endColumnIndex: 5 },
+          cell: { userEnteredFormat: { backgroundColor: bg, horizontalAlignment: 'CENTER', textFormat: { fontFamily: 'Times New Roman', fontSize: 11, bold: true, foregroundColor: fg } } },
+          fields: 'userEnteredFormat(backgroundColor,horizontalAlignment,textFormat)'
+        }
+      });
+    });
+    await call(SHEETS, 'update_spreadsheet', { spreadsheetId, requests: nativeReqs });
   }
 
   // Optional Cover Tab Sync
@@ -8462,27 +8913,32 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     const specCover = `${fmt(toNum(p.specMin) || 90, 1)}% - ${fmt(toNum(p.specMax) || 110, 1)}%`;
     const coreGrp = selectedGroups.find(g => /core|inti/i.test(g.group.name));
     const coatGrp = selectedGroups.find(g => /coat|salut/i.test(g.group.name));
-    if (coreGrp && coreGrp.pointResults.length <= 3){
-      const coreNoPts = groupHasNoPoints(coreGrp.group);
-      coreGrp.pointResults.forEach((pr, idx) => {
+    const coverPrimaryGrp = coreGrp || selectedGroups[0] || null;
+    const coverSecondaryGrp = coatGrp || (selectedGroups.length > 1 && selectedGroups[1] !== coverPrimaryGrp ? selectedGroups[1] : null);
+
+    if (coverPrimaryGrp && coverPrimaryGrp.pointResults.length <= 3){
+      const pNoPts = groupHasNoPoints(coverPrimaryGrp.group);
+      const blockRows = [0, 1, 2].map(idx => {
+        const pr = coverPrimaryGrp.pointResults[idx];
+        if (!pr) return ['', '', ''];
         const repLines = pr.repResults.map((r, ri) => `(${ri + 1})${isFinite(r.pctKadar) ? fmt(r.pctKadar, 1) + '%' : '-'}`).join('\n');
-        writes.push({
-          range: `${cov}!B${22 + idx}:D${22 + idx}`,
-          values: [[coreNoPts ? coreGrp.group.name : pr.point.name, repLines, `Rata-rata: ${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-'}`]]
-        });
+        return [pNoPts ? coverPrimaryGrp.group.name : pr.point.name, repLines, `Rata-rata: ${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-'}`];
       });
+      writes.push({ range: `${cov}!B22:D24`, values: blockRows });
       writes.push({ range: `${cov}!E22`, values: [[specCover]] });
     }
-    if (coatGrp && coatGrp.pointResults.length <= 3){
-      const coatNoPts = groupHasNoPoints(coatGrp.group);
-      coatGrp.pointResults.forEach((pr, idx) => {
+    if (coverSecondaryGrp && coverSecondaryGrp.pointResults.length <= 3){
+      const sNoPts = groupHasNoPoints(coverSecondaryGrp.group);
+      const blockRows = [0, 1, 2].map(idx => {
+        const pr = coverSecondaryGrp.pointResults[idx];
+        if (!pr) return ['', '', ''];
         const repLines = pr.repResults.map((r, ri) => `(${ri + 1})${isFinite(r.pctKadar) ? fmt(r.pctKadar, 1) + '%' : '-'}`).join('\n');
-        writes.push({
-          range: `${cov}!B${33 + idx}:D${33 + idx}`,
-          values: [[coatNoPts ? coatGrp.group.name : pr.point.name, repLines, `Rata-rata: ${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-'}`]]
-        });
+        return [sNoPts ? coverSecondaryGrp.group.name : pr.point.name, repLines, `Rata-rata: ${isFinite(pr.avgKadar) ? fmt(pr.avgKadar, 1) + '%' : '-'}`];
       });
+      writes.push({ range: `${cov}!B33:D35`, values: blockRows });
       writes.push({ range: `${cov}!E33`, values: [[specCover]] });
+    } else if (!coverSecondaryGrp){
+      writes.push({ range: `${cov}!B33:E35`, values: [['', '', '', ''], ['', '', '', ''], ['', '', '', '']] });
     }
   }
 
