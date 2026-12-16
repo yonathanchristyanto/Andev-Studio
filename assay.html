@@ -515,6 +515,30 @@ td input.txt-in { min-width: 135px; padding: 4px 8px; font-size: 12.5px; }
   background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-subtle);
 }
 .p3-status-items { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.p3-focus-chip {
+  cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+  border-radius: 999px; padding: 3px 9px; font-size: 11.5px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 5px; font-family: inherit;
+}
+.p3-focus-chip:hover { filter: brightness(0.97); }
+.p3-focus-chip.is-ok { background: var(--ok-soft); border-color: var(--ok-line); color: var(--ok); }
+.p3-focus-chip.is-warn { background: var(--warn-soft); border-color: var(--warn-line); color: var(--warn); }
+.p3-mode-seg {
+  display: inline-flex; width: 100%; border: 1px solid var(--line-strong); border-radius: 8px;
+  overflow: hidden; background: var(--surface); margin-top: 3px;
+}
+.p3-mode-seg button {
+  flex: 1; border: 0; background: transparent; padding: 6px 8px; font-size: 12px; font-weight: 600;
+  color: var(--muted); cursor: pointer; font-family: inherit; white-space: nowrap;
+}
+.p3-mode-seg button + button { border-left: 1px solid var(--line); }
+.p3-mode-seg button.on { background: var(--accent); color: var(--accent-fg); }
+.p3-req-star { color: var(--err); font-weight: 700; margin-left: 2px; }
+.p3-extra-bar {
+  margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+}
+.p3-icon-btn { padding: 4px 7px; font-size: 12px; line-height: 1; }
 .p3-calc-split {
   display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 12px; align-items: start;
 }
@@ -589,6 +613,7 @@ td input.txt-in { min-width: 135px; padding: 4px 8px; font-size: 12.5px; }
   padding: 12px 14px; background: var(--card); box-shadow: var(--shadow-subtle);
   display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
 }
+svg.chart { width: 100%; height: auto; display: block; }
 
 /* SOP & Helpers */
 .sop-box { background: var(--card-subtle); border-radius: var(--radius-sm); padding: 12px; margin-top: 8px; font-size: 12.5px; }
@@ -841,7 +866,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
     <div class="section-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
       <div>
         <h2>Parameter &amp; Penimbangan</h2>
-        <p>Lengkapi informasi standar, sampel, faktor pengenceran, bobot penimbangan (Ws, Wu, Avg. Wt), dan kriteria penerimaan sesuai Master Template Kadar.</p>
+        <p>Isi kolom bertanda merah (*) untuk menghitung <code>%Kadar</code>.</p>
       </div>
       <button class="btn small danger-outline" type="button" onclick="resetAllParams()" title="Kosongkan seluruh isian parameter">Kosongkan Isian</button>
     </div>
@@ -869,7 +894,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
   <section class="panel" id="p5">
     <div class="section-header">
       <h2>Ekspor ke Google Sheets (Master Template — Tab Kadar)</h2>
-      <p>Salin otomatis Master Template atau perbarui tab <b>Kadar</b> pada file Laporan Pemeriksaan Produk di Google Drive lengkap dengan rumus spreadsheet aktif.</p>
+      <p>Buat spreadsheet baru khusus tab <b>Kadar</b> atau perbarui tab <b>Kadar</b> pada file Laporan Pemeriksaan Produk di Google Drive.</p>
     </div>
 
     <div class="card">
@@ -882,20 +907,10 @@ body.has-pdf-preview .pdf-pane { display: flex; }
               <span class="p5-step-num">Opsi 1 · File Baru</span>
               <span id="newSheetStepBadge"></span>
             </div>
-            <h3>Buat Laporan Baru dari Master Template</h3>
-            <p>Menyalin Master Template ke folder Google Drive tujuan dan mengisi penuh tab <b>Kadar</b> dengan data injeksi, bobot, rumus <code>%Kadar</code>, serta tabel Kriteria Penerimaan.</p>
-            <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px;font-size:12px">
-              <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer">
-                <input type="checkbox" id="chkKeepAllTabs" checked onchange="S.keepAllMasterTabs=this.checked">
-                <span>Pertahankan seluruh tab Master Template (Cover, CU, Disolusi, Cemaran)</span>
-              </label>
-              <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer">
-                <input type="checkbox" id="chkSyncCoverNew" checked onchange="S.syncCoverTab=this.checked">
-                <span>Perbarui juga ringkasan hasil Kadar pada tab <b>Cover</b></span>
-              </label>
-            </div>
+            <h3>Buat Spreadsheet Baru (Khusus Tab Kadar)</h3>
+            <p>Membuat Google Spreadsheet baru di folder Drive tujuan yang berisi khusus tab <b>Kadar</b> lengkap dengan data injeksi, bobot, rumus <code>%Kadar</code>, serta tabel Kriteria Penerimaan.</p>
           </div>
-          <button class="btn primary p5-act-btn" id="btnExportNewSheet" type="button" onclick="executeSheetsExport('new')">Buat Google Sheet dari Master Template</button>
+          <button class="btn primary p5-act-btn" id="btnExportNewSheet" type="button" onclick="executeSheetsExport('new')">Buat Google Sheet Baru (Tab Kadar)</button>
         </div>
 
         <div class="p5-step-card">
@@ -905,7 +920,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
               <span class="small muted">Gabung ke Laporan Produk</span>
             </div>
             <h3>Isi Tab Kadar pada Spreadsheet yang Ada</h3>
-            <p>Tempel tautan atau ID Google Spreadsheet turunan Master Template milik produk ini untuk memperbarui khusus tab <b>Kadar</b> (dan opsional ringkasan <b>Cover</b>).</p>
+            <p>Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Kadar</b> (dan otomatis menyinkronkan ringkasan pada tab <b>Cover</b> bila tersedia).</p>
             <label class="f" style="margin-top:8px">
               URL atau ID Spreadsheet Tujuan
               <input type="text" id="existingSheetInput" placeholder="https://docs.google.com/spreadsheets/d/..." style="font-family:monospace;font-size:12px">
@@ -978,7 +993,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 
 <script>
 // ===================== 1. Pure Helpers & Dilution Expression Evaluator =====================
-const APP_VERSION = 'AndevStudio Assay v1.4.5';
+const APP_VERSION = 'AndevStudio Assay v1.4.6';
 const MON_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 
 function escHtml(s){
@@ -2082,7 +2097,7 @@ const S = {
   omittedBracketing: {},
   manualBracketingOpen: {},
   includeGroup: {},
-  keepAllMasterTabs: true,
+  keepAllMasterTabs: false,
   syncCoverTab: true,
   lastSkippedSig: '',
   aiAutoResolvedBanner: '',
@@ -4589,9 +4604,9 @@ function buildStdDbPicker(){
   const searchInp = h('input', {
     type: 'text',
     placeholder: kind === 'COA_WS'
-      ? 'Cari file CoA WS (nama zat aktif / no. LSA / ED)…'
-      : `Cari nama zat aktif / kode / no. ${kind === 'WS' ? 'LSA' : 'lot'}…`,
-    value: S._stdDbQuery || '', style: 'flex:1;min-width:200px',
+      ? 'Cari CoA WS (zat aktif / LSA / ED)…'
+      : `Cari zat aktif / ${kind === 'WS' ? 'LSA' : 'lot'}…`,
+    value: S._stdDbQuery || '', style: 'flex:1;min-width:170px',
     onfocus: () => {
       if (kind === 'COA_WS') loadCoaWsDb(false);
       else { loadStdDb(kind); if (kind === 'WS') loadCoaWsDb(false); }
@@ -4603,23 +4618,23 @@ function buildStdDbPicker(){
     listBox.innerHTML = '';
     if (kind === 'COA_WS'){
       const st = COA_WS_DB;
-      if (st.status === 'loading' && !st.items.length){ statusLine.textContent = 'Memuat folder CoA WS…'; return; }
+      if (st.status === 'loading' && !st.items.length){ statusLine.textContent = 'Memuat CoA…'; return; }
       if (st.status === 'error'){
         statusLine.textContent = '';
-        listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Gagal memuat folder CoA WS: ${st.error}`));
+        listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Gagal memuat CoA WS: ${st.error}`));
         return;
       }
-      statusLine.textContent = `${st.items.length} file PDF · COA WS NEW${st.source === 'live' ? ' (live)' : ''}`;
+      statusLine.textContent = `${st.items.length} PDF`;
       const q = (S._stdDbQuery || '').trim();
       if (!q){
-        listBox.append(h('div', { class: 'small muted', style: 'margin-top:6px' },
-          'Ketik nama zat aktif atau No. LSA untuk mencari & membuka pratinjau CoA WS di panel sebelah kanan. ',
-          h('a', { href: `https://drive.google.com/drive/folders/${getCoaWsFolderId()}`, target: '_blank', rel: 'noopener', class: 'link small' }, 'Buka Folder Drive ↗')
+        listBox.append(h('div', { class: 'small muted', style: 'margin-top:5px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap' },
+          h('span', null, 'Ketik zat aktif / No. LSA untuk pratinjau PDF CoA.'),
+          h('a', { href: `https://drive.google.com/drive/folders/${getCoaWsFolderId()}`, target: '_blank', rel: 'noopener', class: 'link small' }, 'Folder CoA ↗')
         ));
         return;
       }
       const hits = searchCoaWsDb(q);
-      if (!hits.length){ listBox.append(h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Tidak ada file CoA WS yang cocok.')); return; }
+      if (!hits.length){ listBox.append(h('div', { class: 'small muted', style: 'margin-top:6px' }, 'Tidak ada file CoA WS yang cocok.')); return; }
       listBox.append(h('div', { class: 'stddb-list' },
         h('table', null,
           h('thead', null, h('tr', null,
@@ -4640,23 +4655,23 @@ function buildStdDbPicker(){
     }
 
     const st = STD_DB[kind];
-    if (st.status === 'loading'){ statusLine.textContent = 'Memuat database…'; return; }
+    if (st.status === 'loading'){ statusLine.textContent = 'Memuat…'; return; }
     if (st.status === 'error'){
       statusLine.textContent = '';
-      listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Gagal memuat database ${kind}: ${st.error}`));
+      listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Gagal memuat ${kind}: ${st.error}`));
       return;
     }
-    if (st.status !== 'ready'){ statusLine.textContent = 'Klik kolom pencarian untuk memuat database.'; return; }
-    statusLine.textContent = `${st.items.length} entri · tab "${st.tab}"`;
+    if (st.status !== 'ready'){ statusLine.textContent = ''; return; }
+    statusLine.textContent = `${st.items.length} data`;
     const q = (S._stdDbQuery || '').trim();
     if (!q) return;
     const hits = searchStdDb(kind, q);
-    if (!hits.length){ listBox.append(h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Tidak ada entri yang cocok.')); return; }
+    if (!hits.length){ listBox.append(h('div', { class: 'small muted', style: 'margin-top:6px' }, 'Tidak ada entri yang cocok.')); return; }
     listBox.append(h('div', { class: 'stddb-list' },
       h('table', null,
         h('thead', null, h('tr', null,
           h('th', null, 'Kode'), h('th', null, 'Nama'), h('th', null, kind === 'WS' ? 'LSA' : 'Lot'),
-          h('th', null, kind === 'WS' ? 'Potensi AS IS' : 'Sumber'), h('th', null, 'ED'), h('th', null, 'Status'),
+          h('th', null, kind === 'WS' ? 'Potensi' : 'Sumber'), h('th', null, 'ED'), h('th', null, 'Status'),
           kind === 'WS' ? h('th', null, 'CoA') : null
         )),
         h('tbody', null, hits.map(it => {
@@ -4678,40 +4693,42 @@ function buildStdDbPicker(){
     ));
   }
 
-  // Pengaturan link database RS / WS / Folder CoA WS
-  const linkInputs = {};
-  const coaFolderInp = h('input', {
-    type: 'text',
-    value: `https://drive.google.com/drive/folders/${getCoaWsFolderId()}`,
-    style: 'font-family:monospace;font-size:11.5px'
-  });
-  const settings = h('details', { style: 'margin-top:8px' },
-    h('summary', { class: 'small muted', style: 'cursor:pointer' }, 'Atur link database RS / WS / Folder CoA WS'),
-    h('div', { class: 'grid', style: 'grid-template-columns:1fr;margin-top:6px' },
-      ['WS', 'RS'].map(k => {
-        linkInputs[k] = h('input', { type: 'text', value: `https://docs.google.com/spreadsheets/d/${getStdDbId(k)}/edit`, style: 'font-family:monospace;font-size:11.5px' });
-        return h('label', { class: 'f' }, `Link ${STD_DB_LABEL[k]}`, linkInputs[k]);
-      }),
-      h('label', { class: 'f' }, 'Link Folder CoA WS (Google Drive)', coaFolderInp),
-      h('div', { class: 'row' },
-        h('button', { type: 'button', class: 'btn small primary', onclick: () => {
-          for (const k of ['WS', 'RS']){
-            const id = parseSheetIdFromInput(linkInputs[k].value);
-            if (!id){ alert(`Link ${k} tidak valid.`); return; }
-            if (id !== getStdDbId(k)) setStdDbId(k, id);
-          }
-          const fid = parseDriveFolderIdFromInput(coaFolderInp.value);
-          if (!fid){ alert('Link Folder CoA WS tidak valid.'); return; }
-          if (fid !== getCoaWsFolderId()) setCoaWsFolderId(fid);
-          renderParams();
-        } }, 'Simpan Link'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => {
-          setStdDbId('RS', ''); setStdDbId('WS', ''); setCoaWsFolderId(''); renderParams();
-        } }, 'Kembalikan ke Default'),
-        h('span', { class: 'small muted' }, 'Database hanya dibaca, tidak pernah ditulis.')
+  // Pengaturan link database RS / WS / Folder CoA WS (ditampilkan saat ikon ⚙ diklik)
+  let settings = null;
+  if (S._stdDbSettingsOpen){
+    const linkInputs = {};
+    const coaFolderInp = h('input', {
+      type: 'text',
+      value: `https://drive.google.com/drive/folders/${getCoaWsFolderId()}`,
+      style: 'font-family:monospace;font-size:11.5px'
+    });
+    settings = h('div', { style: 'margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)' },
+      h('div', { class: 'grid', style: 'grid-template-columns:1fr' },
+        ['WS', 'RS'].map(k => {
+          linkInputs[k] = h('input', { type: 'text', value: `https://docs.google.com/spreadsheets/d/${getStdDbId(k)}/edit`, style: 'font-family:monospace;font-size:11.5px' });
+          return h('label', { class: 'f' }, `Link ${STD_DB_LABEL[k]}`, linkInputs[k]);
+        }),
+        h('label', { class: 'f' }, 'Link Folder CoA WS (Drive)', coaFolderInp),
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn small primary', onclick: () => {
+            for (const k of ['WS', 'RS']){
+              const id = parseSheetIdFromInput(linkInputs[k].value);
+              if (!id){ alert(`Link ${k} tidak valid.`); return; }
+              if (id !== getStdDbId(k)) setStdDbId(k, id);
+            }
+            const fid = parseDriveFolderIdFromInput(coaFolderInp.value);
+            if (!fid){ alert('Link Folder CoA WS tidak valid.'); return; }
+            if (fid !== getCoaWsFolderId()) setCoaWsFolderId(fid);
+            S._stdDbSettingsOpen = false;
+            renderParams();
+          } }, 'Simpan Link'),
+          h('button', { type: 'button', class: 'btn small', onclick: () => {
+            setStdDbId('RS', ''); setStdDbId('WS', ''); setCoaWsFolderId(''); S._stdDbSettingsOpen = false; renderParams();
+          } }, 'Reset Default')
+        )
       )
-    )
-  );
+    );
+  }
 
   // Auto-match CoA WS dari No. LSA / Nama Standar yang aktif saat ini
   const matchedCoas = (p.stdSource !== 'RS' && (p.stdLsa || p.stdName))
@@ -4719,28 +4736,26 @@ function buildStdDbPicker(){
     : [];
 
   const sel = p._stdDbItem && p.stdSource ? h('div', { class: 'stddb-sel' },
-    h('span', { class: 'badge ref small' }, `Dipilih dari ${p.stdSource}`),
+    h('span', { class: 'badge ref small' }, p.stdSource),
     h('b', null, `${p._stdDbItem.sub ? p._stdDbItem.kode + '-' + p._stdDbItem.sub : p._stdDbItem.kode} · ${p.stdName} · ${p.stdLsa}`),
     p._stdDbItem.status ? h('span', { class: 'badge small ' + (p._stdDbItem.warn ? 'err' : 'ok') }, (p._stdDbItem.warn ? '⚠ ' : '') + p._stdDbItem.status) : null,
     p._stdDbItem.potencyNote ? h('span', { class: 'small', style: 'color:var(--warn)' }, p._stdDbItem.potencyNote) : null,
-    h('button', { type: 'button', class: 'link small', onclick: () => { p.stdSource = ''; p.stdDbKey = ''; p._stdDbItem = null; renderParams(); } }, 'Lepas pilihan')
+    h('button', { type: 'button', class: 'link small', onclick: () => { p.stdSource = ''; p.stdDbKey = ''; p._stdDbItem = null; renderParams(); } }, 'Lepas')
   ) : null;
 
   const coaBar = matchedCoas.length ? h('div', { class: 'stddb-sel', style: 'margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)' },
-    h('span', { class: 'small muted' }, matchedCoas.length === 1 ? 'CoA WS ditemukan:' : `CoA WS cocok (${matchedCoas.length}):`),
-    ...matchedCoas.slice(0, 3).map(c => makeCoaPreviewBtn(c, `Preview ${c.lsa || c.name}`)),
-    matchedCoas.length === 1 ? h('span', { class: 'small muted', style: 'font-size:11px' }, matchedCoas[0].fileName) : null
+    h('span', { class: 'small muted' }, 'CoA WS:'),
+    ...matchedCoas.slice(0, 3).map(c => makeCoaPreviewBtn(c, `Preview ${c.lsa || c.name}`))
   ) : null;
 
   const pickerTabs = [
-    { k: 'WS', label: STD_DB_LABEL.WS },
-    { k: 'RS', label: STD_DB_LABEL.RS },
-    { k: 'COA_WS', label: 'CoA WS (PDF)' }
+    { k: 'WS', label: 'WS' },
+    { k: 'RS', label: 'RS' },
+    { k: 'COA_WS', label: 'CoA WS' }
   ];
 
-  const box = h('div', { class: 'stddb' },
-    h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center' },
-      h('b', { style: 'font-size:12.5px' }, 'Pilih dari Database'),
+  const box = h('div', { class: 'stddb', style: 'padding:8px 10px;margin-bottom:10px' },
+    h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;align-items:center' },
       h('div', { class: 'seg' },
         pickerTabs.map(t => h('button', { type: 'button', class: t.k === kind ? 'on' : '', onclick: () => {
           if (S._stdDbKind === t.k) return;
@@ -4749,14 +4764,19 @@ function buildStdDbPicker(){
           else loadStdDb(t.k);
         } }, t.label))
       ),
+      searchInp,
       h('button', {
-        type: 'button', class: 'btn small',
-        title: 'Muat ulang data terbaru dari Google Drive / Sheets',
+        type: 'button', class: 'btn small p3-icon-btn',
+        title: 'Muat ulang database RS/WS/CoA',
         onclick: () => { if (kind === 'COA_WS') loadCoaWsDb(true); else loadStdDb(kind, true); }
-      }, '↻ Muat Ulang'),
+      }, '↻'),
+      h('button', {
+        type: 'button', class: 'btn small p3-icon-btn',
+        title: 'Atur link database RS / WS / Folder CoA WS',
+        onclick: () => { S._stdDbSettingsOpen = !S._stdDbSettingsOpen; renderParams(); }
+      }, '⚙'),
       statusLine
     ),
-    h('div', { class: 'row', style: 'margin-top:8px' }, searchInp),
     listBox,
     sel,
     coaBar,
@@ -5228,9 +5248,9 @@ function buildMethodDbCard(){
 
   const searchInp = h('input', {
     type: 'text',
-    placeholder: 'Cari & pilih produk tersimpan untuk auto-fill Bagian 1, 2 & 4 (klik untuk memuat)…',
+    placeholder: 'Auto-fill produk tersimpan…',
     value: S._methodDbQuery || '',
-    style: 'flex:1;min-width:240px',
+    style: 'flex:1;min-width:190px;padding:5px 9px;font-size:12.5px',
     onfocus: () => { if (METHOD_DB.status === 'idle') loadMethodDb(false); else drawBody(); },
     oninput: e => { S._methodDbQuery = e.target.value; drawBody(); }
   });
@@ -5244,13 +5264,13 @@ function buildMethodDbCard(){
       openLinkSlot.append(h('a', {
         href: `https://docs.google.com/spreadsheets/d/${id}/edit`,
         target: '_blank', rel: 'noopener', class: 'link small'
-      }, 'Buka Spreadsheet ↗'));
+      }, 'Sheet ↗'));
     }
     if (METHOD_DB.notice){
-      noticeBox.append(h('div', { class: 'banner info', style: 'margin:8px 0 0;padding:7px 10px;font-size:12px' }, METHOD_DB.notice));
+      noticeBox.append(h('div', { class: 'banner info', style: 'margin:8px 0 0;padding:6px 10px;font-size:12px' }, METHOD_DB.notice));
     }
     if (METHOD_DB.status === 'loading' || METHOD_DB.busy){
-      statusEl.textContent = METHOD_DB.busy ? 'Menyimpan…' : 'Memuat database metode…';
+      statusEl.textContent = METHOD_DB.busy ? 'Menyimpan…' : 'Memuat…';
       return;
     }
     if (METHOD_DB.status === 'error'){
@@ -5259,31 +5279,28 @@ function buildMethodDbCard(){
       return;
     }
     if (METHOD_DB.status === 'unlinked'){
-      statusEl.textContent = 'Belum ada spreadsheet database metode';
+      statusEl.textContent = 'Belum terhubung';
       listBox.append(
         h('div', { class: 'row', style: 'margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center' },
-          h('span', { class: 'small muted' }, 'Belum ada database tersimpan di folder Andev-Studio.'),
-          h('button', { type: 'button', class: 'btn small primary', onclick: () => createMethodDbSheet() }, '＋ Buat Spreadsheet Database Metode (Kosong)')
+          h('span', { class: 'small muted' }, 'Belum ada database metode.'),
+          h('button', { type: 'button', class: 'btn small primary', onclick: () => createMethodDbSheet() }, '＋ Buat Spreadsheet Metode')
         )
       );
       return;
     }
     if (METHOD_DB.status !== 'ready'){
-      statusEl.textContent = id ? 'Klik kolom pencarian untuk memuat' : 'Otomatis mencari di folder Andev-Studio';
+      statusEl.textContent = '';
       return;
     }
-    statusEl.textContent = `${METHOD_DB.items.length} metode tersimpan`;
+    statusEl.textContent = `${METHOD_DB.items.length} metode`;
     const q = (S._methodDbQuery || '').trim();
     const showAllIfSmall = !q && METHOD_DB.items.length > 0 && METHOD_DB.items.length <= 15 && document.activeElement === searchInp;
     if (!q && !showAllIfSmall){
-      if (!METHOD_DB.items.length){
-        listBox.append(h('div', { class: 'small muted', style: 'margin-top:6px' }, 'Database masih kosong. Isi parameter produk Anda lalu klik "Simpan Metode Ini" agar lain kali bisa auto-fill 1 klik.'));
-      }
       return;
     }
     const hits = searchMethodDb(q);
     if (!hits.length){
-      listBox.append(h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Tidak ada metode produk yang cocok.'));
+      listBox.append(h('div', { class: 'small muted', style: 'margin-top:6px' }, 'Tidak ada metode produk yang cocok.'));
       return;
     }
     listBox.append(h('div', { class: 'stddb-list' },
@@ -5313,44 +5330,44 @@ function buildMethodDbCard(){
     ));
   }
 
-  const linkInp = h('input', {
-    type: 'text',
-    value: getMethodDbId() ? `https://docs.google.com/spreadsheets/d/${getMethodDbId()}/edit` : '',
-    placeholder: 'Tempel URL Google Spreadsheet Database Master Metode Produk…',
-    style: 'font-family:monospace;font-size:11.5px'
-  });
-  const settings = h('details', { style: 'margin-top:8px' },
-    h('summary', { class: 'small muted', style: 'cursor:pointer' }, 'Atur / buat link spreadsheet Database Master Metode Produk'),
-    h('div', { class: 'grid', style: 'grid-template-columns:1fr;margin-top:6px' },
-      h('label', { class: 'f' }, 'Link Spreadsheet Database Metode Produk', linkInp),
-      h('div', { class: 'row', style: 'flex-wrap:wrap' },
-        h('button', { type: 'button', class: 'btn small primary', onclick: () => {
-          const parsed = parseSheetIdFromInput(linkInp.value);
-          if (!parsed){ alert('URL atau ID spreadsheet tidak valid.'); return; }
-          try { setMethodDbId(parsed); loadMethodDb(true); }
-          catch(e){ alert(e.message); }
-        } }, 'Hubungkan Link'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => createMethodDbSheet() }, '＋ Buat Spreadsheet Baru di Andev-Studio'),
-        getMethodDbId() ? h('button', { type: 'button', class: 'btn small', onclick: () => { setMethodDbId(''); renderParams(); } }, 'Putuskan Link') : null
+  let settings = null;
+  if (S._methodDbSettingsOpen){
+    const linkInp = h('input', {
+      type: 'text',
+      value: getMethodDbId() ? `https://docs.google.com/spreadsheets/d/${getMethodDbId()}/edit` : '',
+      placeholder: 'Tempel URL Google Spreadsheet Database Master Metode Produk…',
+      style: 'font-family:monospace;font-size:11.5px'
+    });
+    settings = h('div', { style: 'margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)' },
+      h('div', { class: 'grid', style: 'grid-template-columns:1fr' },
+        h('label', { class: 'f' }, 'Link Spreadsheet Database Metode Produk', linkInp),
+        h('div', { class: 'row', style: 'flex-wrap:wrap' },
+          h('button', { type: 'button', class: 'btn small primary', onclick: () => {
+            const parsed = parseSheetIdFromInput(linkInp.value);
+            if (!parsed){ alert('URL atau ID spreadsheet tidak valid.'); return; }
+            try { setMethodDbId(parsed); S._methodDbSettingsOpen = false; loadMethodDb(true); }
+            catch(e){ alert(e.message); }
+          } }, 'Hubungkan Link'),
+          h('button', { type: 'button', class: 'btn small', onclick: () => createMethodDbSheet() }, '＋ Buat Spreadsheet Baru di Andev-Studio'),
+          getMethodDbId() ? h('button', { type: 'button', class: 'btn small', onclick: () => { setMethodDbId(''); S._methodDbSettingsOpen = false; renderParams(); } }, 'Putuskan Link') : null
+        )
       )
-    )
-  );
+    );
+  }
 
-  const card = h('div', { class: 'card review-card is-crit mdb-card' },
-    h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:8px' },
-      h('div', { class: 'mhead-title' },
-        h('span', { class: 'sec-chip crt' }, 'DATABASE'),
-        h('h2', { style: 'margin:0' }, 'Database Master Metode Produk'),
-        S.params._loadedMethodName ? h('span', { class: 'badge ok small' }, `✓ Aktif: ${S.params._loadedMethodName}`) : null,
-        statusEl,
-        openLinkSlot
-      ),
-      h('div', { class: 'row', style: 'gap:6px' },
-        h('button', { type: 'button', class: 'btn small primary', onclick: () => saveCurrentMethodToDb() }, 'Simpan Metode Ini'),
-        h('button', { type: 'button', class: 'btn small', title: 'Muat ulang daftar metode dari Google Sheets', onclick: () => loadMethodDb(true) }, '↻ Muat Ulang')
+  const card = h('div', { class: 'card mdb-card', style: 'padding:10px 14px;margin-bottom:10px' },
+    h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center' },
+      h('span', { class: 'sec-chip crt' }, 'METODE'),
+      searchInp,
+      S.params._loadedMethodName ? h('span', { class: 'badge ok small' }, `✓ ${S.params._loadedMethodName}`) : null,
+      statusEl,
+      openLinkSlot,
+      h('div', { class: 'row', style: 'gap:5px' },
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => saveCurrentMethodToDb() }, 'Simpan Metode'),
+        h('button', { type: 'button', class: 'btn small p3-icon-btn', title: 'Muat ulang database metode', onclick: () => loadMethodDb(true) }, '↻'),
+        h('button', { type: 'button', class: 'btn small p3-icon-btn', title: 'Pengaturan link Database Metode', onclick: () => { S._methodDbSettingsOpen = !S._methodDbSettingsOpen; renderParams(); } }, '⚙')
       )
     ),
-    h('div', { class: 'row' }, searchInp),
     noticeBox,
     listBox,
     settings
@@ -5373,33 +5390,42 @@ function resetAllParams(){
 }
 
 function makeBoundInput(obj, key, label, opts = {}){
+  const isReq = Boolean(opts.required);
+  const checkValid = opts.validate
+    ? (v => Boolean(opts.validate(v)))
+    : (v => opts.numeric ? (isFinite(toNum(v)) && toNum(v) > 0) : Boolean(String(v || '').trim()));
+  const initMiss = isReq && !checkValid(obj[key]);
   const inp = h('input', {
     type: opts.type || 'text',
     inputmode: opts.numeric ? 'decimal' : undefined,
     placeholder: opts.placeholder || '',
+    class: initMiss ? 'miss' : undefined,
     value: obj[key] ?? '',
     oninput: e => {
       obj[key] = e.target.value;
+      if (isReq) inp.classList.toggle('miss', !checkValid(e.target.value));
       if (opts.onUpdate) opts.onUpdate(e.target.value, inp);
+      if (typeof window._refreshP3Focus === 'function') window._refreshP3Focus();
     }
   });
-  return h('label', { class: 'f' }, label, inp, opts.hintEl || null);
+  const lblNode = isReq ? h('span', null, label, h('span', { class: 'p3-req-star' }, '*')) : label;
+  return h('label', { class: 'f' }, lblNode, inp, opts.hintEl || null);
 }
 
-function makeDilutionInput(obj, key, label, placeholder){
+function makeDilutionInput(obj, key, label, placeholder, opts = {}){
   const hint = h('div', { class: 'expr-hint' });
   const refreshHint = (raw) => {
     const str = String(raw || '').trim();
     if (!str){ hint.textContent = ''; hint.className = 'expr-hint'; return; }
     const res = parseDilutionExpr(str);
-    if (!res.valid){
-      hint.textContent = 'Ekspresi tidak valid (gunakan angka > 0 atau rumus mis. 10*10/1)';
+    if (!res.valid || res.value <= 0){
+      hint.textContent = 'Rumus tidak valid';
       hint.className = 'expr-hint is-err';
     } else if (res.isFormula){
-      hint.textContent = `= ${fmt(res.value, 2)} (rumus aktif ${res.formulaStr})`;
+      hint.textContent = `= ${fmtSmartNum(res.value, 2)} (${res.formulaStr})`;
       hint.className = 'expr-hint';
     } else {
-      hint.textContent = `Faktor = ${fmt(res.value, 2)}`;
+      hint.textContent = '';
       hint.className = 'expr-hint';
     }
   };
@@ -5407,6 +5433,8 @@ function makeDilutionInput(obj, key, label, placeholder){
   return makeBoundInput(obj, key, label, {
     placeholder,
     hintEl: hint,
+    required: opts.required,
+    validate: v => { const r = parseDilutionExpr(v); return r.valid && r.value > 0; },
     onUpdate: val => refreshHint(val)
   });
 }
@@ -5418,51 +5446,103 @@ function renderParams(){
   if (!S.model) S.model = buildAssayModel();
   const model = S.model;
   const p = S.params;
-  const isUv = /uv|spektro/i.test(p.instrument || '');
   const mode = getDosageMode(p);
   const dCfg = dosageCfg(mode);
   const isPowder = mode === 'powder';
 
-  // KARTU 0: Database Master Metode Produk (Auto-Fill & Simpan ke Google Sheets)
+  // KARTU 0: Bar Pencarian Database Master Metode Produk (1 baris ringkas)
   box.append(buildMethodDbCard());
 
-  // Strip Status Kelengkapan Langkah 3 (1 baris ringkas agar langsung tahu bagian mana yang belum diisi)
-  const idReady = Boolean(String(p.sampleName || '').trim() && isFinite(toNum(p.stdPotency)) && toNum(p.stdPotency) > 0);
-  const firstStd = model.stdSets[0];
-  const firstSp = firstStd ? getStdParamObj(firstStd.id) : { ws: '', ds: '' };
-  const calcReady = Boolean(
-    isFinite(toNum(p.labelClaim)) && toNum(p.labelClaim) > 0 &&
-    isFinite(toNum(firstSp.ws)) && toNum(firstSp.ws) > 0 &&
-    parseDilutionExpr(firstSp.ds).valid && parseDilutionExpr(firstSp.ds).value > 0
-  );
-  let missingQtyCnt = 0;
-  (model.groups || []).forEach(g => g.points.forEach(pt => {
-    if (isPowder){
-      const aw = toNum(getPointParamObj(pt.id).avgWt);
-      if (!isFinite(aw) || aw <= 0) missingQtyCnt++;
-    }
-    pt.reps.forEach(rp => {
-      const q = getRepQty(rp.rowKey, mode);
-      if (!isFinite(q.value) || q.value <= 0) missingQtyCnt++;
+  // Strip Fokus Interaktif (lompat ke bagian / kolom wajib yang masih kosong)
+  const computeFocusState = () => {
+    const idReady = Boolean(String(p.sampleName || '').trim() && isFinite(toNum(p.stdPotency)) && toNum(p.stdPotency) > 0);
+    const stdAllReady = model.stdSets.length > 0 && model.stdSets.every(s => {
+      const sp = getStdParamObj(s.id);
+      const dp = parseDilutionExpr(sp.ds);
+      return isFinite(toNum(sp.ws)) && toNum(sp.ws) > 0 && dp.valid && dp.value > 0;
     });
-  }));
-  const wtReady = (model.groups || []).length > 0 && missingQtyCnt === 0;
+    const duDefParsed = parseDilutionExpr(p.defaultDu);
+    const modeQtyOk = mode === 'unit'
+      ? (isFinite(toNum(p.defaultUnits)) && toNum(p.defaultUnits) > 0)
+      : (mode === 'liquid' ? (isFinite(toNum(p.defaultVu)) && toNum(p.defaultVu) > 0) : true);
+    const calcReady = Boolean(
+      isFinite(toNum(p.labelClaim)) && toNum(p.labelClaim) > 0 &&
+      stdAllReady && duDefParsed.valid && duDefParsed.value > 0 && modeQtyOk
+    );
+    let missingQtyCnt = 0;
+    (model.groups || []).forEach(g => g.points.forEach(pt => {
+      if (isPowder){
+        const aw = toNum(getPointParamObj(pt.id).avgWt);
+        if (!isFinite(aw) || aw <= 0) missingQtyCnt++;
+      }
+      pt.reps.forEach(rp => {
+        const q = getRepQty(rp.rowKey, mode);
+        if (!isFinite(q.value) || q.value <= 0) missingQtyCnt++;
+      });
+    }));
+    const wtReady = (model.groups || []).length > 0 && missingQtyCnt === 0;
+    const domMiss = box.querySelectorAll ? box.querySelectorAll('input.miss').length : 0;
+    const hiddenIdMiss = S._idCollapsed
+      ? ((!String(p.sampleName || '').trim() ? 1 : 0) + (!(isFinite(toNum(p.stdPotency)) && toNum(p.stdPotency) > 0) ? 1 : 0))
+      : 0;
+    return { idReady, calcReady, wtReady, missingQtyCnt, missTotal: domMiss + hiddenIdMiss };
+  };
+
+  const scrollToSec = id => document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  const chip1 = h('button', { type: 'button', class: 'p3-focus-chip', onclick: () => scrollToSec('p3Sec1') });
+  const chip2 = h('button', { type: 'button', class: 'p3-focus-chip', onclick: () => scrollToSec('p3Sec2') });
+  const chip3 = h('button', { type: 'button', class: 'p3-focus-chip', onclick: () => scrollToSec('p3Sec3') });
   const sstCntNow = ensureSstRules(p).length;
+  const chip4 = h('button', { type: 'button', class: 'p3-focus-chip', onclick: () => scrollToSec('p3Sec4') },
+    `4. ${sstCntNow} SST · ${p.specMin || '90.0'}–${p.specMax || '110.0'}%`);
+  const jumpSlot = h('div');
+  const idBadgeEl = h('span', { class: 'badge small' });
+  const calcBadgeEl = h('span', { class: 'badge small' });
+
+  const updateFocusBar = () => {
+    const st = computeFocusState();
+    chip1.className = 'p3-focus-chip ' + (st.idReady ? 'is-ok' : 'is-warn');
+    chip1.textContent = st.idReady ? '✓ 1. Identitas & P%' : '1. Identitas & P%';
+    chip2.className = 'p3-focus-chip ' + (st.calcReady ? 'is-ok' : 'is-warn');
+    chip2.textContent = st.calcReady ? '✓ 2. L, Ws, Ds, Du' : '2. L, Ws, Ds, Du';
+    chip3.className = 'p3-focus-chip ' + (st.wtReady ? 'is-ok' : 'is-warn');
+    chip3.textContent = st.wtReady ? '✓ 3. Penimbangan' : `3. Penimbangan (${st.missingQtyCnt})`;
+
+    idBadgeEl.className = 'badge small ' + (st.idReady ? 'ok' : 'warn');
+    idBadgeEl.textContent = st.idReady ? '✓ Lengkap' : 'Lengkapi Nama / P%';
+    calcBadgeEl.className = 'badge small ' + (st.calcReady ? 'ok' : 'warn');
+    calcBadgeEl.textContent = st.calcReady ? '✓ Lengkap' : 'Lengkapi L / Ws / Ds';
+
+    jumpSlot.innerHTML = '';
+    if (st.missTotal > 0){
+      jumpSlot.append(h('button', {
+        type: 'button', class: 'btn small primary',
+        onclick: () => {
+          if (S._idCollapsed && !st.idReady){
+            S._idCollapsed = false;
+            renderParams();
+          }
+          const firstMiss = box.querySelector('input.miss');
+          if (firstMiss){
+            firstMiss.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            firstMiss.focus?.();
+          }
+        }
+      }, `Isi Kolom Kosong (${st.missTotal}) ↓`));
+    } else {
+      jumpSlot.append(h('span', { class: 'badge small ok' }, '✓ Siap ke Langkah 4'));
+    }
+  };
+  window._refreshP3Focus = updateFocusBar;
 
   box.append(
     h('div', { class: 'p3-status-strip' },
-      h('div', { class: 'p3-status-items' },
-        h('span', { class: 'small muted', style: 'font-weight:600;margin-right:2px' }, 'Kelengkapan:'),
-        h('span', { class: 'badge small ' + (idReady ? 'ok' : 'warn') }, idReady ? '✓ 1. Identitas & P%' : '1. Lengkapi Nama / P%'),
-        h('span', { class: 'badge small ' + (calcReady ? 'ok' : 'warn') }, calcReady ? '✓ 2. L, Ws & Ds' : '2. Lengkapi L / Ws / Ds'),
-        h('span', { class: 'badge small ' + (wtReady ? 'ok' : 'warn') }, wtReady ? '✓ 3. Penimbangan' : `3. ${missingQtyCnt} input bobot belum diisi`),
-        h('span', { class: 'badge small info' }, `4. ${sstCntNow} syarat SST · ${p.specMin || '90.0'}–${p.specMax || '110.0'}%`)
-      ),
-      h('span', { class: 'small muted' }, idReady && calcReady && wtReady ? 'Siap lanjut ke Langkah 4 →' : 'Isi kolom bertanda merah/kuning')
+      h('div', { class: 'p3-status-items' }, chip1, chip2, chip3, chip4),
+      jumpSlot
     )
   );
 
-  // KARTU 1: Identitas Analisa, Informasi Standar & Informasi Sampel (Persis Baris 6-15 Master Template)
+  // KARTU 1: Identitas & Standar (Core Fields Terlihat, Metadata Pelengkap Terlipat)
   const idSummaryBits = [
     p.sampleName || 'Produk belum diisi',
     p.sampleBatch ? `Batch ${p.sampleBatch}` : null,
@@ -5471,102 +5551,118 @@ function renderParams(){
     p.instrument || 'HPLC'
   ].filter(Boolean);
 
-  const cardIdentity = h('div', { class: 'card review-card is-std p3-compact-form' },
+  const extraChips = [
+    p.instrument && p.instrument !== 'HPLC' ? p.instrument : null,
+    p.stdBasis === 'anhydrous basis' ? 'Anhydrous basis' : null,
+    p.useMr ? 'Koreksi Mr' : null,
+    p.stdEd ? `ED Std: ${p.stdEd}` : null,
+    p.sampleEd ? `ED Smp: ${p.sampleEd}` : null,
+    p.methodRef || null
+  ].filter(Boolean);
+
+  const cardIdentity = h('div', { id: 'p3Sec1', class: 'card review-card is-std p3-compact-form' },
     h('div', { class: 'mhead', style: 'margin-bottom:' + (S._idCollapsed ? '6px' : '10px') },
       h('div', { class: 'mhead-title' },
-        h('span', { class: 'sec-chip std' }, 'IDENTITAS'),
-        h('h2', { style: 'margin:0' }, '1. Identitas Laporan, Standar & Sampel')
+        h('span', { class: 'sec-chip std' }, '1'),
+        h('h2', { style: 'margin:0' }, 'Identitas & Standar')
       ),
       h('div', { class: 'mhead-meta' },
-        h('span', { class: 'badge small ' + (idReady ? 'ok' : 'warn') }, idReady ? '✓ Lengkap' : 'Perlu P% / Nama'),
+        idBadgeEl,
         h('button', {
           type: 'button', class: 'btn small',
           onclick: () => { S._idCollapsed = !S._idCollapsed; renderParams(); }
-        }, S._idCollapsed ? 'Buka Detail ▾' : 'Lipat ▴')
+        }, S._idCollapsed ? 'Buka ▾' : 'Lipat ▴')
       )
     ),
     S._idCollapsed ? h('div', { class: 'pd-bar' },
       h('div', { class: 'pd-chips' }, idSummaryBits.map(t => h('span', { class: 'badge info small' }, t))),
       h('span', { class: 'small muted' }, `${p.analysisDate || '–'} · ${p.scientist || '–'}`)
     ) : h('div', null,
-      h('div', { class: 'grid', style: 'margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))' },
-        makeBoundInput(p, 'analysisDate', 'Tanggal Analisa', { placeholder: 'Misal: 08 September 2026' }),
-        makeBoundInput(p, 'scientist', 'Scientist AD', { placeholder: 'Nama Analis / Scientist' }),
-        h('label', { class: 'f' }, 'Instrumen Analisis',
-          h('select', {
-            onchange: e => {
-              p.instrument = e.target.value;
-              if (/uv/i.test(p.instrument)){ p.useTailCrit = false; p.usePlatesCrit = false; }
-              else { p.useTailCrit = true; p.usePlatesCrit = true; }
-              renderParams();
-            }
-          },
-            ['HPLC', 'UHPLC', 'Spektrofotometer UV-Vis'].map(opt => h('option', { value: opt, selected: p.instrument === opt }, opt))
-          )
-        ),
-        makeBoundInput(p, 'methodRef', 'Referensi Metode (Opsional)', { placeholder: 'Misal: MA/AD/PJ/...' })
-      ),
       h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px' },
         // Kiri: Informasi Standar
         h('div', { class: 'role-card is-ref', style: 'padding:11px 13px' },
           h('div', { class: 'mhead', style: 'margin-bottom:8px' },
-            h('h3', { style: 'margin:0' }, `Informasi Standar${p.stdSource === 'RS' ? ' (RS)' : (p.stdSource === 'WS' ? ' (WS)' : ' (RS / WS)')}`),
+            h('h3', { style: 'margin:0' }, `Standar${p.stdSource ? ' · ' + p.stdSource : ' · RS / WS'}`),
             p.stdLsa ? h('span', { class: 'badge ref small' }, p.stdLsa) : null
           ),
           buildStdDbPicker(),
-          h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr))' },
-            makeBoundInput(p, 'stdName', 'Nama Standar (Zat Aktif)', { placeholder: 'Nama baku pembanding' }),
-            makeBoundInput(p, 'stdLsa', 'No. LSA / Batch / Lot', { placeholder: 'Nomor kontrol / lot standar' }),
-            makeBoundInput(p, 'stdPotency', p.stdSource === 'WS' ? 'Potensi Standar — P (%) · AS IS' : 'Potensi Standar — P (%)', { numeric: true, placeholder: p.stdSource === 'RS' ? 'Isi dari CoA RS' : 'Misal: 99,32' }),
-            h('label', { class: 'f' }, 'Basis Potensi Sertifikat',
-              h('select', {
-                onchange: e => { p.stdBasis = e.target.value; renderParams(); }
-              },
-                h('option', { value: 'as is basis', selected: p.stdBasis === 'as is basis' }, 'As is basis (langsung pakai P)'),
-                h('option', { value: 'anhydrous basis', selected: p.stdBasis === 'anhydrous basis' }, 'Anhydrous / Dried basis (koreksi KA)')
-              )
-            ),
-            p.stdBasis === 'anhydrous basis'
-              ? makeBoundInput(p, 'stdWaterContent', 'Kadar Air / LOD Standar (%)', { numeric: true, placeholder: 'Misal: 0,45' })
-              : null,
-            makeBoundInput(p, 'stdEd', 'Expired / Retest Date', { placeholder: 'Misal: Mei 2028' }),
-            makeBoundInput(p, 'stdManufacturer', 'Manufacturer Standar', { placeholder: 'Pabrik pembuat WS' })
-          ),
-          h('div', { style: 'margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)' },
-            h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:11.5px;cursor:pointer' },
-              h('input', { type: 'checkbox', checked: p.useMr, onchange: e => { p.useMr = e.target.checked; renderParams(); } }),
-              h('span', null, 'Gunakan Koreksi Bobot Molekul (Mr Basa / Mr Garam WS)')
-            ),
-            p.useMr ? h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr;margin-top:7px' },
-              makeBoundInput(p, 'mrActive', 'Mr Zat Aktif (Klaim Label)', { numeric: true, placeholder: 'Misal: 400,5' }),
-              makeBoundInput(p, 'mrWs', 'Mr Baku Kerja (Bentuk Garam)', { numeric: true, placeholder: 'Misal: 436,9' })
-            ) : null
+          h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(160px,1fr))' },
+            makeBoundInput(p, 'stdName', 'Nama Standar', { placeholder: 'Nama zat aktif' }),
+            makeBoundInput(p, 'stdLsa', 'No. LSA / Lot', { placeholder: 'No. LSA / Lot' }),
+            makeBoundInput(p, 'stdPotency', p.stdSource === 'WS' ? 'Potensi P (%) · AS IS' : 'Potensi P (%)', { numeric: true, required: true, placeholder: 'Misal: 99,32' })
           )
         ),
-        // Kanan: Informasi Sampel
+        // Kanan: Informasi Sampel & Analisa
         h('div', { class: 'role-card is-test', style: 'padding:11px 13px' },
           h('div', { class: 'mhead', style: 'margin-bottom:8px' },
-            h('h3', { style: 'margin:0' }, 'Informasi Sampel Produk'),
+            h('h3', { style: 'margin:0' }, 'Sampel & Analisa'),
             p.sampleBatch ? h('span', { class: 'badge test small' }, p.sampleBatch) : null
           ),
-          h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr))' },
-            makeBoundInput(p, 'sampleName', 'Nama Produk / Sampel', { placeholder: 'Nama produk & kekuatan' }),
-            makeBoundInput(p, 'sampleBatch', 'Batch No.', { placeholder: 'Nomor bets / kode trial' }),
-            makeBoundInput(p, 'sampleMfgDate', 'Manufacturing Date', { placeholder: 'Bulan Tahun pembuatan' }),
-            makeBoundInput(p, 'sampleEd', 'Expired Date', { placeholder: 'Bulan Tahun kedaluwarsa' }),
-            makeBoundInput(p, 'sampleManufacturer', 'Manufacturer Sampel', { placeholder: 'PT. Pharos Indonesia / PML' }),
-            makeBoundInput(p, 'projectName', 'Nama Proyek (untuk Cover)', { placeholder: 'New Product Development' })
+          h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(160px,1fr))' },
+            makeBoundInput(p, 'sampleName', 'Nama Produk', { required: true, placeholder: 'Nama produk & kekuatan' }),
+            makeBoundInput(p, 'sampleBatch', 'Batch No.', { placeholder: 'Nomor bets / trial' }),
+            makeBoundInput(p, 'analysisDate', 'Tanggal Analisa', { placeholder: '08 September 2026' }),
+            makeBoundInput(p, 'scientist', 'Scientist AD', { placeholder: 'Nama Scientist AD' })
           )
         )
-      )
+      ),
+      h('div', { class: 'p3-extra-bar' },
+        h('div', { class: 'pd-chips' },
+          extraChips.length
+            ? extraChips.map(t => h('span', { class: 'badge info small' }, t))
+            : h('span', { class: 'small muted' }, `Instrumen: ${p.instrument || 'HPLC'} · As is basis`)
+        ),
+        h('button', {
+          type: 'button', class: 'btn small',
+          onclick: () => { S._idExtraOpen = !S._idExtraOpen; renderParams(); }
+        }, S._idExtraOpen ? 'Sembunyikan Detail ▴' : '+ Detail Laporan (ED, Mfg, Manufacturer, Basis/Mr) ▾')
+      ),
+      S._idExtraOpen ? h('div', { style: 'margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)' },
+        h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr))' },
+          h('label', { class: 'f' }, 'Instrumen Analisis',
+            h('select', {
+              onchange: e => {
+                p.instrument = e.target.value;
+                if (/uv/i.test(p.instrument)){ p.useTailCrit = false; p.usePlatesCrit = false; }
+                else { p.useTailCrit = true; p.usePlatesCrit = true; }
+                renderParams();
+              }
+            }, ['HPLC', 'UHPLC', 'Spektrofotometer UV-Vis'].map(opt => h('option', { value: opt, selected: p.instrument === opt }, opt)))
+          ),
+          makeBoundInput(p, 'methodRef', 'Referensi Metode', { placeholder: 'MA/AD/PJ/...' }),
+          h('label', { class: 'f' }, 'Basis Potensi',
+            h('select', { onchange: e => { p.stdBasis = e.target.value; renderParams(); } },
+              h('option', { value: 'as is basis', selected: p.stdBasis === 'as is basis' }, 'As is basis'),
+              h('option', { value: 'anhydrous basis', selected: p.stdBasis === 'anhydrous basis' }, 'Anhydrous / Dried basis')
+            )
+          ),
+          p.stdBasis === 'anhydrous basis' ? makeBoundInput(p, 'stdWaterContent', 'Kadar Air (%)', { numeric: true, placeholder: 'Misal: 0,45' }) : null,
+          makeBoundInput(p, 'stdEd', 'ED Standar', { placeholder: 'Mei 2028' }),
+          makeBoundInput(p, 'stdManufacturer', 'Manufacturer Standar', { placeholder: 'Pabrik pembuat WS' }),
+          makeBoundInput(p, 'sampleMfgDate', 'Mfg Date Sampel', { placeholder: 'Bulan Tahun' }),
+          makeBoundInput(p, 'sampleEd', 'ED Sampel', { placeholder: 'Bulan Tahun' }),
+          makeBoundInput(p, 'sampleManufacturer', 'Manufacturer Sampel', { placeholder: 'PT. Pharos Indonesia' }),
+          makeBoundInput(p, 'projectName', 'Nama Proyek (Cover)', { placeholder: 'New Product Development' })
+        ),
+        h('div', { style: 'margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)' },
+          h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:11.5px;cursor:pointer' },
+            h('input', { type: 'checkbox', checked: p.useMr, onchange: e => { p.useMr = e.target.checked; renderParams(); } }),
+            h('span', null, 'Koreksi Bobot Molekul (Mr Basa / Mr Garam WS)')
+          ),
+          p.useMr ? h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr;margin-top:7px' },
+            makeBoundInput(p, 'mrActive', 'Mr Zat Aktif', { numeric: true, placeholder: '400,5' }),
+            makeBoundInput(p, 'mrWs', 'Mr Baku Kerja', { numeric: true, placeholder: '436,9' })
+          ) : null
+        )
+      ) : null
     )
   );
   box.append(cardIdentity);
 
-  // KARTU 2: Parameter Larutan Standar (Ws, Ds) & Parameter Umum Sediaan (L, Du, Mode) — 2 Kolom Sejajar
+  // KARTU 2: Parameter Hitung & Larutan Standar (Ws, Ds, L, Du)
   const stdBox = h('div', { style: 'display:flex;flex-direction:column;gap:8px' });
   if (!model.stdSets.length){
-    stdBox.append(h('div', { class: 'banner warn', style: 'margin:0' }, 'Belum ada Larutan Standar pada Langkah 2.'));
+    stdBox.append(h('div', { class: 'banner warn', style: 'margin:0' }, 'Belum ada Larutan Standar di Langkah 2.'));
   } else {
     model.stdSets.forEach((s, idx) => {
       const sp = getStdParamObj(s.id);
@@ -5574,9 +5670,9 @@ function renderParams(){
         h('div', { class: 'point-box', style: 'margin-top:0' },
           h('div', { class: 'point-head', style: 'margin-bottom:6px;padding-bottom:5px' },
             h('div', { class: 'row', style: 'gap:6px' },
-              h('span', { class: 'badge info small' }, `*STANDAR`),
+              h('span', { class: 'badge info small' }, '*STANDAR'),
               h('b', { style: 'font-size:12px' }, s.name),
-              h('span', { class: 'small muted' }, `(${s.stdRows.length} inj · Mean ${fmt(mean(fin(s.stdRows.map(r => toNum(r.area)))), 4)})`)
+              h('span', { class: 'small muted' }, `(${s.stdRows.length} inj)`)
             ),
             model.stdSets.length > 1 && idx === 0 ? h('button', {
               type: 'button', class: 'link small',
@@ -5586,44 +5682,50 @@ function renderParams(){
                 });
                 renderParams();
               }
-            }, 'Samakan ke semua standar') : null
+            }, 'Samakan ke semua') : null
           ),
-          h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(160px,1fr))' },
-            makeBoundInput(sp, 'ws', 'Ws — Bobot Standar (mg)', { numeric: true, placeholder: 'Bobot Ws (mg)' }),
-            makeDilutionInput(sp, 'ds', 'Ds — Pengenceran Standar', 'Contoh: 100 atau 10*10/1')
+          h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' },
+            makeBoundInput(sp, 'ws', 'Ws (mg)', { numeric: true, required: true, placeholder: 'Bobot Ws' }),
+            makeDilutionInput(sp, 'ds', 'Ds', '100 atau 10*10/1', { required: true })
           )
         )
       );
     });
   }
 
-  const cardCalcCommon = h('div', { class: 'card review-card is-uks p3-compact-form' },
+  const modeOpts = [
+    { v: 'powder', lbl: 'Padat Tergerus' },
+    { v: 'unit', lbl: 'Unit Utuh' },
+    { v: 'liquid', lbl: 'Cairan' }
+  ];
+
+  const cardCalcCommon = h('div', { id: 'p3Sec2', class: 'card review-card is-uks p3-compact-form' },
     h('div', { class: 'mhead', style: 'margin-bottom:10px' },
       h('div', { class: 'mhead-title' },
-        h('span', { class: 'sec-chip uks' }, 'PERHITUNGAN'),
-        h('h2', { style: 'margin:0' }, '2. Parameter Perhitungan & Larutan Standar (Ws, Ds, L, Du)')
+        h('span', { class: 'sec-chip uks' }, '2'),
+        h('h2', { style: 'margin:0' }, 'Parameter Hitung & Standar')
       ),
       h('div', { class: 'mhead-meta' },
-        h('span', null, 'Mendukung rumus labu/pipet mis. 10*10/1'),
-        h('span', { class: 'badge small ' + (calcReady ? 'ok' : 'warn') }, calcReady ? '✓ Lengkap' : 'Lengkapi Ws/Ds/L')
+        calcBadgeEl
       )
     ),
     h('div', { class: 'p3-calc-split' },
-      h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(185px,1fr))' },
-        h('label', { class: 'f', style: 'grid-column:1 / -1' }, 'Mode Perhitungan Sediaan',
-          h('select', {
-            onchange: e => { p.dosageMode = e.target.value; renderParams(); }
-          },
-            h('option', { value: 'powder', selected: mode === 'powder' }, 'Sediaan Padat Tergerus — Pakai Avg. Wt & Wu (Master Template)'),
-            h('option', { value: 'unit', selected: mode === 'unit' }, 'Sediaan Unit Utuh (Tanpa Digerus) — Pakai N Unit, Tanpa Wu & Avg. Wt'),
-            h('option', { value: 'liquid', selected: mode === 'liquid' }, 'Sediaan Cair — Pakai Volume Pipet Vu (mL) & L (mg/mL)')
+      h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' },
+        h('div', { style: 'grid-column:1 / -1' },
+          h('div', { style: 'font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:2px' }, 'Mode Sediaan'),
+          h('div', { class: 'p3-mode-seg' },
+            modeOpts.map(mo => h('button', {
+              type: 'button',
+              class: mode === mo.v ? 'on' : '',
+              onclick: () => { if (p.dosageMode !== mo.v){ p.dosageMode = mo.v; renderParams(); } }
+            }, mo.lbl))
           )
         ),
-        makeBoundInput(p, 'labelClaim', `L — Klaim Label (${dCfg.lUnit})`, { numeric: true, placeholder: mode === 'liquid' ? 'Misal: 5 (mg/mL)' : 'Misal: 25' }),
-        makeDilutionInput(p, 'defaultDu', 'Du — Pengenceran Sampel Default', 'Contoh: 100 atau 20/5*50'),
+        makeBoundInput(p, 'labelClaim', `L — Klaim (${dCfg.lUnit})`, { numeric: true, required: true, placeholder: mode === 'liquid' ? '5 (mg/mL)' : 'Misal: 25' }),
+        makeDilutionInput(p, 'defaultDu', 'Du Default', '100 atau 20/5*50', { required: true }),
         mode === 'unit'
-          ? makeBoundInput(p, 'defaultUnits', 'N Default — Jumlah Unit Utuh', {
-              numeric: true, placeholder: 'Default: 1',
+          ? makeBoundInput(p, 'defaultUnits', 'N Default (unit)', {
+              numeric: true, required: true, placeholder: '1',
               onUpdate: () => {
                 document.querySelectorAll('input[data-repqty-mode="unit"]').forEach(el => {
                   const rk = el.getAttribute('data-rowkey');
@@ -5635,8 +5737,8 @@ function renderParams(){
             })
           : null,
         mode === 'liquid'
-          ? makeBoundInput(p, 'defaultVu', 'Vu Default — Volume Dipipet (mL)', {
-              numeric: true, placeholder: 'Misal: 5,0',
+          ? makeBoundInput(p, 'defaultVu', 'Vu Default (mL)', {
+              numeric: true, required: true, placeholder: 'Misal: 5,0',
               onUpdate: () => {
                 document.querySelectorAll('input[data-repqty-mode="liquid"]').forEach(el => {
                   const rk = el.getAttribute('data-rowkey');
@@ -5653,37 +5755,34 @@ function renderParams(){
   );
   box.append(cardCalcCommon);
 
-  // KARTU 3: Preparasi & Kuantitas Sampel sesuai Mode Sediaan
+  // KARTU 3: Penimbangan / Kuantitas Sampel sesuai Mode Sediaan
   const cardTitle3 = isPowder
-    ? '3. Bobot Rata-Rata (Avg. Wt) & Penimbangan Sampel (Wu)'
-    : (mode === 'unit'
-        ? '3. Preparasi Sediaan Unit Utuh (Tanpa Digerus — Tanpa Wu & Avg. Wt)'
-        : '3. Preparasi Sediaan Cair (Volume Sampel Dipipet Vu)');
+    ? '3. Penimbangan Sampel (Avg. Wt & Wu)'
+    : (mode === 'unit' ? '3. Kuantitas Unit Utuh (N)' : '3. Volume Sampel (Vu)');
   const formulaNote3 = isPowder
     ? '%Kadar = (Au / As) × (Ws / Wu) × (Du / Ds) × (Avg.Wt / L) × P'
     : (mode === 'unit'
         ? '%Kadar = (Au / As) × (Ws / Ds) × (Du / (N × L)) × P'
         : '%Kadar = (Au / As) × (Ws / Ds) × (Du / (Vu × L)) × P  [L: mg/mL]');
-  const pasteBtnLabel = isPowder ? 'Tempel Wu dari Clipboard' : (mode === 'unit' ? 'Tempel N dari Clipboard' : 'Tempel Vu dari Clipboard');
 
-  const cardWeights = h('div', { class: 'card review-card is-sample p3-compact-form' },
+  const cardWeights = h('div', { id: 'p3Sec3', class: 'card review-card is-sample p3-compact-form' },
     h('div', { class: 'mhead', style: 'margin-bottom:8px' },
       h('div', { class: 'mhead-title' },
-        h('span', { class: 'sec-chip smp' }, 'PENIMBANGAN'),
+        h('span', { class: 'sec-chip smp' }, '3'),
         h('h2', { style: 'margin:0' }, cardTitle3)
       ),
       h('div', { class: 'mhead-meta' },
-        h('span', { class: 'p3-formula-pill' }, formulaNote3),
+        h('span', { class: 'badge small info', title: formulaNote3, style: 'cursor:help' }, '? Rumus'),
         model.groups.length ? h('button', {
           type: 'button', class: 'btn small',
           onclick: () => openPasteWeightsModal()
-        }, pasteBtnLabel) : null
+        }, 'Tempel dari Excel') : null
       )
     )
   );
 
   if (!model.groups.length){
-    cardWeights.append(h('div', { class: 'banner warn' }, 'Belum ada Kelompok Sampel pada Langkah 2.'));
+    cardWeights.append(h('div', { class: 'banner warn' }, 'Belum ada Kelompok Sampel di Langkah 2.'));
   } else {
     const qMap = repQtyMap(mode);
     model.groups.forEach(g => {
@@ -5694,7 +5793,7 @@ function renderParams(){
         h('div', { class: 'mhead', style: 'margin-bottom:8px' },
           h('div', { class: 'row' },
             h('span', { class: 'badge ' + (isCore ? 'test' : (isCoat ? 'ref' : 'info')) }, `*${g.name.toUpperCase()}`),
-            h('span', { class: 'small muted' }, noPts ? `${g.points[0].reps.length} replikat` : `${g.points.length} titik sampling`)
+            h('span', { class: 'small muted' }, noPts ? `${g.points[0].reps.length} rep` : `${g.points.length} titik`)
           ),
           isPowder && g.points.length > 1 ? h('button', {
             type: 'button', class: 'link small',
@@ -5704,7 +5803,7 @@ function renderParams(){
               g.points.forEach(pt => { getPointParamObj(pt.id).avgWt = firstAvg; });
               renderParams();
             }
-          }, 'Samakan Avg. Wt dari titik pertama ke seluruh titik grup ini') : null
+          }, 'Samakan Avg. Wt') : null
         )
       );
 
@@ -5713,13 +5812,8 @@ function renderParams(){
 
       g.points.forEach(pt => {
         const pp = getPointParamObj(pt.id);
-        const avgLabel = noPts ? 'Avg. Wt — Bobot Rata-Rata Sampel (mg)' : `Avg. Wt — Bobot Rata-Rata ${pt.name} (mg)`;
-        const duLabel = noPts
-          ? 'Du Khusus Kelompok Ini (kosongkan = ikut Du Default)'
-          : `Du Khusus ${pt.name} (kosongkan = ikut Du Default)`;
-        const copyRepLabel = isPowder
-          ? `Samakan Wu Replikat 1 ke semua replikat${noPts ? '' : ' titik ini'}`
-          : `Samakan ${mode === 'unit' ? 'N' : 'Vu'} Replikat 1 ke semua replikat${noPts ? '' : ' titik ini'}`;
+        const avgLabel = noPts ? 'Avg. Wt (mg)' : `Avg. Wt ${pt.name} (mg)`;
+        const duLabel = noPts ? 'Du Khusus' : `Du Khusus ${pt.name}`;
 
         const hasCustomDu = String(pp.du || '').trim() !== '';
         const hasCustomRepQty = pt.reps.some(rp => String(qMap[rp.rowKey] ?? '').trim() !== '');
@@ -5733,23 +5827,22 @@ function renderParams(){
           const duReady = isFinite(effDuVal) && effDuVal > 0;
           const allReady = qtyReady && duReady;
           const qtyTxt = mode === 'unit'
-            ? (qtyReady ? `N = ${p.defaultUnits} unit` : 'N belum diisi')
-            : (qtyReady ? `Vu = ${p.defaultVu} mL` : 'Vu Default belum diisi di Bagian 2');
-          const duTxt = duReady ? `Du = ${effDuRaw}` : 'Du Default belum diisi di Bagian 2';
-          const ptSummary = h('div', { class: 'point-box' },
+            ? (qtyReady ? `N = ${p.defaultUnits}` : 'N belum diisi')
+            : (qtyReady ? `Vu = ${p.defaultVu} mL` : 'Vu belum diisi');
+          const duTxt = duReady ? `Du = ${effDuRaw}` : 'Du belum diisi';
+          grpEl.append(h('div', { class: 'point-box' },
             h('div', { class: 'pd-bar' },
               h('div', { class: 'pd-chips' },
-                !noPts ? h('b', null, `Titik Sampling: ${pt.name}`) : null,
-                h('span', { class: 'badge small ' + (allReady ? 'ok' : 'warn') }, allReady ? '✓ Mengikuti Default' : 'Perlu Lengkapi Bagian 2'),
-                h('span', { class: 'small muted' }, `${pt.reps.length} replikat · ${qtyTxt} · ${duTxt}`)
+                !noPts ? h('b', null, pt.name) : null,
+                h('span', { class: 'badge small ' + (allReady ? 'ok' : 'warn') }, allReady ? '✓ Ikut Default' : 'Lengkapi Parameter 2'),
+                h('span', { class: 'small muted' }, `${pt.reps.length} rep · ${qtyTxt} · ${duTxt}`)
               ),
               h('button', {
                 type: 'button', class: 'btn small',
                 onclick: () => { S._expandPts[pt.id] = true; renderParams(); }
-              }, `Ubah ${mode === 'unit' ? 'N' : 'Vu'} / Du per replikat ▾`)
+              }, `Ubah ${mode === 'unit' ? 'N' : 'Vu'} / Du ▾`)
             )
-          );
-          grpEl.append(ptSummary);
+          ));
           return;
         }
 
@@ -5757,7 +5850,7 @@ function renderParams(){
 
         const ptEl = h('div', { class: 'point-box' },
           (!noPts || pt.reps.length > 1 || !isPowder) ? h('div', { class: 'point-head' },
-            h('b', { style: 'font-size:13px' }, noPts ? 'Replikat Sampel' : `Titik Sampling: ${pt.name}`),
+            h('b', { style: 'font-size:13px' }, noPts ? 'Replikat' : pt.name),
             h('div', { class: 'row', style: 'gap:10px' },
               isPowder && !showDuInput ? h('button', {
                 type: 'button', class: 'link small',
@@ -5774,28 +5867,26 @@ function renderParams(){
                   pt.reps.forEach(rp => { qMap[rp.rowKey] = w0; });
                   renderParams();
                 }
-              }, copyRepLabel) : null,
+              }, 'Samakan Rep 1') : null,
               !isPowder && !hasCustomDu && !hasCustomRepQty ? h('button', {
                 type: 'button', class: 'link small',
                 onclick: () => { S._expandPts[pt.id] = false; renderParams(); }
               }, 'Lipat ▴') : null
             )
           ) : null,
-          (isPowder || showDuInput) ? h('div', { class: 'grid', style: 'margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))' },
-            isPowder ? makeBoundInput(pp, 'avgWt', avgLabel, { numeric: true, placeholder: 'Misal: 198,54' }) : null,
+          (isPowder || showDuInput) ? h('div', { class: 'grid', style: 'margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))' },
+            isPowder ? makeBoundInput(pp, 'avgWt', avgLabel, { numeric: true, required: true, placeholder: '198,54' }) : null,
             showDuInput ? makeDilutionInput(pp, 'du', duLabel, p.defaultDu ? `Ikut Default (${p.defaultDu})` : 'Contoh: 100') : null
           ) : null,
           h('div', { class: 'tblwrap', style: 'margin:0' },
             h('table', { class: 'tbl tbl-compact' },
               h('thead', null, h('tr', null,
-                h('th', { class: 'ctr' }, 'Replikat'),
-                h('th', { class: 'lft' }, 'Nama Injeksi'),
-                h('th', null, 'Area Sampel'),
+                h('th', { class: 'ctr' }, 'Rep'),
+                h('th', { class: 'lft' }, 'Injeksi'),
+                h('th', null, 'Area'),
                 h('th', null, isPowder
-                  ? 'Wu — Bobot Sampel Ditimbang (mg)'
-                  : (mode === 'unit'
-                      ? 'N — Jumlah Unit Utuh (kosong = ikut N Default)'
-                      : 'Vu — Volume Sampel Dipipet (mL)'))
+                  ? h('span', null, 'Wu (mg)', h('span', { class: 'p3-req-star' }, '*'))
+                  : (mode === 'unit' ? 'N (unit)' : 'Vu (mL)'))
               )),
               h('tbody', null,
                 pt.reps.map(rp => {
@@ -5822,6 +5913,7 @@ function renderParams(){
                           qMap[rp.rowKey] = e.target.value;
                           const qUpd = getRepQty(rp.rowKey, mode);
                           e.target.classList.toggle('miss', !isFinite(qUpd.value) || qUpd.value <= 0);
+                          if (typeof window._refreshP3Focus === 'function') window._refreshP3Focus();
                         }
                       })
                     )
@@ -5839,26 +5931,10 @@ function renderParams(){
   }
   box.append(cardWeights);
 
-  // KARTU 4: Kriteria Penerimaan SST Dinamis & Spesifikasi Kadar (Progressive Disclosure + Rule Builder + Preset Cepat)
+  // KARTU 4: Kriteria SST & Spesifikasi (1 baris ringkas saat terlipat, Preset di dalam detail)
   const hasBracketing = (model.stdSets || []).some(s => (s.bsMidRows && s.bsMidRows.length) || (s.bsEndRows && s.bsEndRows.length));
   const sstRules = ensureSstRules(p);
   const uksCompounds = [...new Set((model.uksSets || []).map(u => u.compound).filter(Boolean))];
-
-  const fmtRuleChip = (r) => {
-    const m = SST_PARAM_META[r.param] || SST_PARAM_META.custom;
-    const srcTag = r.source === 'uks' ? ('UKS' + (r.sourceMatch ? ' ' + r.sourceMatch : '')) : (r.source === 'manual' ? (r.sourceMatch || 'Manual') : 'Std');
-    const pName = r.param === 'custom' ? (r.customLabel || 'Custom') : (r.param === 'rsd' ? 'RSD' : (r.param === 'tail' ? 'TF' : (r.param === 'res' ? 'Rs' : (r.param === 'pv' ? 'p/v' : (r.param === 'plates' ? 'N' : m.label)))));
-    const lim = r.op === 'max' ? `≤ ${r.max || '?'}${m.unit}` : (r.op === 'min' ? `≥ ${r.min || '?'}${m.unit}` : `${r.min || '?'}–${r.max || '?'}${m.unit}`);
-    return `${srcTag} ${pName} ${lim}`;
-  };
-
-  const critSummaryParts = [
-    ...sstRules.map(fmtRuleChip),
-    `Kadar ${p.specMin || '90.0'}–${p.specMax || '110.0'}%`
-  ];
-  if (hasBracketing){
-    critSummaryParts.push(`BS ${p.critBsMin || '98.0'}–${p.critBsMax || '102.0'}%`);
-  }
 
   const applyCritPreset = (preset) => {
     if (preset === 'hplc_std'){
@@ -5894,7 +5970,7 @@ function renderParams(){
           onchange: e => { r.source = e.target.value; syncLegacyCritFromRules(p); renderParams(); }
         },
           h('option', { value: 'std', selected: r.source === 'std' }, 'Standar (*STANDAR)'),
-          h('option', { value: 'uks', selected: r.source === 'uks' }, 'UKS (*UKS / Sys Suit)'),
+          h('option', { value: 'uks', selected: r.source === 'uks' }, 'UKS (*UKS)'),
           h('option', { value: 'manual', selected: r.source === 'manual' }, 'Input Manual')
         )
       ),
@@ -5902,8 +5978,8 @@ function renderParams(){
         h('input', {
           type: 'text', class: 'txt-in', style: 'font-size:12px',
           placeholder: r.source === 'uks'
-            ? (uksCompounds.length ? `Semua / ${uksCompounds[0]}` : 'Semua senyawa UKS (opsional)')
-            : (r.source === 'manual' ? 'Label komponen (mis. UKS)' : 'Semua Standar (opsional)'),
+            ? (uksCompounds.length ? `Semua / ${uksCompounds[0]}` : 'Filter UKS (opsional)')
+            : (r.source === 'manual' ? 'Label komponen' : 'Semua Standar'),
           value: r.sourceMatch || '',
           oninput: e => { r.sourceMatch = e.target.value; }
         })
@@ -5922,7 +5998,7 @@ function renderParams(){
             h('option', { value: k, selected: r.param === k }, m.label)
           )),
           r.param === 'custom' ? h('input', {
-            type: 'text', class: 'txt-in', style: 'font-size:11.5px', placeholder: 'Nama parameter (mis. S/N, k\')',
+            type: 'text', class: 'txt-in', style: 'font-size:11.5px', placeholder: 'Nama parameter',
             value: r.customLabel || '', oninput: e => { r.customLabel = e.target.value; }
           }) : null
         )
@@ -5954,7 +6030,6 @@ function renderParams(){
         needManualVal ? h('input', {
           type: 'text', inputmode: 'decimal', class: 'num', style: 'width:76px',
           placeholder: r.source === 'manual' || r.param === 'custom' ? 'Nilai' : 'Auto / isi',
-          title: 'Kosongkan jika nilai sudah dibaca dari PDF/CSV; isi manual bila tidak tercetak di laporan instrumen.',
           value: r.manualVal ?? '', oninput: e => { r.manualVal = e.target.value; }
         }) : h('span', { class: 'small muted' }, 'Otomatis')
       ),
@@ -5986,40 +6061,34 @@ function renderParams(){
   };
   refreshCritSummaryChips();
 
-  const cardCrit = h('div', { class: 'card review-card is-crit p3-compact-form' },
+  const cardCrit = h('div', { id: 'p3Sec4', class: 'card review-card is-crit p3-compact-form' },
     h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:8px' },
       h('div', { class: 'mhead-title' },
-        h('span', { class: 'sec-chip crt' }, 'SST & SPEC'),
-        h('h2', { style: 'margin:0' }, '4. Kriteria Penerimaan SST & Spesifikasi %Kadar')
+        h('span', { class: 'sec-chip crt' }, '4'),
+        h('h2', { style: 'margin:0' }, 'Kriteria SST & Spesifikasi')
       ),
-      h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' },
+      h('button', {
+        type: 'button', class: 'btn small',
+        onclick: () => { S._critExpanded = !S._critExpanded; renderParams(); }
+      }, S._critExpanded ? 'Lipat Detail ▴' : 'Ubah Kriteria ▾')
+    ),
+    h('div', { class: 'pd-bar' }, critChipsBox),
+    S._critExpanded ? h('div', { style: 'margin-top:10px' },
+      h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px;margin-bottom:10px' },
+        h('span', { class: 'small muted' }, 'Preset:'),
         h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('hplc_std') }, 'HPLC Standar (90–110%)'),
         h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('vit_e') }, 'UKS + Rs (Vitamin E)'),
         h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('tight') }, 'Ketat (95–105%)'),
-        h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('uv') }, 'UV-Vis (90–110%)'),
-        h('button', {
-          type: 'button', class: 'btn small',
-          onclick: () => { S._critExpanded = !S._critExpanded; renderParams(); }
-        }, S._critExpanded ? 'Lipat Detail ▴' : 'Ubah Kriteria ▾')
-      )
-    ),
-    h('div', { class: 'pd-bar' },
-      critChipsBox,
-      h('button', {
-        type: 'button', class: 'btn small primary',
-        title: 'Simpan seluruh parameter Bagian 1, 2, dan Kriteria SST + Spesifikasi %Kadar ini ke Database Master Metode Produk',
-        onclick: () => saveCurrentMethodToDb()
-      }, 'Simpan ke Database Metode')
-    ),
-    S._critExpanded ? h('div', { style: 'margin-top:10px' },
+        h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('uv') }, 'UV-Vis (90–110%)')
+      ),
       h('div', { class: 'grid', style: 'margin-bottom:10px' },
-        makeBoundInput(p, 'specMin', 'Spesifikasi %Kadar Minimum (%)', { numeric: true, placeholder: '90.0', onUpdate: refreshCritSummaryChips }),
-        makeBoundInput(p, 'specMax', 'Spesifikasi %Kadar Maksimum (%)', { numeric: true, placeholder: '110.0', onUpdate: refreshCritSummaryChips }),
-        hasBracketing ? makeBoundInput(p, 'critBsMin', 'Bracketing %Recovery Min (%)', { numeric: true, placeholder: '98.0', onUpdate: refreshCritSummaryChips }) : null,
-        hasBracketing ? makeBoundInput(p, 'critBsMax', 'Bracketing %Recovery Max (%)', { numeric: true, placeholder: '102.0', onUpdate: refreshCritSummaryChips }) : null
+        makeBoundInput(p, 'specMin', 'Spec %Kadar Min (%)', { numeric: true, placeholder: '90.0', onUpdate: refreshCritSummaryChips }),
+        makeBoundInput(p, 'specMax', 'Spec %Kadar Max (%)', { numeric: true, placeholder: '110.0', onUpdate: refreshCritSummaryChips }),
+        hasBracketing ? makeBoundInput(p, 'critBsMin', 'BS %Recovery Min (%)', { numeric: true, placeholder: '98.0', onUpdate: refreshCritSummaryChips }) : null,
+        hasBracketing ? makeBoundInput(p, 'critBsMax', 'BS %Recovery Max (%)', { numeric: true, placeholder: '102.0', onUpdate: refreshCritSummaryChips }) : null
       ),
       h('div', { class: 'mhead', style: 'margin-bottom:6px' },
-        h('b', { style: 'font-size:12px' }, `Aturan Syarat SST Dinamis (${sstRules.length} syarat)`),
+        h('b', { style: 'font-size:12px' }, `Syarat SST (${sstRules.length})`),
         h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
           h('button', {
             type: 'button', class: 'btn small',
@@ -6054,7 +6123,7 @@ function renderParams(){
         h('table', { class: 'tbl tbl-compact' },
           h('thead', null, h('tr', null,
             h('th', { class: 'lft', style: 'width:150px' }, 'Sumber Larutan'),
-            h('th', { class: 'lft' }, 'Filter Senyawa (Opsional)'),
+            h('th', { class: 'lft' }, 'Filter Senyawa'),
             h('th', { class: 'lft', style: 'width:170px' }, 'Parameter SST'),
             h('th', { class: 'lft', style: 'width:105px' }, 'Syarat'),
             h('th', { class: 'lft', style: 'width:155px' }, 'Batas'),
@@ -6067,6 +6136,7 @@ function renderParams(){
     ) : null
   );
   box.append(cardCrit);
+  updateFocusBar();
 }
 
 function openPasteWeightsModal(){
@@ -6132,10 +6202,13 @@ function buildAssaySvgChart(res){
       const lbl = (res.groupResults.length === 1 && pr.point.name !== 'Utama')
         ? pr.point.name
         : (pr.point.name === 'Utama' ? gr.group.name.replace(/^Sampel\s+/i, '') : `${gr.group.name.replace(/^Sampel\s+/i, '')} ${pr.point.name}`);
+      const reps = fin(pr.repResults.map(r => r.pctKadar));
       points.push({
         label: lbl,
         avg: pr.avgKadar,
-        reps: fin(pr.repResults.map(r => r.pctKadar)),
+        reps,
+        minRep: reps.length ? Math.min(...reps, pr.avgKadar) : pr.avgKadar,
+        maxRep: reps.length ? Math.max(...reps, pr.avgKadar) : pr.avgKadar,
         pass: pr.passSpec,
         color
       });
@@ -6150,50 +6223,73 @@ function buildAssaySvgChart(res){
   const sMin = isFinite(toNum(S.params.specMin)) ? toNum(S.params.specMin) : 90;
   const sMax = isFinite(toNum(S.params.specMax)) ? toNum(S.params.specMax) : 110;
   const allVals = points.flatMap(p => [p.avg, ...p.reps, sMin, sMax, 100]);
-  const yMin = Math.floor(Math.min(...allVals) - 3);
-  const yMax = Math.ceil(Math.max(...allVals) + 3);
-  const W = 620, H = 215, padL = 46, padR = 18, padT = 18, padB = 46;
-  const plotW = W - padL - padR, plotH = H - padT - padB;
-  const yPos = v => padT + plotH - ((v - yMin) / Math.max(1, yMax - yMin)) * plotH;
+  const rawMin = Math.min(...allVals), rawMax = Math.max(...allVals);
+  const xMin = Math.floor(Math.min(sMin - 4, rawMin - 2));
+  const xMax = Math.ceil(Math.max(sMax + 4, rawMax + 2));
 
-  let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grafik Evaluasi Kadar">`;
-  const gridVals = [yMin, sMin, 100, sMax, yMax].filter((v, i, a) => a.indexOf(v) === i && v >= yMin && v <= yMax).sort((a, b) => a - b);
+  const W = 620, rowH = 34, padT = 26, padB = 26, padL = 122, padR = 64;
+  const H = Math.max(116, padT + points.length * rowH + padB);
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const xPos = v => padL + ((v - xMin) / Math.max(1, xMax - xMin)) * plotW;
+
+  let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Horizontal Range / Bullet Plot Evaluasi Kadar">`;
+
+  // Shaded green specification zone
+  const sx1 = xPos(sMin), sx2 = xPos(sMax);
+  svg += `<rect x="${sx1.toFixed(1)}" y="${padT}" width="${Math.max(1, sx2 - sx1).toFixed(1)}" height="${plotH}" rx="4" fill="#16a34a" fill-opacity="0.09"/>`;
+
+  // Vertical reference lines & labels
+  const gridVals = [xMin, sMin, 100, sMax, xMax].filter((v, i, a) => a.indexOf(v) === i && v >= xMin && v <= xMax).sort((a, b) => a - b);
+  let lastBottomX = -999;
   gridVals.forEach(gv => {
-    const y = yPos(gv).toFixed(1);
+    const gx = xPos(gv);
     const isSpec = (gv === sMin || gv === sMax);
     const is100 = gv === 100;
     const stroke = isSpec ? '#dc2626' : (is100 ? '#64748b' : 'currentColor');
-    const op = isSpec ? '0.65' : (is100 ? '0.45' : '0.12');
+    const op = isSpec ? '0.68' : (is100 ? '0.45' : '0.11');
     const dash = isSpec ? '5 4' : (is100 ? '3 3' : '');
-    svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${isSpec ? 1.3 : 1}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`;
-    svg += `<text x="${padL - 6}" y="${Number(y) + 3.5}" text-anchor="end" font-size="10" fill="${isSpec ? '#dc2626' : '#64748b'}">${fmt(gv, 0)}%</text>`;
+    svg += `<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${H - padB}" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${isSpec ? 1.3 : 1}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`;
+    if (isSpec){
+      svg += `<text x="${gx.toFixed(1)}" y="${padT - 7}" text-anchor="middle" font-size="10" font-weight="700" fill="#dc2626">${fmtSmartNum(gv, 1)}%</text>`;
+    } else if (is100 && Math.abs(gx - sx1) > 24 && Math.abs(sx2 - gx) > 24){
+      svg += `<text x="${gx.toFixed(1)}" y="${padT - 7}" text-anchor="middle" font-size="9.5" fill="#64748b">100%</text>`;
+    }
+    if (gx - lastBottomX >= 28){
+      svg += `<text x="${gx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="#64748b">${fmtSmartNum(gv, 1)}%</text>`;
+      lastBottomX = gx;
+    }
   });
-
-  const slotW = plotW / points.length;
-  const barW = Math.min(44, Math.max(18, slotW * 0.48));
-  const yBase = yPos(yMin);
 
   points.forEach((pt, idx) => {
-    const cx = padL + slotW * (idx + 0.5);
-    const yAvg = yPos(pt.avg);
-    const barFill = pt.pass === false ? '#dc2626' : pt.color;
-    svg += `<rect x="${(cx - barW / 2).toFixed(1)}" y="${yAvg.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, yBase - yAvg).toFixed(1)}" rx="4" fill="${barFill}" fill-opacity="0.22" stroke="${barFill}" stroke-width="1.6"/>`;
+    const cy = padT + (idx + 0.5) * rowH;
+    const col = pt.pass === false ? '#dc2626' : pt.color;
+    if (idx % 2 === 1){
+      svg += `<rect x="${padL}" y="${(padT + idx * rowH).toFixed(1)}" width="${plotW}" height="${rowH}" fill="#64748b" fill-opacity="0.035"/>`;
+    }
+    svg += `<line x1="${padL}" y1="${cy.toFixed(1)}" x2="${W - padR}" y2="${cy.toFixed(1)}" stroke="#cbd5e1" stroke-opacity="0.55" stroke-width="4" stroke-linecap="round"/>`;
+
+    const shortLbl = pt.label.length > 18 ? pt.label.slice(0, 17) + '…' : pt.label;
+    svg += `<text x="${padL - 10}" y="${(cy + 3.5).toFixed(1)}" text-anchor="end" font-size="11" font-weight="600" fill="currentColor">${escHtml(shortLbl)}<title>${escHtml(pt.label)}</title></text>`;
+
+    if (pt.reps.length > 1 && pt.maxRep > pt.minRep){
+      svg += `<line x1="${xPos(pt.minRep).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${xPos(pt.maxRep).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${col}" stroke-opacity="0.34" stroke-width="5.5" stroke-linecap="round"/>`;
+    }
     pt.reps.forEach((rv, rIdx) => {
-      const jitter = pt.reps.length > 1 ? ((rIdx - (pt.reps.length - 1) / 2) * 8) : 0;
-      svg += `<circle cx="${(cx + jitter).toFixed(1)}" cy="${yPos(rv).toFixed(1)}" r="3.4" fill="#ffffff" stroke="${barFill}" stroke-width="1.8"/>`;
+      svg += `<circle cx="${xPos(rv).toFixed(1)}" cy="${cy.toFixed(1)}" r="3.8" fill="#ffffff" stroke="${col}" stroke-width="1.8"><title>Replikat ${rIdx + 1}: ${fmt(rv, 1)}%</title></circle>`;
     });
-    svg += `<text x="${cx.toFixed(1)}" y="${(yAvg - 6).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${pt.pass === false ? '#dc2626' : 'currentColor'}">${fmt(pt.avg, 1)}%</text>`;
-    const shortLbl = pt.label.length > 15 ? pt.label.slice(0, 14) + '…' : pt.label;
-    svg += `<text x="${cx.toFixed(1)}" y="${H - 22}" text-anchor="middle" font-size="10" fill="#64748b">${escHtml(shortLbl)}</text>`;
+
+    const mx = xPos(pt.avg);
+    svg += `<polygon points="${mx.toFixed(1)},${(cy - 5.8).toFixed(1)} ${(mx + 5.8).toFixed(1)},${cy.toFixed(1)} ${mx.toFixed(1)},${(cy + 5.8).toFixed(1)} ${(mx - 5.8).toFixed(1)},${cy.toFixed(1)}" fill="${col}" stroke="#ffffff" stroke-width="1.5"><title>${escHtml(pt.label)} — Rata-rata: ${fmt(pt.avg, 1)}%</title></polygon>`;
+
+    const valColor = pt.pass === false ? '#dc2626' : (pt.pass === true ? '#15803d' : 'currentColor');
+    svg += `<text x="${W - padR + 10}" y="${(cy + 4).toFixed(1)}" text-anchor="start" font-size="11.5" font-weight="700" fill="${valColor}">${fmt(pt.avg, 1)}%</text>`;
   });
 
-  svg += `<line x1="${padL}" y1="${yBase.toFixed(1)}" x2="${W - padR}" y2="${yBase.toFixed(1)}" stroke="#94a3b8" stroke-width="1"/>`;
   svg += `</svg>`;
-  const wrap = h('div', { html: svg });
-  return wrap;
+  return h('div', { html: svg });
 }
 
-function drawAssayCanvasChart(res, W = 600, H = 195){
+function drawAssayCanvasChart(res, W = 620, H = 195){
   const points = [];
   res.groupResults.forEach((gr, gIdx) => {
     const isCore = /core|inti/i.test(gr.group.name);
@@ -6201,63 +6297,131 @@ function drawAssayCanvasChart(res, W = 600, H = 195){
     const color = isCore ? '#0d9488' : (isCoat ? '#1d4ed8' : ['#0d9488', '#1d4ed8', '#6d28d9', '#c2410c'][gIdx % 4]);
     gr.pointResults.forEach(pr => {
       if (!isFinite(pr.avgKadar)) return;
-      const lbl = pr.point.name === 'Utama' ? gr.group.name.replace(/^Sampel\s+/i, '') : `${gr.group.name.replace(/^Sampel\s+/i, '')} ${pr.point.name}`;
-      points.push({ label: lbl, avg: pr.avgKadar, reps: fin(pr.repResults.map(r => r.pctKadar)), pass: pr.passSpec, color });
+      const lbl = (res.groupResults.length === 1 && pr.point.name !== 'Utama')
+        ? pr.point.name
+        : (pr.point.name === 'Utama' ? gr.group.name.replace(/^Sampel\s+/i, '') : `${gr.group.name.replace(/^Sampel\s+/i, '')} ${pr.point.name}`);
+      const reps = fin(pr.repResults.map(r => r.pctKadar));
+      points.push({
+        label: lbl,
+        avg: pr.avgKadar,
+        reps,
+        minRep: reps.length ? Math.min(...reps, pr.avgKadar) : pr.avgKadar,
+        maxRep: reps.length ? Math.max(...reps, pr.avgKadar) : pr.avgKadar,
+        pass: pr.passSpec,
+        color
+      });
     });
   });
   if (!points.length || typeof document === 'undefined') return '';
-  const canvas = document.createElement('canvas');
-  canvas.width = W * 2; canvas.height = H * 2;
-  const ctx = canvas.getContext('2d');
-  ctx.scale(2, 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, W, H);
 
   const sMin = isFinite(toNum(S.params.specMin)) ? toNum(S.params.specMin) : 90;
   const sMax = isFinite(toNum(S.params.specMax)) ? toNum(S.params.specMax) : 110;
   const allVals = points.flatMap(p => [p.avg, ...p.reps, sMin, sMax, 100]);
-  const yMin = Math.floor(Math.min(...allVals) - 3);
-  const yMax = Math.ceil(Math.max(...allVals) + 3);
-  const padL = 44, padR = 16, padT = 18, padB = 38;
-  const plotW = W - padL - padR, plotH = H - padT - padB;
-  const yPos = v => padT + plotH - ((v - yMin) / Math.max(1, yMax - yMin)) * plotH;
+  const rawMin = Math.min(...allVals), rawMax = Math.max(...allVals);
+  const xMin = Math.floor(Math.min(sMin - 4, rawMin - 2));
+  const xMax = Math.ceil(Math.max(sMax + 4, rawMax + 2));
 
-  [yMin, sMin, 100, sMax, yMax].filter((v, i, a) => a.indexOf(v) === i).forEach(gv => {
-    const y = yPos(gv);
+  const rowH = 30, padT = 24, padB = 24, padL = 118, padR = 60;
+  const actualH = Math.max(116, padT + points.length * rowH + padB);
+  const plotW = W - padL - padR, plotH = actualH - padT - padB;
+  const xPos = v => padL + ((v - xMin) / Math.max(1, xMax - xMin)) * plotW;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W * 2; canvas.height = actualH * 2;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, actualH);
+
+  // Shaded green specification zone
+  const sx1 = xPos(sMin), sx2 = xPos(sMax);
+  ctx.fillStyle = 'rgba(22, 163, 74, 0.09)';
+  ctx.fillRect(sx1, padT, Math.max(1, sx2 - sx1), plotH);
+
+  // Grid lines & ticks
+  const gridVals = [xMin, sMin, 100, sMax, xMax].filter((v, i, a) => a.indexOf(v) === i && v >= xMin && v <= xMax).sort((a, b) => a - b);
+  let lastBottomX = -999;
+  gridVals.forEach(gv => {
+    const gx = xPos(gv);
     const isSpec = (gv === sMin || gv === sMax);
+    const is100 = gv === 100;
     ctx.save();
-    ctx.strokeStyle = isSpec ? '#dc2626' : (gv === 100 ? '#94a3b8' : '#e2e8f0');
-    ctx.lineWidth = isSpec ? 1.1 : 0.8;
+    ctx.strokeStyle = isSpec ? '#dc2626' : (is100 ? '#64748b' : '#e2e8f0');
+    ctx.lineWidth = isSpec ? 1.2 : 0.8;
     if (isSpec) ctx.setLineDash([5, 4]);
-    else if (gv === 100) ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    else if (is100) ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(gx, padT); ctx.lineTo(gx, actualH - padB); ctx.stroke();
     ctx.restore();
-    ctx.fillStyle = isSpec ? '#dc2626' : '#64748b';
-    ctx.font = '9.5px sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText(fmt(gv, 0) + '%', padL - 5, y + 3);
+
+    ctx.textAlign = 'center';
+    if (isSpec){
+      ctx.fillStyle = '#dc2626';
+      ctx.font = 'bold 9.5px sans-serif';
+      ctx.fillText(fmtSmartNum(gv, 1) + '%', gx, padT - 6);
+    } else if (is100 && Math.abs(gx - sx1) > 24 && Math.abs(sx2 - gx) > 24){
+      ctx.fillStyle = '#64748b';
+      ctx.font = '9px sans-serif';
+      ctx.fillText('100%', gx, padT - 6);
+    }
+    if (gx - lastBottomX >= 28){
+      ctx.fillStyle = '#64748b';
+      ctx.font = '9px sans-serif';
+      ctx.fillText(fmtSmartNum(gv, 1) + '%', gx, actualH - 7);
+      lastBottomX = gx;
+    }
   });
 
-  const slotW = plotW / points.length;
-  const barW = Math.min(40, Math.max(16, slotW * 0.46));
-  const yBase = yPos(yMin);
-
   points.forEach((pt, idx) => {
-    const cx = padL + slotW * (idx + 0.5);
-    const yAvg = yPos(pt.avg);
+    const cy = padT + (idx + 0.5) * rowH;
     const col = pt.pass === false ? '#dc2626' : pt.color;
-    ctx.fillStyle = col + '33';
-    ctx.strokeStyle = col;
+    if (idx % 2 === 1){
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(padL, padT + idx * rowH, plotW, rowH);
+    }
+    ctx.save();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(padL, cy); ctx.lineTo(W - padR, cy); ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = '#1e293b';
+    ctx.font = '600 10px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(pt.label.length > 18 ? pt.label.slice(0, 17) + '…' : pt.label, padL - 9, cy + 3.5);
+
+    if (pt.reps.length > 1 && pt.maxRep > pt.minRep){
+      ctx.save();
+      ctx.strokeStyle = col + '55';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(xPos(pt.minRep), cy); ctx.lineTo(xPos(pt.maxRep), cy); ctx.stroke();
+      ctx.restore();
+    }
+    pt.reps.forEach(rv => {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(xPos(rv), cy, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+
+    const mx = xPos(pt.avg);
+    ctx.fillStyle = col;
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.4;
-    ctx.fillRect(cx - barW / 2, yAvg, barW, Math.max(2, yBase - yAvg));
-    ctx.strokeRect(cx - barW / 2, yAvg, barW, Math.max(2, yBase - yAvg));
-    ctx.fillStyle = pt.pass === false ? '#dc2626' : '#0f172a';
-    ctx.font = 'bold 9.5px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(fmt(pt.avg, 1) + '%', cx, yAvg - 5);
-    ctx.fillStyle = '#475569';
-    ctx.font = '9px sans-serif';
-    ctx.fillText(pt.label.slice(0, 15), cx, H - 14);
+    ctx.beginPath();
+    ctx.moveTo(mx, cy - 5.5);
+    ctx.lineTo(mx + 5.5, cy);
+    ctx.lineTo(mx, cy + 5.5);
+    ctx.lineTo(mx - 5.5, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = pt.pass === false ? '#dc2626' : (pt.pass === true ? '#15803d' : '#0f172a');
+    ctx.font = 'bold 10.5px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(fmt(pt.avg, 1) + '%', W - padR + 9, cy + 3.5);
   });
 
   return canvas.toDataURL('image/png');
@@ -6421,7 +6585,7 @@ function renderResults(){
             res.groupResults.length && res.groupResults.every(gr => groupHasNoPoints(gr.group))
               ? 'Profil %Kadar Sampel vs Batas Spesifikasi'
               : 'Profil %Kadar per Titik Sampling vs Batas Spesifikasi'),
-          h('span', { class: 'small muted' }, 'Titik bulat = replikat individu')
+          h('span', { class: 'small muted' }, '◆ Rata-rata · ○ Replikat · Zona hijau = Spesifikasi')
         ),
         buildAssaySvgChart(res)
       )
@@ -8098,8 +8262,8 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
   const kadarSheetId = kadarSheet.sheetId;
   const coverSheet = sheets.find(s => /^cover\s*$/i.test(s.title));
 
-  // Optionally strip non-Kadar tabs if user unchecked "Pertahankan seluruh tab Master Template" on a brand-new copy
-  if (opts.isNewCopy && !S.keepAllMasterTabs && sheets.length > 1){
+  // Opsi 1 (File Baru): selalu sisakan hanya Tab Kadar tanpa mempertahankan tab lain dari Master Template
+  if (opts.isNewCopy && sheets.length > 1){
     const delReqs = sheets.filter(s => s.sheetId !== kadarSheetId).map(s => ({ deleteSheet: { sheetId: s.sheetId } }));
     if (delReqs.length){
       log(`  menghapus ${delReqs.length} tab parameter lain (mode khusus Tab Kadar)...`);
@@ -8897,8 +9061,8 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     await call(SHEETS, 'update_spreadsheet', { spreadsheetId, requests: nativeReqs });
   }
 
-  // Optional Cover Tab Sync
-  if (S.syncCoverTab && coverSheet && (!opts.isNewCopy || S.keepAllMasterTabs)){
+  // Opsi 2 (File Eksisting): perbarui otomatis ringkasan pada tab Cover jika tersedia
+  if (!opts.isNewCopy && coverSheet){
     const cov = quoteTab(coverSheet.title);
     writes.push({
       range: `${cov}!B3:B7`,
