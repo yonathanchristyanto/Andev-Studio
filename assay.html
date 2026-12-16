@@ -277,8 +277,6 @@ section.panel.active { display: block; }
 .mdb-card { border-left: 3.5px solid var(--accent); background: linear-gradient(180deg, var(--surface) 0%, var(--card) 100%); }
 .pd-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 7px; background: var(--surface); border: 1px solid var(--line); font-size: 12.5px; }
 .pd-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.preset-pill { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 600; cursor: pointer; }
-.preset-pill:hover { border-color: var(--accent); color: var(--accent); }
 
 /* Role & Group Cards */
 .role-card {
@@ -406,6 +404,23 @@ input, select, textarea {
 }
 input:focus, select:focus, textarea:focus {
   outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+}
+input::placeholder, textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.40;
+  font-weight: 400;
+}
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.36;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) input::placeholder,
+  :root:not([data-theme="light"]) textarea::placeholder {
+    color: var(--muted);
+    opacity: 0.36;
+  }
 }
 input[type="checkbox"], input[type="radio"] {
   width: 16px; height: 16px; padding: 0; accent-color: var(--accent); cursor: pointer;
@@ -993,7 +1008,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 
 <script>
 // ===================== 1. Pure Helpers & Dilution Expression Evaluator =====================
-const APP_VERSION = 'AndevStudio Assay v1.4.6';
+const APP_VERSION = 'AndevStudio Assay v1.4.7';
 const MON_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 
 function escHtml(s){
@@ -1914,8 +1929,33 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null){
 }
 
 // ===================== 4. Configuration & Clean Application State =====================
+const ANDEV_BRIDGE_URL = "https://andev-studio-murex.vercel.app/api/bridge";
 const DEFAULT_BACKEND_URL = "https://udt-studio.vercel.app/api/bridge";
 const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbxLPKPeJtM32xDULzfMUJuMx2EgWIHVwN8DZH8-69GvZlrmaMb6twG8mvTR5CWCN_4z/exec";
+
+function getSameOriginBridgeUrl(){
+  try {
+    if (typeof window !== 'undefined' && /^https?:$/i.test(window.location?.protocol || '')) {
+      const host = String(window.location.hostname || '').toLowerCase();
+      if (host && host !== 'localhost' && host !== '127.0.0.1' && !host.endsWith('.github.io')) {
+        return `${window.location.origin}/api/bridge`;
+      }
+    }
+  } catch {}
+  return '';
+}
+
+function getBackendCandidates(preferredUrl = ''){
+  const sameOrigin = getSameOriginBridgeUrl();
+  const rawStored = (lsGet('andev_backend_url') || lsGet('udt_backend_url') || '').trim().replace(/\/+$/, '');
+  const hasCustomStored = rawStored && /^https?:\/\//i.test(rawStored) && rawStored !== DEFAULT_BACKEND_URL && rawStored !== ANDEV_BRIDGE_URL;
+  const pref = String(preferredUrl || '').trim().replace(/\/+$/, '');
+  const stateUrl = String(typeof S !== 'undefined' ? (S.backendUrl || '') : '').trim().replace(/\/+$/, '');
+  const list = hasCustomStored
+    ? [pref, rawStored, stateUrl, sameOrigin, DEFAULT_BACKEND_URL, ANDEV_BRIDGE_URL]
+    : [pref && pref !== DEFAULT_BACKEND_URL && pref !== ANDEV_BRIDGE_URL ? pref : '', sameOrigin, pref, stateUrl, ANDEV_BRIDGE_URL, DEFAULT_BACKEND_URL];
+  return [...new Set(list.filter(u => u && /^https?:\/\//i.test(u)))];
+}
 
 const CONFIG = {
   backendUrl: DEFAULT_BACKEND_URL,
@@ -2105,7 +2145,8 @@ const S = {
   mcp: null,
   backendUrl: (()=>{
     const raw = (lsGet('andev_backend_url') || lsGet('udt_backend_url') || '').trim().replace(/\/+$/, '');
-    return (raw && /^https?:\/\//i.test(raw)) ? raw : DEFAULT_BACKEND_URL;
+    if (raw && /^https?:\/\//i.test(raw)) return raw;
+    return getSameOriginBridgeUrl() || DEFAULT_BACKEND_URL;
   })(),
   backendToken: lsGet('andev_backend_token') || lsGet('udt_backend_token') || '',
   geminiApiKey: lsGet('andev_gemini_key') || '',
@@ -2125,17 +2166,28 @@ const S = {
 const $ = (s, r = document) => r.querySelector(s);
 function h(tag, a, ...kids){
   const e = document.createElement(tag);
+  const propTag = String(tag || '').toLowerCase();
+  let hasExplicitVal = false;
+  let explicitVal = '';
   if (a) for (const k in a){
     const v = a[k];
-    if (k === 'class') e.className = v;
+    if (k === 'class') { if (v) e.className = v; }
     else if (k === 'html') e.innerHTML = v;
     else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else if (k === 'checked') { e.checked = !!v; if (v) e.setAttribute('checked', ''); }
+    else if (k === 'disabled') { e.disabled = !!v; if (v) e.setAttribute('disabled', ''); }
+    else if (k === 'selected') { e.selected = !!v; if (v) e.setAttribute('selected', ''); }
+    else if (k === 'value') { hasExplicitVal = true; explicitVal = (v == null || v === false) ? '' : String(v); }
     else if (v === true) e.setAttribute(k, '');
     else if (v !== false && v != null) e.setAttribute(k, v);
   }
   for (const c of kids.flat(Infinity)){
     if (c == null || c === false) continue;
     e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  if (hasExplicitVal) {
+    if (propTag === 'input' || propTag === 'textarea') e.setAttribute('value', explicitVal);
+    if ('value' in e) e.value = explicitVal;
   }
   return e;
 }
@@ -2614,11 +2666,13 @@ function computeEffectivePotency(){
     }
   }
   let mrFactor = 1;
+  let bmStr = '';
   if (S.params.useMr){
     const mrA = toNum(S.params.mrActive);
     const mrW = toNum(S.params.mrWs);
     if (isFinite(mrA) && mrA > 0 && isFinite(mrW) && mrW > 0){
       mrFactor = mrA / mrW;
+      bmStr = ` (BM1/BM2: ${fmt(mrA, 2)}/${fmt(mrW, 2)})`;
     }
   }
   const basisTxt = S.params.stdBasis === 'anhydrous basis'
@@ -2628,7 +2682,7 @@ function computeEffectivePotency(){
     pRaw,
     pEff,
     mrFactor,
-    displayStr: `${fmt(pRaw, 2)}% ${basisTxt}`
+    displayStr: `${fmt(pRaw, 2)}% ${basisTxt}${bmStr}`
   };
 }
 
@@ -4621,7 +4675,10 @@ function buildStdDbPicker(){
       if (st.status === 'loading' && !st.items.length){ statusLine.textContent = 'Memuat CoA…'; return; }
       if (st.status === 'error'){
         statusLine.textContent = '';
-        listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Gagal memuat CoA WS: ${st.error}`));
+        listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+          h('span', null, `Gagal memuat CoA WS: ${st.error}`),
+          h('button', { type: 'button', class: 'btn small', onclick: () => loadCoaWsDb(true) }, '↻ Coba Lagi')
+        ));
         return;
       }
       statusLine.textContent = `${st.items.length} PDF`;
@@ -4658,7 +4715,10 @@ function buildStdDbPicker(){
     if (st.status === 'loading'){ statusLine.textContent = 'Memuat…'; return; }
     if (st.status === 'error'){
       statusLine.textContent = '';
-      listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Gagal memuat ${kind}: ${st.error}`));
+      listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+        h('span', null, `Gagal memuat ${kind}: ${st.error}`),
+        h('button', { type: 'button', class: 'btn small', onclick: () => loadStdDb(kind, true) }, '↻ Coba Lagi')
+      ));
       return;
     }
     if (st.status !== 'ready'){ statusLine.textContent = ''; return; }
@@ -4676,8 +4736,8 @@ function buildStdDbPicker(){
         )),
         h('tbody', null, hits.map(it => {
           const coaHits = kind === 'WS' ? findMatchingCoaWs(it.lot, '') : [];
-          return h('tr', { class: 'pick' + (it.warn ? ' is-warn' : ''), title: 'Klik untuk memilih', onclick: () => {
-            if (it.warn && !confirm(`Status standar ini "${it.status}". Tetap gunakan?`)) return;
+          return h('tr', { class: 'pick' + (it.warn ? ' is-warn' : ''), title: 'Klik untuk memilih', onclick: async () => {
+            if (it.warn && !(await askConfirm(`Status standar "${it.name}" adalah "${it.status}". Tetap gunakan standar ini?`, { title: 'Peringatan Status Standar', confirmLabel: 'Tetap Gunakan', cancelLabel: 'Batal' }))) return;
             applyStdDbItem(it);
           } },
             h('td', null, it.sub ? `${it.kode}-${it.sub}` : it.kode),
@@ -4792,7 +4852,7 @@ const METHOD_DB_TITLE = 'Database Master Metode Produk - Andev Studio';
 const METHOD_DB_TAB = 'Master Metode Assay';
 const METHOD_DB_HEADERS = [
   'Nama Produk', 'Zat Aktif (Nama Standar)', 'Instrumen', 'Referensi Metode',
-  'Manufacturer Sampel', 'Nama Proyek', 'Basis Potensi', 'Koreksi Mr', 'Mr Zat Aktif', 'Mr Baku Kerja',
+  'Manufacturer Sampel', 'Nama Proyek', 'Basis Potensi', 'Koreksi BM (BM1/BM2)', 'BM1 (Zat Aktif)', 'BM2 (Standar Garam/Hidrat)',
   'Mode Sediaan', 'L (Klaim Label)', 'Ds (Pengenceran Std)', 'Du Default', 'N Default (Unit)', 'Vu Default (mL)',
   'RSD Max (%)', 'Spec Min (%)', 'Spec Max (%)', 'Bracketing Min (%)', 'Bracketing Max (%)',
   'Eval Tailing', 'Mode Tailing', 'Tailing Min', 'Tailing Max', 'Eval Plates', 'Plates Min',
@@ -4850,9 +4910,9 @@ function parseMethodDbValues(values){
     sampleMfg: col(/MANUFACTURER/i, 4),
     project: col(/PROYEK/i, 5),
     stdBasis: col(/BASIS POTENSI/i, 6),
-    useMr: col(/KOREKSI MR/i, 7),
-    mrActive: col(/MR ZAT AKTIF/i, 8),
-    mrWs: col(/MR BAKU KERJA/i, 9),
+    useMr: col(/KOREKSI BM|KOREKSI MR/i, 7),
+    mrActive: col(/^BM1\b|BM1\s*\(|MR ZAT AKTIF/i, 8),
+    mrWs: col(/^BM2\b|BM2\s*\(|MR BAKU KERJA/i, 9),
     mode: col(/MODE SEDIAAN/i, 10),
     labelClaim: col(/^L\b|KLAIM LABEL/i, 11),
     ds: col(/^DS\b|PENGENCERAN STD/i, 12),
@@ -5172,7 +5232,12 @@ async function saveCurrentMethodToDb(){
   if (METHOD_DB.busy) return;
   let prod = String(S.params.sampleName || '').trim();
   if (!prod){
-    const asked = prompt('Masukkan Nama Produk untuk disimpan ke Database Master Metode Produk (mis. Dulcolax 5 mg):', '');
+    const asked = await askPrompt('Masukkan Nama Produk untuk disimpan ke Database Master Metode Produk (mis. Dulcolax 5 mg):', {
+      title: 'Simpan Metode Produk',
+      placeholder: 'Contoh: Dulcolax 5 mg',
+      confirmLabel: 'Simpan',
+      cancelLabel: 'Batal'
+    });
     if (!asked || !asked.trim()) return;
     prod = asked.trim();
     S.params.sampleName = prod;
@@ -5183,12 +5248,12 @@ async function saveCurrentMethodToDb(){
     id = getMethodDbId();
   }
   if (!id){
-    if (!confirm(`Belum ada spreadsheet "${METHOD_DB_TITLE}". Buat otomatis sekarang di folder Google Drive Andev-Studio lalu simpan metode "${prod}"?`)) return;
+    if (!(await askConfirm(`Belum ada spreadsheet "${METHOD_DB_TITLE}". Buat otomatis sekarang di folder Google Drive Andev-Studio lalu simpan metode "${prod}"?`, { title: 'Buat Database Metode', confirmLabel: 'Buat & Simpan' }))) return;
     id = await createMethodDbSheet();
     if (!id) return;
   }
   if (MASTER_TEMPLATE_IDS.has(id) || READONLY_SHEET_IDS.has(id) || isStdDbId(id)){
-    alert('DITOLAK: ID database metode tidak valid (terdaftar sebagai file hanya-baca).');
+    await askNotice('DITOLAK: ID database metode tidak valid (terdaftar sebagai file hanya-baca).', { title: 'Ditolak' });
     return;
   }
   METHOD_DB.busy = true;
@@ -5204,7 +5269,7 @@ async function saveCurrentMethodToDb(){
     let targetRow = Math.max(2, values.length + 1);
     let actionTxt = 'disimpan sebagai entri baru';
     if (match){
-      if (!confirm(`Metode untuk produk "${match.product}" sudah ada di baris ke-${match.rowNumber}. Perbarui data metode (termasuk Kriteria Penerimaan & SST terbaru)?`)){
+      if (!(await askConfirm(`Metode untuk produk "${match.product}" sudah ada di baris ke-${match.rowNumber}. Perbarui data metode (termasuk Kriteria Penerimaan & SST terbaru)?`, { title: 'Perbarui Metode Produk', confirmLabel: 'Ya, Perbarui' }))){
         METHOD_DB.notice = '';
         METHOD_DB.busy = false;
         refreshMethodDbCard();
@@ -5229,7 +5294,7 @@ async function saveCurrentMethodToDb(){
   } catch(err){
     METHOD_DB.error = err.message || String(err);
     METHOD_DB.notice = '';
-    alert('Gagal menyimpan metode produk: ' + METHOD_DB.error);
+    await askNotice('Gagal menyimpan metode produk: ' + METHOD_DB.error, { title: 'Gagal Menyimpan' });
   } finally {
     METHOD_DB.busy = false;
     refreshMethodDbCard();
@@ -5275,7 +5340,10 @@ function buildMethodDbCard(){
     }
     if (METHOD_DB.status === 'error'){
       statusEl.textContent = '';
-      listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Database Metode: ${METHOD_DB.error}`));
+      listBox.append(h('div', { class: 'banner warn', style: 'margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+        h('span', null, `Database Metode: ${METHOD_DB.error}`),
+        h('button', { type: 'button', class: 'btn small', onclick: () => loadMethodDb(true) }, '↻ Coba Lagi')
+      ));
       return;
     }
     if (METHOD_DB.status === 'unlinked'){
@@ -5379,14 +5447,341 @@ function buildMethodDbCard(){
 }
 
 // ===================== 9. Step 3: Parameter & Penimbangan (Master Template Kadar) =====================
-function resetAllParams(){
-  if (!confirm('Kosongkan seluruh isian identitas, pengenceran, dan bobot penimbangan kembali ke kondisi bersih?')) return;
+function showInAppDialog({ title = 'Konfirmasi', message = '', mode = 'confirm', defaultValue = '', placeholder = '', confirmLabel = 'Ya', cancelLabel = 'Batal', danger = false } = {}){
+  return new Promise(resolve => {
+    const existing = document.getElementById('appDialogRoot');
+    if (existing && typeof existing._closeDialog === 'function') {
+      existing._closeDialog(mode === 'prompt' ? null : false);
+    } else if (existing) {
+      existing.remove();
+    }
+
+    const prevActive = document.activeElement;
+    let settled = false;
+    let inputEl = null;
+
+    const overlay = h('div', {
+      id: 'appDialogRoot',
+      role: 'dialog',
+      'aria-modal': 'true',
+      style: 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.52);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(2px)'
+    });
+
+    const cleanup = (val) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      if (prevActive && prevActive.isConnected && typeof prevActive.focus === 'function' && mode !== 'prompt') {
+        try { prevActive.focus({ preventScroll: true }); } catch { try { prevActive.focus(); } catch {} }
+      }
+      resolve(val);
+    };
+    overlay._closeDialog = cleanup;
+
+    const submit = () => {
+      if (mode === 'prompt') cleanup(inputEl ? inputEl.value : '');
+      else cleanup(true);
+    };
+    const cancel = () => cleanup(mode === 'prompt' ? null : false);
+
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
+      else if (e.key === 'Enter' && mode === 'prompt' && document.activeElement === inputEl) {
+        e.preventDefault(); e.stopPropagation(); submit();
+      }
+    };
+
+    if (mode === 'prompt') {
+      inputEl = h('input', {
+        type: 'text',
+        value: defaultValue || '',
+        placeholder: placeholder || '',
+        style: 'margin-top:10px;width:100%'
+      });
+    }
+
+    const okBtn = h('button', {
+      type: 'button',
+      class: 'btn ' + (danger ? '' : 'primary'),
+      style: danger ? 'background:var(--err,#dc2626);color:#fff;border-color:var(--err,#dc2626)' : '',
+      onclick: submit
+    }, confirmLabel);
+    const cancelBtn = mode === 'notice' ? null : h('button', {
+      type: 'button',
+      class: 'btn',
+      onclick: cancel
+    }, cancelLabel);
+
+    const card = h('div', {
+      style: 'background:var(--card,#fff);color:var(--fg,#0f172a);border:1px solid var(--line-strong,rgba(15,23,42,0.18));border-radius:12px;max-width:440px;width:100%;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,0.32)',
+      onclick: e => e.stopPropagation()
+    },
+      h('div', { style: 'font-size:15px;font-weight:700;margin-bottom:6px' }, title),
+      h('div', { style: 'font-size:13px;line-height:1.5;color:var(--muted,#475569);white-space:pre-line' }, message),
+      inputEl,
+      h('div', { class: 'row', style: 'justify-content:flex-end;gap:8px;margin-top:16px' },
+        cancelBtn,
+        okBtn
+      )
+    );
+
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay) {
+        if (mode === 'notice') submit();
+        else cancel();
+      }
+    });
+    overlay.append(card);
+    document.body.append(overlay);
+    window.addEventListener('keydown', onKey, true);
+
+    const focusTarget = inputEl || okBtn;
+    if (focusTarget && typeof focusTarget.focus === 'function') {
+      setTimeout(() => { try { focusTarget.focus(); if (inputEl && inputEl.select) inputEl.select(); } catch {} }, 0);
+    }
+  });
+}
+
+function askConfirm(message, opts = {}){
+  return showInAppDialog({ title: 'Konfirmasi', confirmLabel: 'Ya, Lanjutkan', cancelLabel: 'Batal', ...opts, message, mode: 'confirm' });
+}
+function askPrompt(message, opts = {}){
+  return showInAppDialog({ title: 'Input Diperlukan', confirmLabel: 'Simpan', cancelLabel: 'Batal', ...opts, message, mode: 'prompt' });
+}
+function askNotice(message, opts = {}){
+  return showInAppDialog({ title: 'Informasi', confirmLabel: 'Mengerti', ...opts, message, mode: 'notice' });
+}
+
+function normalizePharmaCompoundForPubChem(raw, { stripSalt = false } = {}){
+  let s = String(raw || '').trim()
+    .replace(/\b(ws|rs|bp|usp|ep|jp|ip|std|standard|working\s*standard|reference\s*standard|baku\s*kerja|baku\s*pembanding|tablet|kaplet|kapsul|capsule|sirup|syrup|injeksi|injection|salep|krim|cream|gel|tetes|drops|suspensi|suspension)\b/gi, ' ')
+    .replace(/\b(?:lot|batch|no\.?)\s*[:#-]?\s*[a-z0-9._\/-]+/gi, ' ')
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:mg|mcg|ug|g|gram|ml|iu|ui|%)\b/gi, ' ')
+    .replace(/\bmesilat\b/gi, 'mesilate')
+    .replace(/\bbesilat\b/gi, 'besilate')
+    .replace(/\btosilat\b/gi, 'tosilate')
+    .replace(/\bkalsium\b/gi, 'calcium')
+    .replace(/\bnatrium\b/gi, 'sodium')
+    .replace(/\bkalium\b/gi, 'potassium')
+    .replace(/\bmagnesium\b/gi, 'magnesium')
+    .replace(/\bklorida\b/gi, 'chloride')
+    .replace(/\bsulfat\b/gi, 'sulfate')
+    .replace(/\bfosfat\b/gi, 'phosphate')
+    .replace(/\basetat\b/gi, 'acetate')
+    .replace(/\bsitrat\b/gi, 'citrate')
+    .replace(/\btartrat\b/gi, 'tartrate')
+    .replace(/\bmaleat\b/gi, 'maleate')
+    .replace(/\bfumarat\b/gi, 'fumarate')
+    .replace(/\bsuksinat\b/gi, 'succinate')
+    .replace(/\blaktat\b/gi, 'lactate')
+    .replace(/\bhemihidrat\b/gi, 'hemihydrate')
+    .replace(/\bsesquihidrat\b/gi, 'sesquihydrate')
+    .replace(/\bmonohidrat\b/gi, 'monohydrate')
+    .replace(/\bdihidrat\b/gi, 'dihydrate')
+    .replace(/\btrihidrat\b/gi, 'trihydrate')
+    .replace(/\banhidrat\b/gi, 'anhydrous')
+    .replace(/[-_(),;]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (stripSalt) {
+    s = s
+      .replace(/\b(hemihydrate|sesquihydrate|monohydrate|dihydrate|trihydrate|tetrahydrate|pentahydrate|hexahydrate|anhydrous|hydrate|mesilate|mesylate|besilate|besylate|tosilate|tosylate|esylate|edisylate|napadisylate|hydrochloride|dihydrochloride|hcl|hydrobromide|hbr|sulfate|sulphate|bisulfate|phosphate|citrate|maleate|fumarate|tartrate|bitartrate|succinate|oxalate|lactate|gluconate|acetate|propionate|benzoate|salicylate|pamoate|stearate|palmitate|valerate|butyrate|chloride|bromide|iodide|calcium|sodium|potassium|magnesium|zinc|aluminum|tromethamine|trometamol|meglumine|diethanolamine|ethanolamine|choline|lysine|arginine)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  if (!s) return [];
+  const list = [s];
+  if (!stripSalt) {
+    if (/\bmesilate\b/i.test(s)) list.push(s.replace(/\bmesilate\b/gi, 'mesylate'));
+    if (/\bbesilate\b/i.test(s)) list.push(s.replace(/\bbesilate\b/gi, 'besylate'));
+    if (/\bhydrochloride\b/i.test(s)) list.push(s.replace(/\bhydrochloride\b/gi, 'HCl'));
+    if (/\bhcl\b/i.test(s)) list.push(s.replace(/\bhcl\b/gi, 'hydrochloride'));
+  }
+  return [...new Set(list.map(v => v.trim()).filter(Boolean))];
+}
+
+function detectHydrateWaterMoles(name){
+  const s = String(name || '');
+  if (/\bhemihidrat|hemihydrate\b/i.test(s)) return 0.5;
+  if (/\bsesquihidrat|sesquihydrate\b/i.test(s)) return 1.5;
+  if (/\bmonohidrat|monohydrate\b/i.test(s)) return 1;
+  if (/\bdihidrat|dihydrate\b/i.test(s)) return 2;
+  if (/\btrihidrat|trihydrate\b/i.test(s)) return 3;
+  if (/\btetrahidrat|tetrahydrate\b/i.test(s)) return 4;
+  if (/\bpentahidrat|pentahydrate\b/i.test(s)) return 5;
+  return 0;
+}
+
+async function fetchPubChemCompound(name, { stripSalt = false, timeoutMs = 12000 } = {}){
+  const candidates = normalizePharmaCompoundForPubChem(name, { stripSalt });
+  for (const cand of candidates) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(cand)}/property/MolecularWeight,MolecularFormula,Title/JSON`;
+      const res = await fetch(url, ctrl ? { headers: { Accept: 'application/json' }, signal: ctrl.signal } : { headers: { Accept: 'application/json' } });
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => null);
+      const prop = data?.PropertyTable?.Properties?.[0];
+      const mw = Number(prop?.MolecularWeight);
+      if (prop && Number.isFinite(mw) && mw > 0) {
+        return {
+          query: cand,
+          cid: prop.CID,
+          title: prop.Title || cand,
+          formula: prop.MolecularFormula || '',
+          mw,
+          url: `https://pubchem.ncbi.nlm.nih.gov/compound/${prop.CID}`
+        };
+      }
+    } catch {
+      // try next candidate
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
+function roundMwStr(v){
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return String(Math.round(n * 100) / 100).replace(/\.00$/, '');
+}
+
+async function resolveBmFromPubChemDirect(stdName, productName){
+  const saltOrHydrateRe = /(?:hemi|sesqui|mono|di|tri|tetra|penta|hexa)?hidrat|(?:hemi|sesqui|mono|di|tri|tetra|penta|hexa)?hydrate|\b(mesilate|mesylate|mesilat|besilate|besylate|besilat|tosilate|tosylate|tosilat|hydrochloride|dihydrochloride|hcl|maleate|maleat|fumarate|fumarat|tartrate|tartrat|citrate|sitrat|succinate|suksinat|sulfate|sulphate|sulfat|phosphate|fosfat|acetate|asetat|lactate|laktat|calcium|sodium|potassium|magnesium|kalsium|natrium|kalium)\b/i;
+  const wsSource = (stdName && (saltOrHydrateRe.test(stdName) || !saltOrHydrateRe.test(productName)))
+    ? stdName
+    : (productName || stdName);
+  const activeSource = stdName || productName;
+  const [activePc, wsPc] = await Promise.all([
+    fetchPubChemCompound(activeSource, { stripSalt: true }),
+    fetchPubChemCompound(wsSource, { stripSalt: false })
+  ]);
+  if (!activePc && !wsPc) {
+    throw new Error(`PubChem tidak menemukan senyawa untuk "${wsSource}". Periksa ejaan INN zat aktif / garam.`);
+  }
+  const hydrateMoles = detectHydrateWaterMoles(wsSource);
+  const singleActiveMw = activePc?.mw || wsPc?.mw || 0;
+  let wsMw = wsPc?.mw || activePc?.mw || 0;
+
+  let stoich = 1;
+  if (activePc && wsPc && /\b(calcium|kalsium|magnesium|sulfate|sulphate|pamoate)\b/i.test(wsSource)) {
+    if (wsPc.mw > activePc.mw * 1.75 && wsPc.mw < activePc.mw * 2.45) stoich = 2;
+  }
+
+  if (wsPc && hydrateMoles > 0) {
+    const waterMass = hydrateMoles * 18.01528;
+    const sameCid = activePc && wsPc.cid === activePc.cid;
+    const formulaHasHydrate = /H2O/i.test(wsPc.formula || '');
+    const closeToAnhydrous = singleActiveMw > 0 && Math.abs(wsPc.mw - stoich * singleActiveMw) < 5 && !/hydrate/i.test(wsPc.title || '');
+    if (sameCid || (!formulaHasHydrate && closeToAnhydrous)) {
+      wsMw = wsPc.mw + waterMass;
+    }
+  }
+
+  const roundMw = v => (Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : null);
+  const bm1 = roundMw(singleActiveMw * stoich);
+  const bm2 = roundMw(wsMw);
+  return {
+    source: 'pubchem-direct',
+    bm1,
+    bm2,
+    singleActiveMw: roundMw(singleActiveMw),
+    activeMolesPerWsMole: stoich,
+    hydrateWaterMoles: hydrateMoles,
+    explanationId: `PubChem: BM1 (${activePc?.title || activeSource}) vs BM2 (${wsPc?.title || wsSource})`,
+    active: activePc,
+    ws: wsPc ? { ...wsPc, mw: bm2 } : null
+  };
+}
+
+async function autoFillBmFromPubChem(){
+  if (S._bmAiBusy) return;
+  const p = S.params;
+  const stdName = String(p.stdName || '').trim();
+  const productName = String(p.sampleName || '').trim();
+  if (!stdName && !productName) {
+    S._bmAiStatus = { kind: 'err', msg: 'Isi Nama Standar atau Nama Produk terlebih dahulu sebelum mencari BM1 & BM2.' };
+    renderParams();
+    return;
+  }
+
+  S._bmAiBusy = true;
+  S._bmAiStatus = { kind: 'info', msg: 'Mengidentifikasi zat aktif (BM1) & garam/hidrat WS (BM2) via AI + PubChem…' };
+  renderParams();
+
+  try {
+    let result = null;
+    try {
+      if (getBackendCandidates().length) {
+        result = await callBridgeWithFallback('resolve_bm_pubchem_ai', {
+          stdName,
+          productName,
+          sampleName: productName,
+          strength: String(p.labelClaim || '').trim()
+        }, { label: 'AI + PubChem', timeoutMs: 18000, retries: 0 });
+      }
+    } catch {
+      result = null;
+    }
+
+    if (!result || (!result.bm1 && !result.bm2)) {
+      result = await resolveBmFromPubChemDirect(stdName, productName);
+    }
+
+    p.useMr = true;
+    if (result.bm1) p.mrActive = roundMwStr(result.bm1);
+    if (result.bm2) p.mrWs = roundMwStr(result.bm2);
+    S._bmAiStatus = {
+      kind: 'ok',
+      source: result.source || 'pubchem',
+      bm1: result.bm1,
+      bm2: result.bm2,
+      singleActiveMw: result.singleActiveMw,
+      stoich: result.activeMolesPerWsMole || 1,
+      hydrateMoles: result.hydrateWaterMoles || 0,
+      explanationId: result.explanationId || '',
+      active: result.active || null,
+      ws: result.ws || null
+    };
+  } catch (err) {
+    S._bmAiStatus = { kind: 'err', msg: err?.message || String(err) };
+  } finally {
+    S._bmAiBusy = false;
+    renderParams();
+  }
+}
+
+async function resetAllParams(){
+  const ok = await askConfirm(
+    'Kosongkan seluruh isian identitas, pengenceran, standar, dan bobot penimbangan kembali ke kondisi bersih?',
+    { title: 'Kosongkan Semua Isian?', confirmLabel: 'Ya, Kosongkan', cancelLabel: 'Batal', danger: true }
+  );
+  if (!ok) return;
   S.params = createBlankParams();
   S.stdParams = {};
   S.pointParams = {};
   S.repWeights = {};
   S.repQty = { unit: {}, liquid: {} };
+  S._stdDbQuery = '';
+  S._methodDbQuery = '';
+  S._bmAiStatus = null;
+  S._idCollapsed = false;
   renderParams();
+  const focusFirstInput = () => {
+    const el = $('#p3Sec1 .role-card.is-test input:not([type="checkbox"]):not([disabled]):not([readonly])')
+      || $('#p3Sec2 input:not([type="checkbox"]):not([disabled]):not([readonly])');
+    if (el && typeof el.focus === 'function') {
+      try { el.focus({ preventScroll: true }); } catch { try { el.focus(); } catch {} }
+    }
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focusFirstInput);
+  else setTimeout(focusFirstInput, 0);
 }
 
 function makeBoundInput(obj, key, label, opts = {}){
@@ -5548,13 +5943,13 @@ function renderParams(){
     p.sampleBatch ? `Batch ${p.sampleBatch}` : null,
     p.stdName ? `Std: ${p.stdName}` : null,
     p.stdPotency ? `P = ${p.stdPotency}%` : 'P% belum diisi',
+    p.useMr ? ((p.mrActive && p.mrWs) ? `BM1/BM2: ${p.mrActive}/${p.mrWs}` : 'Koreksi BM1/BM2') : null,
     p.instrument || 'HPLC'
   ].filter(Boolean);
 
   const extraChips = [
     p.instrument && p.instrument !== 'HPLC' ? p.instrument : null,
     p.stdBasis === 'anhydrous basis' ? 'Anhydrous basis' : null,
-    p.useMr ? 'Koreksi Mr' : null,
     p.stdEd ? `ED Std: ${p.stdEd}` : null,
     p.sampleEd ? `ED Smp: ${p.sampleEd}` : null,
     p.methodRef || null
@@ -5590,7 +5985,71 @@ function renderParams(){
             makeBoundInput(p, 'stdName', 'Nama Standar', { placeholder: 'Nama zat aktif' }),
             makeBoundInput(p, 'stdLsa', 'No. LSA / Lot', { placeholder: 'No. LSA / Lot' }),
             makeBoundInput(p, 'stdPotency', p.stdSource === 'WS' ? 'Potensi P (%) · AS IS' : 'Potensi P (%)', { numeric: true, required: true, placeholder: 'Misal: 99,32' })
-          )
+          ),
+          (()=>{
+            const bmPreviewEl = h('div', { class: 'small muted', style: 'margin-top:5px;display:flex;gap:8px;flex-wrap:wrap;align-items:center' });
+            const updateBmPreview = () => {
+              bmPreviewEl.innerHTML = '';
+              const pot = computeEffectivePotency();
+              const bm1Num = toNum(p.mrActive);
+              const bm2Num = toNum(p.mrWs);
+              if (isFinite(bm1Num) && bm1Num > 0 && isFinite(bm2Num) && bm2Num > 0) {
+                bmPreviewEl.append(h('span', { class: 'badge ref small' }, `BM1 / BM2 = ${fmt(bm1Num / bm2Num, 4)}`));
+                if (isFinite(pot.pEff)) {
+                  bmPreviewEl.append(h('span', null, `Potensi efektif: ${fmt(pot.pEff * pot.mrFactor, 2)}%`));
+                }
+              }
+            };
+            updateBmPreview();
+
+            const aiSt = S._bmAiStatus;
+            const pcBadge = (info, label) => info && info.url
+              ? h('a', { href: info.url, target: '_blank', rel: 'noopener', class: 'link small', title: info.formula || '' }, `${label}: ${info.title || info.query} (CID ${info.cid}) ↗`)
+              : (info && info.title ? h('span', { class: 'small muted' }, `${label}: ${info.title}`) : null);
+
+            return h('div', { style: 'margin-top:9px;padding-top:8px;border-top:1px dashed var(--ref-line,var(--line))' },
+              h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap' },
+                h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;cursor:pointer' },
+                  h('input', { type: 'checkbox', checked: p.useMr, onchange: e => { p.useMr = e.target.checked; renderParams(); } }),
+                  h('span', null, 'Koreksi Bobot Molekul (BM1 / BM2)')
+                ),
+                h('button', {
+                  type: 'button',
+                  class: 'btn small',
+                  disabled: !!S._bmAiBusy,
+                  onclick: autoFillBmFromPubChem,
+                  title: 'Identifikasi BM1 (zat aktif) & BM2 (standar garam/hidrat) otomatis via AI + PubChem'
+                }, S._bmAiBusy ? '⏳ Mencari di PubChem…' : '✨ Auto BM1 & BM2 (PubChem)')
+              ),
+              p.useMr ? h('div', { style: 'margin-top:7px' },
+                h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr))' },
+                  makeBoundInput(p, 'mrActive', 'BM1 (Zat Aktif · g/mol)', { numeric: true, placeholder: 'Misal: 136,19', onUpdate: updateBmPreview }),
+                  makeBoundInput(p, 'mrWs', 'BM2 (Standar Garam/Hidrat · g/mol)', { numeric: true, placeholder: 'Misal: 328,40', onUpdate: updateBmPreview })
+                ),
+                bmPreviewEl
+              ) : null,
+              aiSt ? h('div', {
+                class: aiSt.kind === 'err' ? 'banner warn' : (aiSt.kind === 'info' ? 'banner info' : 'small muted'),
+                style: aiSt.kind === 'ok'
+                  ? 'margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--ref-soft,var(--surface));display:flex;flex-direction:column;gap:3px;font-size:11.5px'
+                  : 'margin-top:6px;padding:6px 8px;font-size:11.5px'
+              },
+                aiSt.kind === 'ok'
+                  ? [
+                      h('div', null,
+                        aiSt.explanationId || 'BM1 & BM2 terisi dari PubChem.',
+                        aiSt.stoich > 1 && aiSt.singleActiveMw ? ` (${aiSt.stoich} × ${fmt(aiSt.singleActiveMw, 2)} = ${fmt(aiSt.bm1, 2)})` : '',
+                        aiSt.hydrateMoles > 0 ? ` (+${aiSt.hydrateMoles} H₂O)` : ''
+                      ),
+                      (aiSt.active || aiSt.ws) ? h('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap' },
+                        pcBadge(aiSt.active, 'BM1'),
+                        pcBadge(aiSt.ws, 'BM2')
+                      ) : null
+                    ]
+                  : aiSt.msg
+              ) : null
+            );
+          })()
         ),
         // Kanan: Informasi Sampel & Analisa
         h('div', { class: 'role-card is-test', style: 'padding:11px 13px' },
@@ -5615,7 +6074,7 @@ function renderParams(){
         h('button', {
           type: 'button', class: 'btn small',
           onclick: () => { S._idExtraOpen = !S._idExtraOpen; renderParams(); }
-        }, S._idExtraOpen ? 'Sembunyikan Detail ▴' : '+ Detail Laporan (ED, Mfg, Manufacturer, Basis/Mr) ▾')
+        }, S._idExtraOpen ? 'Sembunyikan Detail ▴' : '+ Detail Laporan (ED, Mfg, Manufacturer, Basis) ▾')
       ),
       S._idExtraOpen ? h('div', { style: 'margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)' },
         h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr))' },
@@ -5643,16 +6102,6 @@ function renderParams(){
           makeBoundInput(p, 'sampleEd', 'ED Sampel', { placeholder: 'Bulan Tahun' }),
           makeBoundInput(p, 'sampleManufacturer', 'Manufacturer Sampel', { placeholder: 'PT. Pharos Indonesia' }),
           makeBoundInput(p, 'projectName', 'Nama Proyek (Cover)', { placeholder: 'New Product Development' })
-        ),
-        h('div', { style: 'margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)' },
-          h('label', { style: 'display:inline-flex;align-items:center;gap:7px;font-size:11.5px;cursor:pointer' },
-            h('input', { type: 'checkbox', checked: p.useMr, onchange: e => { p.useMr = e.target.checked; renderParams(); } }),
-            h('span', null, 'Koreksi Bobot Molekul (Mr Basa / Mr Garam WS)')
-          ),
-          p.useMr ? h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr;margin-top:7px' },
-            makeBoundInput(p, 'mrActive', 'Mr Zat Aktif', { numeric: true, placeholder: '400,5' }),
-            makeBoundInput(p, 'mrWs', 'Mr Baku Kerja', { numeric: true, placeholder: '436,9' })
-          ) : null
         )
       ) : null
     )
@@ -5931,35 +6380,10 @@ function renderParams(){
   }
   box.append(cardWeights);
 
-  // KARTU 4: Kriteria SST & Spesifikasi (1 baris ringkas saat terlipat, Preset di dalam detail)
+  // KARTU 4: Kriteria SST & Spesifikasi (1 baris ringkas saat terlipat)
   const hasBracketing = (model.stdSets || []).some(s => (s.bsMidRows && s.bsMidRows.length) || (s.bsEndRows && s.bsEndRows.length));
   const sstRules = ensureSstRules(p);
   const uksCompounds = [...new Set((model.uksSets || []).map(u => u.compound).filter(Boolean))];
-
-  const applyCritPreset = (preset) => {
-    if (preset === 'hplc_std'){
-      p.specMin = '90.0'; p.specMax = '110.0';
-      p.critBsMin = '98.0'; p.critBsMax = '102.0';
-      p.sstRules = createDefaultSstRules(false);
-      p._sstRulesExplicit = true;
-    } else if (preset === 'vit_e'){
-      p.specMin = '90.0'; p.specMax = '115.0';
-      p.sstRules = [
-        makeSstRule({ source: 'uks', sourceMatch: '', param: 'res', op: 'min', min: '12', max: '' }),
-        makeSstRule({ source: 'uks', sourceMatch: '', param: 'tail', op: 'range', min: '0.8', max: '1.2' }),
-        makeSstRule({ source: 'std', sourceMatch: '', param: 'rsd', op: 'max', max: '3.0', min: '' })
-      ];
-      p._sstRulesExplicit = true;
-    } else if (preset === 'tight'){
-      p.specMin = '95.0'; p.specMax = '105.0';
-    } else if (preset === 'uv'){
-      p.specMin = '90.0'; p.specMax = '110.0';
-      p.sstRules = createDefaultSstRules(true);
-      p._sstRulesExplicit = true;
-    }
-    syncLegacyCritFromRules(p);
-    renderParams();
-  };
 
   const ruleRowsTbody = h('tbody', null, sstRules.map((r, rIdx) => {
     const needManualVal = r.source === 'manual' || r.param === 'custom' || r.param === 'pv' || r.param === 'rrt';
@@ -6074,13 +6498,6 @@ function renderParams(){
     ),
     h('div', { class: 'pd-bar' }, critChipsBox),
     S._critExpanded ? h('div', { style: 'margin-top:10px' },
-      h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px;margin-bottom:10px' },
-        h('span', { class: 'small muted' }, 'Preset:'),
-        h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('hplc_std') }, 'HPLC Standar (90–110%)'),
-        h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('vit_e') }, 'UKS + Rs (Vitamin E)'),
-        h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('tight') }, 'Ketat (95–105%)'),
-        h('button', { type: 'button', class: 'preset-pill', onclick: () => applyCritPreset('uv') }, 'UV-Vis (90–110%)')
-      ),
       h('div', { class: 'grid', style: 'margin-bottom:10px' },
         makeBoundInput(p, 'specMin', 'Spec %Kadar Min (%)', { numeric: true, placeholder: '90.0', onUpdate: refreshCritSummaryChips }),
         makeBoundInput(p, 'specMax', 'Spec %Kadar Max (%)', { numeric: true, placeholder: '110.0', onUpdate: refreshCritSummaryChips }),
@@ -7826,26 +8243,100 @@ async function callGoogleRestAPI(server, tool, input, token){
   throw new Error(`Tool ${tool} tidak dikenali pada adaptor REST Google.`);
 }
 
-async function callRemoteBridge(targetUrl, tool, input, { label = 'Backend Bridge', accessToken = '' } = {}){
+async function callRemoteBridge(targetUrl, tool, input, { label = 'Backend Bridge', accessToken = '', timeoutMs = 28000, retries = 1 } = {}){
   const headers = { 'Content-Type': 'text/plain;charset=utf-8' };
   if (accessToken) headers['X-UDT-Token'] = accessToken;
-  let res;
-  try {
-    res = await fetch(targetUrl, { method: 'POST', headers, body: JSON.stringify({ tool, input }) });
-  } catch(netErr){
-    throw new Error(`Gagal menghubungi ${label} (${netErr.message || netErr}).`);
+  const maxAttempts = Math.max(1, Number(retries || 0) + 1);
+  let lastErr = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++){
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const fetchOpts = { method: 'POST', headers, body: JSON.stringify({ tool, input }) };
+      if (ctrl) fetchOpts.signal = ctrl.signal;
+      let res;
+      try {
+        res = await fetch(targetUrl, fetchOpts);
+      } catch(netErr){
+        const timedOut = netErr?.name === 'AbortError';
+        const err = new Error(timedOut
+          ? `Koneksi ke ${label} timeout (>${Math.round(timeoutMs / 1000)} dtk).`
+          : `Gagal menghubungi ${label} (${netErr?.message || netErr}).`);
+        err.isNetwork = true;
+        err.bridgeUrl = targetUrl;
+        throw err;
+      }
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        const err = new Error(`${label} merespons HTTP ${res.status}${json && json.error ? ' — ' + json.error : ''}`);
+        err.httpStatus = res.status;
+        err.bridgeUrl = targetUrl;
+        throw err;
+      }
+      if (!json || typeof json !== 'object') {
+        const err = new Error(`Respons ${label} bukan JSON valid.`);
+        err.httpStatus = 502;
+        err.bridgeUrl = targetUrl;
+        throw err;
+      }
+      if (!json.ok) {
+        const err = new Error(json.error || `Kesalahan pada ${label}.`);
+        err.bridgeUrl = targetUrl;
+        throw err;
+      }
+      return json.data;
+    } catch(err){
+      lastErr = err;
+      const canRetrySame = attempt + 1 < maxAttempts && (err.isNetwork || (err.httpStatus >= 500 && err.httpStatus <= 599));
+      if (canRetrySame) {
+        await new Promise(r => setTimeout(r, 220));
+        continue;
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
-  const json = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(`${label} merespons HTTP ${res.status}${json && json.error ? ' — ' + json.error : ''}`);
-  if (!json || typeof json !== 'object') throw new Error(`Respons ${label} bukan JSON valid.`);
-  if (!json.ok) throw new Error(json.error || `Kesalahan pada ${label}.`);
-  return json.data;
+  throw lastErr || new Error(`Gagal menghubungi ${label}.`);
+}
+
+function isBridgeFallbackEligible(err){
+  if (!err) return true;
+  if (err.isNetwork) return true;
+  if (Number(err.httpStatus) >= 500 || err.httpStatus === 404 || err.httpStatus === 405) return true;
+  const msg = String(err.message || err || '');
+  return /Gagal menghubungi|timeout|Failed to fetch|NetworkError|Load failed|fetch failed|ECONNREFUSED|ENOTFOUND|CORS|COMPOSIO_API_KEY|GEMINI_API_KEY|bukan JSON valid|merespons HTTP 5\d\d|Alat .* tidak dikenali/i.test(msg);
+}
+
+async function callBridgeWithFallback(tool, input, { label = 'Backend Bridge', accessToken = '', preferredUrl = '', timeoutMs = 28000, retries = 1 } = {}){
+  const candidates = getBackendCandidates(preferredUrl);
+  if (!candidates.length) throw new Error('URL Backend Bridge belum dikonfigurasi.');
+  let firstErr = null;
+  let bestNonNetErr = null;
+  for (let i = 0; i < candidates.length; i++){
+    const url = candidates[i];
+    try {
+      const data = await callRemoteBridge(url, tool, input, { label, accessToken, timeoutMs, retries });
+      if (typeof S !== 'undefined' && S && S.backendUrl !== url) {
+        S.backendUrl = url;
+      }
+      return data;
+    } catch(err){
+      if (!firstErr) firstErr = err;
+      if (!err?.isNetwork && !bestNonNetErr) bestNonNetErr = err;
+      const hasNext = i + 1 < candidates.length;
+      if (!hasNext || !isBridgeFallbackEligible(err)) {
+        throw bestNonNetErr || err;
+      }
+    }
+  }
+  throw bestNonNetErr || firstErr || new Error(`Gagal menghubungi ${label}.`);
 }
 
 async function callGoogleScriptTool(tool, input){
-  const backendTarget = (S.backendUrl || DEFAULT_BACKEND_URL || '').trim();
-  if (backendTarget){
-    return await callRemoteBridge(backendTarget, tool, input, { label: 'Backend Bridge', accessToken: S.backendToken || '' });
+  const candidates = getBackendCandidates();
+  if (candidates.length){
+    return await callBridgeWithFallback(tool, input, { label: 'Backend Bridge', accessToken: S.backendToken || '' });
   }
   const gasTarget = (S.gasUrl || DEFAULT_GAS_URL || '').trim();
   if (gasTarget){
@@ -7856,7 +8347,7 @@ async function callGoogleScriptTool(tool, input){
 
 async function call(server, tool, input){
   if (S.backendUrl){
-    const data = await callRemoteBridge(S.backendUrl, tool, input, { label: 'Backend Bridge', accessToken: S.backendToken || '' });
+    const data = await callBridgeWithFallback(tool, input, { label: 'Backend Bridge', accessToken: S.backendToken || '' });
     if (tool === 'copy_file' && data && data.warning) log('  ' + data.warning, 'w');
     return data;
   }
@@ -7909,16 +8400,14 @@ function maskConnUrl(url){
 }
 
 async function refreshBackendStatus(quiet = false){
-  const targetUrl = S.backendUrl;
-  if (!targetUrl) return null;
+  const initialTarget = S.backendUrl || DEFAULT_BACKEND_URL;
+  if (!initialTarget) return null;
   S._backendChecking = true;
   try {
-    const st = await callRemoteBridge(targetUrl, 'test_conn', {}, { label: 'Backend Bridge', accessToken: S.backendToken || '' });
-    if (S.backendUrl !== targetUrl) return null;
+    const st = await callBridgeWithFallback('test_conn', {}, { label: 'Backend Bridge', accessToken: S.backendToken || '', preferredUrl: initialTarget });
     S.backendStatus = st;
     return st;
   } catch(e){
-    if (S.backendUrl !== targetUrl) return null;
     if (!quiet) throw e;
     S.backendStatus = { error: errMsg(e) };
     return null;

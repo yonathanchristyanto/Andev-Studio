@@ -627,6 +627,164 @@ async function parseRawTableWithGemini(env, input = {}) {
   };
 }
 
+function normalizePharmaQuery(raw) {
+  const s = String(raw || '').trim()
+    .replace(/\b(ws|rs|bp|usp|ep|jp|ip|std|standard|working\s*standard|reference\s*standard|baku\s*kerja|lot\.?|batch\.?|tablet|kaplet|kapsul|capsule|sirup|syrup|injeksi|injection|salep|krim|cream|gel|tetes|drops|suspensi|suspension)\b/gi, ' ')
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:mg|mcg|ug|g|gram|ml|iu|ui|%)\b/gi, ' ')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const baseVariants = [s];
+  if (/\bmesilate\b/i.test(s)) baseVariants.push(s.replace(/\bmesilate\b/gi, 'mesylate'));
+  if (/\bbesilate\b/i.test(s)) baseVariants.push(s.replace(/\bbesilate\b/gi, 'besylate'));
+  if (/\bhydrochloride\b/i.test(s)) baseVariants.push(s.replace(/\bhydrochloride\b/gi, 'HCl'));
+  if (/\bhcl\b/i.test(s)) baseVariants.push(s.replace(/\bhcl\b/gi, 'hydrochloride'));
+  if (/\bkalsium\b/i.test(s)) baseVariants.push(s.replace(/\bkalsium\b/gi, 'calcium'));
+  if (/\bnatrium\b/i.test(s)) baseVariants.push(s.replace(/\bnatrium\b/gi, 'sodium'));
+  if (/\bkalium\b/i.test(s)) baseVariants.push(s.replace(/\bkalium\b/gi, 'potassium'));
+  return [...new Set(baseVariants.map(v => v.trim()).filter(Boolean))];
+}
+
+async function fetchPubChemCompoundWorker(name) {
+  const candidates = normalizePharmaQuery(name);
+  for (const cand of candidates) {
+    try {
+      const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(cand)}/property/MolecularWeight,MolecularFormula,Title/JSON`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const prop = data?.PropertyTable?.Properties?.[0];
+      const mw = Number(prop?.MolecularWeight);
+      if (prop && Number.isFinite(mw) && mw > 0) {
+        return {
+          query: cand,
+          cid: prop.CID,
+          title: prop.Title || cand,
+          formula: prop.MolecularFormula || '',
+          mw,
+          url: `https://pubchem.ncbi.nlm.nih.gov/compound/${prop.CID}`,
+        };
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return null;
+}
+
+async function resolveBmPubchemWithGemini(env, input = {}) {
+  const stdName = String(input.stdName || '').trim();
+  const productName = String(input.productName || '').trim();
+  const sampleName = String(input.sampleName || '').trim();
+  const strength = String(input.strength || '').trim();
+  if (!stdName && !productName && !sampleName) {
+    throw new Error('Nama Standar atau Nama Produk harus diisi terlebih dahulu.');
+  }
+
+  let ai = null;
+  if (env?.GEMINI_API_KEY) {
+    const prompt = [
+      'Anda adalah ahli kimia farmasi QC untuk penetapan kadar (Assay) HPLC/UV-Vis.',
+      'Tugas: Tentukan pasangan senyawa kimia antara:',
+      '- BM1 = zat aktif bebas / moiety klaim etiket produk (Active Moiety, misalnya Betahistine, Prasugrel, Rosuvastatin, Levofloxacin, Amlodipine, Amoxicillin)',
+      '- BM2 = bentuk Working Standard / Reference Standard garam atau hidrat sesuai informasi standar (misalnya Betahistine mesilate, Prasugrel hydrochloride, Rosuvastatin calcium, Levofloxacin hemihydrate, Amlodipine besilate, Amoxicillin trihydrate)',
+      '',
+      `Nama Standar (WS/RS): ${stdName || '-'}`,
+      `Nama Produk: ${productName || '-'}`,
+      `Nama Sampel: ${sampleName || '-'}`,
+      `Kekuatan / Dosis: ${strength || '-'}`,
+      '',
+      'Aturan penting:',
+      '1. Gunakan nama generik INN/IUPAC berbahasa Inggris agar akurat di database PubChem.',
+      '2. Isi hydrateWaterMoles dengan jumlah molekul air kristal pada WS (misal 0.5 untuk hemihydrate, 1 untuk monohydrate, 2 untuk dihydrate, 3 untuk trihydrate, 0 bila anhidrat/bukan hidrat).',
+      '3. Isi activeMolesPerWsMole dengan jumlah mol zat aktif dalam 1 satuan rumus garam WS (biasanya 1, atau 2 untuk garam kation divalen seperti Rosuvastatin calcium atau Atorvastatin calcium).',
+      '4. Berikan perkiraan bm1Estimated (1 mol zat aktif bebas) dan bm2Estimated (1 satuan rumus penuh garam/hidrat WS termasuk air kristal jika ada) dalam g/mol.',
+      '5. Berikan explanationId singkat (1 kalimat Bahasa Indonesia) mengenai bentuk aktif vs bentuk garam/hidrat WS.',
+    ].join('\n');
+
+    const schema = {
+      type: 'OBJECT',
+      properties: {
+        activeName: { type: 'STRING' },
+        wsName: { type: 'STRING' },
+        hydrateWaterMoles: { type: 'NUMBER' },
+        activeMolesPerWsMole: { type: 'NUMBER' },
+        bm1Estimated: { type: 'NUMBER' },
+        bm2Estimated: { type: 'NUMBER' },
+        explanationId: { type: 'STRING' },
+      },
+      required: ['activeName', 'wsName', 'hydrateWaterMoles', 'activeMolesPerWsMole', 'bm1Estimated', 'bm2Estimated', 'explanationId'],
+    };
+
+    try {
+      ai = await callGeminiJson(env, prompt, schema);
+    } catch {
+      ai = null;
+    }
+  }
+
+  const fallbackActive = (stdName || productName || sampleName)
+    .replace(/\b(hemihydrate|monohydrate|dihydrate|trihydrate|anhydrous|mesilate|mesylate|besilate|besylate|maleate|fumarate|tartrate|succinate|hydrochloride|hcl|sodium|natrium|calcium|kalsium|potassium|kalium)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const activeQuery = (ai?.activeName || fallbackActive || stdName || productName).trim();
+  const wsQuery = (ai?.wsName || stdName || productName || activeQuery).trim();
+
+  const [activePc, wsPc] = await Promise.all([
+    fetchPubChemCompoundWorker(activeQuery),
+    fetchPubChemCompoundWorker(wsQuery),
+  ]);
+
+  const hydrateMoles = Number.isFinite(Number(ai?.hydrateWaterMoles)) && Number(ai?.hydrateWaterMoles) >= 0
+    ? Number(ai.hydrateWaterMoles)
+    : (/\bhemihydrate\b/i.test(wsQuery) ? 0.5
+      : /\bsesquihydrate\b/i.test(wsQuery) ? 1.5
+      : /\bmonohydrate\b/i.test(wsQuery) ? 1
+      : /\bdihydrate\b/i.test(wsQuery) ? 2
+      : /\btrihydrate\b/i.test(wsQuery) ? 3 : 0);
+
+  const stoich = Number(ai?.activeMolesPerWsMole) >= 1 && Number(ai?.activeMolesPerWsMole) <= 4
+    ? Number(ai.activeMolesPerWsMole)
+    : (/\b(calcium|kalsium|magnesium|sulfate|sulphate)\b/i.test(wsQuery) && (Number(ai?.bm2Estimated) > 1.7 * (activePc?.mw || Number(ai?.bm1Estimated) || 0)) ? 2 : 1);
+
+  const singleActiveMw = activePc?.mw || Number(ai?.bm1Estimated) || 0;
+  let wsMw = wsPc?.mw || Number(ai?.bm2Estimated) || 0;
+  const estBm2 = Number(ai?.bm2Estimated) || 0;
+
+  if (wsPc && hydrateMoles > 0) {
+    const waterMass = hydrateMoles * 18.01528;
+    const sameCid = activePc && wsPc.cid === activePc.cid;
+    const formulaHasHydrate = /H2O/i.test(wsPc.formula || '');
+    const closeToAnhydrous = singleActiveMw > 0 && Math.abs(wsPc.mw - stoich * singleActiveMw) < 5 && !/hydrate/i.test(wsPc.title || '');
+    const closerWithWater = estBm2 > 0 && Math.abs((wsPc.mw + waterMass) - estBm2) + 8 < Math.abs(wsPc.mw - estBm2);
+    if (sameCid || (!formulaHasHydrate && (closeToAnhydrous || closerWithWater))) {
+      wsMw = wsPc.mw + waterMass;
+    }
+  }
+
+  const roundMw = v => (Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : null);
+  const bm1 = roundMw(singleActiveMw * stoich);
+  const bm2 = roundMw(wsMw);
+
+  if (!bm1 && !bm2) {
+    throw new Error(`PubChem tidak menemukan senyawa untuk "${activeQuery}" / "${wsQuery}".`);
+  }
+
+  return {
+    ok: true,
+    source: ai ? (activePc || wsPc ? 'gemini+pubchem' : 'gemini') : 'pubchem',
+    bm1,
+    bm2,
+    singleActiveMw: roundMw(singleActiveMw),
+    activeMolesPerWsMole: stoich,
+    hydrateWaterMoles: hydrateMoles,
+    explanationId: ai?.explanationId || `BM1 (${activeQuery}) vs BM2 (${wsQuery}) dari PubChem`,
+    active: activePc ? { ...activePc, bm1 } : { query: activeQuery, cid: null, title: activeQuery, formula: '', mw: roundMw(singleActiveMw), url: '' },
+    ws: wsPc ? { ...wsPc, mw: bm2, bm2 } : { query: wsQuery, cid: null, title: wsQuery, formula: '', mw: bm2, url: '' },
+  };
+}
+
 async function handleTool(tool, input = {}, env) {
   if (tool === 'test_conn') {
     const status = await getConnectionStatus(env);
@@ -892,6 +1050,10 @@ async function handleTool(tool, input = {}, env) {
 
   if (tool === 'parse_raw_table_ai') {
     return await parseRawTableWithGemini(env, input);
+  }
+
+  if (tool === 'resolve_bm_pubchem_ai') {
+    return await resolveBmPubchemWithGemini(env, input);
   }
 
   throw new Error(`Alat '${tool}' tidak dikenali pada Backend Bridge.`);
