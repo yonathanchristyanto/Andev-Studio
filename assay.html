@@ -1609,10 +1609,95 @@ function extractRunDatesFromText(text, dfHeader, fileName){
   return [...found].sort();
 }
 
-function parseHeaderMeta(text, fileName){
+const OP_NEXT_FIELD_RE = /(?:^|\s)(?:Column\s+(?:Name|Serial|Type|ID|Length|Temp(?:erature)?)\b|Serial\s*(?:No\.?|Number|#)\b|Instrument(?:\s+(?:Name|Method))?\b|Sample\s+(?:Name|ID|Type|Info|Location)\b|Injection\s+(?:Date|Acquired(?:\s+Date)?|Time|Vol(?:ume)?|Name|Method)\b|Acq\.?\s*(?:Method|Date|Time|Instrument)\b|Analysis\s*(?:Method|Date|Time|Channel)\b|Data\s+File\b|Batch\s+Name\b|Peak\s+(?:Name|Resolution|Tail(?:ing)?|Width|Area)\b|Theoretical\s+Plates\b|Tail(?:ing)?\s*(?:Factor|Fator)\b|Report\s+(?:Printed|Generated|Created|Date)\b|Printed\s+(?:On|Date|By)\b|Page\s+\d+(?:\s+of\s+\d+)?\b|Name\s+RT\b|RT\s+Area\b|(?:Name|Sign(?:ature)?|Date|Time|Signal|Location|Vial|Description|Method|Compound|Instrument|Column|Sample|Batch|Collection)\s*:)/i;
+
+function cleanOperatorName(raw){
+  if (raw == null) return null;
+  let s = String(raw).split(/[\r\n\t]+/)[0];
+  const cutM = s.match(OP_NEXT_FIELD_RE);
+  if (cutM) s = s.slice(0, cutM.index);
+  s = s.trim()
+    .replace(/^["'\s:=,;]+|["'\s,;:'"-]+$/g, '')
+    .replace(/^(?:[A-Za-z0-9._-]+\\)+/, '')
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(/^["'\s,;]+|["'\s,;]+$/g, '')
+    .trim();
+  if (!s || s.length > 80 || !/[A-Za-z]/.test(s)) return null;
+  if (/^(?:sign(?:ature)?|name|none|null|n\/?a|unknown|empty|undefined|-+)$/i.test(s)) return null;
+  return s;
+}
+
+function extractOperatorFromMeta(text, lines){
+  const rawLines = Array.isArray(lines) && lines.length
+    ? lines.map(x => String(x ?? ''))
+    : String(text || '').split(/\r?\n/);
+  const scanLines = rawLines.slice(0, 120);
+
+  const tiers = [
+    {
+      bareRe: /^Acq\.?\s*operator\s*[:=]?\s*$/i,
+      cellRe: /^Acq\.?\s*operator\s*[:=]?\s*$/i,
+      inlineRe: /\bAcq\.?\s*operator\s*[:=,]?\s+([^\r\n]+)/i,
+    },
+    {
+      bareRe: /^(?:Operator|Analyst|Injected\s+By|Acquired\s+By|Scientist(?:\s+AD)?)\s*[:=]\s*$/i,
+      cellRe: /^(?:Operator|Analyst|Injected\s+By|Acquired\s+By|Scientist(?:\s+AD)?)\s*[:=]?\s*$/i,
+      inlineRe: /\b(?:Operator|Analyst|Injected\s+By|Acquired\s+By|Scientist(?:\s+AD)?)\s*[:=]\s*([^\r\n]+)/i,
+    },
+    {
+      bareRe: /^User\s*[:=]\s*$/i,
+      cellRe: /^User\s*[:=]?\s*$/i,
+      inlineRe: /\bUser\s*[:=]\s*([^\r\n]+)/i,
+    }
+  ];
+
+  for (const tier of tiers){
+    for (let i = 0; i < scanLines.length; i++){
+      const line = scanLines[i].trim();
+      if (!line) continue;
+
+      for (const delim of ['\t', ';', ',']){
+        if (!line.includes(delim)) continue;
+        const parts = splitCSVLine(line, delim).map(p => p.trim().replace(/^"|"$/g, ''));
+        for (let j = 0; j < parts.length - 1; j++){
+          if (tier.cellRe.test(parts[j])){
+            const cand = cleanOperatorName(parts[j + 1]);
+            if (cand) return cand;
+          }
+        }
+      }
+
+      if (tier.bareRe.test(line)){
+        if (i + 1 < scanLines.length){
+          const nextCand = cleanOperatorName(scanLines[i + 1]);
+          if (nextCand) return nextCand;
+        }
+        continue;
+      }
+
+      const m = line.match(tier.inlineRe);
+      if (m){
+        const cand = cleanOperatorName(m[1]);
+        if (cand) return cand;
+      }
+    }
+  }
+
+  const stream = String(text || '');
+  for (const tier of tiers){
+    const m = stream.match(tier.inlineRe);
+    if (m){
+      const cand = cleanOperatorName(m[1]);
+      if (cand) return cand;
+    }
+  }
+  return null;
+}
+
+function parseHeaderMeta(text, fileName, lines){
   const g = (re) => { const m = String(text || '').match(re); return m ? m[1].trim() : null; };
   let df = g(/Data file:\s*["']?([\s\S]+?\.dx)/i) || g(/Data file:\s*([^\r\n]+)/i) || g(/Batch name\s*[:\t]?\s*([^\r\n"]+)/i);
-  let op = g(/Acq\.\s*operator:[, \t]*([^\r\n]+?)(?:\s+Column name|\r|\n|$)/i) || g(/Operator\s*[:\t]?\s*([^\r\n"]+?)(?:\s*\(|\s+Instrument|\r|\n|$)/i);
+  let op = extractOperatorFromMeta(text, lines);
   let col = g(/Column name:[, \t]*([^\r\n]+?)(?:\s+Serial|\r|\n|$)/i);
   let cmp = g(/(?:Compound|Compound Name)[:\s]+([A-Za-z0-9 _+-]+?)(?:\s+(?:Sample Name|Name\b)|\r|\n|$)/i);
   const headLines = String(text || '').split(/\r?\n/).slice(0, 15);
@@ -1620,7 +1705,6 @@ function parseHeaderMeta(text, fileName){
     const parts = hl.split(/[;,\t]/).map(s => s.trim().replace(/^"|"$/g, ''));
     if (parts.length >= 2 && parts[1]){
       const k = parts[0].toLowerCase();
-      if (!op && /acq.*operator|^operator$/i.test(k)) op = parts[1];
       if (!col && /column\s*name|^column$/i.test(k)) col = parts[1];
       if (!cmp && /compound/i.test(k)) cmp = parts[1];
     }
@@ -1628,7 +1712,7 @@ function parseHeaderMeta(text, fileName){
   const runDates = extractRunDatesFromText(text, df, fileName);
   const isUv = /Advanced Reads Report|Cary\s*60|Sample\s+F\s+Readings|\bAbsorbance\b/i.test(text);
   return {
-    operator: op ? op.replace(/^["']|["']$/g, '').replace(/^Andev\\Andev\\/i, '').trim() : null,
+    operator: op,
     column: col ? col.replace(/^["']|["']$/g, '').trim() : null,
     compound: cmp ? cmp.replace(/^["']|["']$/g, '').trim() : null,
     instrument: isUv ? 'Spektrofotometer UV-Vis' : 'HPLC',
@@ -1650,7 +1734,7 @@ function parsePdfText(pagesLines, fileName){
     rows = parseRowsFromLines(all);
     if (!rows.length){ rows = parseRowsFromStream(fullText); mode = 'stream'; }
   }
-  return { rows, meta: parseHeaderMeta(fullText, fileName), mode };
+  return { rows, meta: parseHeaderMeta(fullText, fileName, all), mode };
 }
 
 function detectDelimiter(text, headerLineHint){
