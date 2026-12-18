@@ -356,33 +356,55 @@ const MODULES = {
     overrideFns: SHARED_OVERRIDES
   },
   cubu: {
-    outFile: 'cu-bu.html',
+    outFile: 'bu-cu.html',
     cssFile: 'src/cubu-overlay.css',
     jsFile: 'src/cubu-module.js',
-    title: 'CU & BU Studio — Blend & Content Uniformity | Analytical Development - Pharos Indonesia',
+    title: 'BU dan CU Studio — Blend & Content Uniformity | Analytical Development - Pharos Indonesia',
     description: 'Aplikasi perhitungan Blend Uniformity (Mixing Awal/Akhir + Heatmap 3x3) dan Content Uniformity / Weight Variation (USP <905> AV) untuk Analytical Development.',
-    themeColor: '#6d28d9',
-    appName: 'CU & BU Studio',
-    appSub: 'Blend & Content Uniformity USP &lt;905&gt; · Analytical Development · Pharos Indonesia',
-    appVersion: 'AndevStudio CU-BU v1.5.0',
-    portalNotice: 'Pada mode pratinjau file tunggal ini, Anda sedang berada langsung di modul CU & BU Studio.',
-    p1Title: 'Unggah Data Uniformity (BU / CU)',
-    p1Desc: 'Pilih mode Blend Uniformity (BU) atau Content Uniformity (CU / Weight Variation), lalu unggah sekuens hasil instrumen (atau buat kerangka WV kosong tanpa injeksi).',
-    dropHint: 'Dapat berupa 1 file sekuens gabungan atau file per tahap (Mixing Awal, Mixing Akhir, Core, Coat) — atau gunakan Mode Weight Variation (WV)',
-    p3Desc: 'Isi parameter standar, bobot/vial atau assay WV, serta kriteria BU / USP &lt;905&gt; AV.',
-    p4Title: 'Review Hasil &amp; Evaluasi Uniformity (BU / CU)',
-    p4Desc: 'Ringkasan SST, Heatmap posisi mixer 3×3 (BU) atau rincian Acceptance Value USP &lt;905&gt; (CU / WV), tabel unit, dan kesimpulan.',
-    p5Title: 'Ekspor ke Google Sheets (Master Template — BU / CU &amp; AV)',
-    p5Desc: 'Buat spreadsheet baru khusus tab <b>Mixing Awal/Akhir</b> atau <b>Content Uniformity + AV</b>, atau perbarui file Laporan Pemeriksaan Produk di Google Drive.',
-    p5NewTitle: 'Buat Spreadsheet Baru (Tab Mixing / CU &amp; AV)',
+    themeColor: '#1d4ed8',
+    appName: 'BU dan CU Studio',
+    appSub: 'Blend &amp; Content Uniformity USP &lt;905&gt; · Analytical Development · Pharos Indonesia',
+    appVersion: 'AndevStudio BU-CU v1.5.0',
+    portalNotice: 'Pada mode pratinjau file tunggal ini, Anda sedang berada langsung di modul BU dan CU Studio.',
+    p1Title: 'Unggah Data Uniformity (BU dan CU)',
+    p1Desc: 'Pilih mode Blend Uniformity (BU) atau Content Uniformity (CU / Weight Variation), lalu unggah sekuens hasil instrumen (atau buat kerangka kosong / isi bobot WV langsung).',
+    dropHint: 'Dapat berupa 1 file sekuens gabungan atau beberapa file per tahap (Mixing Awal, Mixing Akhir, Core, Coat) — atau gunakan Mode Weight Variation (WV)',
+    pastePlaceholder: 'Label sumber (mis. Sekuens BU / CU)',
+    p2Desc: 'Periksa hasil pembacaan injeksi Standar (SST), Bracketing, serta pemetaan Posisi Mixer BU (10 titik + Dead-spot) atau Unit CU (10/30 unit).',
+    p3Desc: 'Isi kolom bertanda merah (*) untuk menghitung <code>%Kadar</code> BU atau Nilai <code>AV</code> USP &lt;905&gt; (CU / WV).',
+    p4Title: 'Review Hasil &amp; Evaluasi Uniformity (BU dan CU)',
+    p4Desc: 'Ringkasan kesesuaian sistem (SST), Heatmap posisi mixer 3×3 (BU) atau rincian Acceptance Value USP &lt;905&gt; (CU / WV), tabel detail, dan evaluasi kriteria penerimaan.',
+    p5Title: 'Ekspor ke Google Sheets (Master Template — BU dan CU / AV)',
+    p5Desc: 'Buat spreadsheet baru khusus tab <b>Mixing Awal/Akhir</b> (BU) atau <b>Content Uniformity + AV</b> (CU), atau perbarui file Laporan Pemeriksaan Produk di Google Drive.',
+    p5NewTitle: 'Buat Spreadsheet Baru (Tab BU / CU &amp; AV)',
     p5NewDesc: 'Membuat Google Spreadsheet baru di folder Drive tujuan yang berisi tab target <b>Mixing Awal/Akhir</b> atau <b>Content Uniformity &amp; AV</b> beserta rumus aktif dan Kriteria Penerimaan.',
-    p5NewBtn: 'Buat Google Sheet Baru (BU / CU &amp; AV)',
+    p5NewBtn: 'Buat Google Sheet Baru (BU dan CU)',
     p5ExTitle: 'Isi Tab BU / CU &amp; AV pada Spreadsheet yang Ada',
     p5ExDesc: 'Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Mixing Awal/Akhir</b> atau <b>Content Uniformity + AV</b> (dan otomatis menyinkronkan tab <b>Cover</b> bila tersedia).',
     p5ExBtn: 'Perbarui Tab BU / CU pada File Ini',
-    aliasKey: 'andev_cubu_aliases',
-    sheetsKey: 'andev_cubu_sheets',
-    overrideFns: SHARED_OVERRIDES
+    p1SopHtml: `<details class="card">
+      <summary>Panduan Format Penamaan Sekuens BU dan CU (SOP)</summary>
+      <div class="sop-box" style="line-height:1.55">
+        <p style="margin:0 0 8px">Parser otomatis mengenali output <b>Agilent OpenLab CDS</b>, <b>Waters Empower</b>, <b>Shimadzu LabSolutions</b>, dan <b>Agilent Cary 60 UV-Vis</b> (termasuk ekstraksi <code>Area</code>, <code>RT</code>, <code>Tailing Factor</code>, <code>Resolution</code>, <code>p/v</code>, dan <code>Theoretical Plates</code>, serta dukungan <b>Gemini AI</b>).</p>
+        <div style="overflow-x:auto">
+          <table class="sop-tbl">
+            <thead>
+              <tr><th>Kategori Baris</th><th>Contoh Nama di Instrumen</th><th>Pemetaan Otomatis</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><b>Blanko / Pelarut</b></td><td><code>Blank</code>, <code>Blangko</code>, <code>Pelarut</code>, <code>Diluent</code>, <code>Placebo</code></td><td>Otomatis diabaikan dari perhitungan</td></tr>
+              <tr><td><b>UKS &amp; Standar (SST)</b></td><td><code>UKS 1</code>, <code>SST</code> · <code>Standar 1..5</code>, <code>Std BU 1..5</code>, <code>Std CU 1..5</code></td><td>Kartu terpisah <code>*UKS (SST)</code> &amp; <code>*STANDAR</code> (Mean, SD, %RSD, TF, Plates)</td></tr>
+              <tr><td><b>Bracketing Standard</b></td><td><code>BS Mid 1..2</code>, <code>BS End 1..2</code>, <code>Check Std 1..2</code></td><td>Evaluasi <code>% Recovery</code> terhadap rata-rata standar</td></tr>
+              <tr><td><b>Blend Uniformity (BU)</b></td><td><code>AK Awal</code>, <code>AT Awal</code>, <code>AKn Awal</code>, <code>TK Awal</code>, <code>TT1 Awal</code>, <code>TT2 Awal</code>, <code>TKn Awal</code>, <code>BK Awal</code>, <code>BT Awal</code>, <code>BKn Awal</code>, <code>Dead-spot Awal</code> (atau <code>Akhir</code>)</td><td>Peta posisi mixer 3×3 + Dead-spot untuk kelompok <code>Mixing Awal</code> dan <code>Mixing Akhir</code></td></tr>
+              <tr><td><b>Content Uniformity (CU)</b></td><td><code>Core U1..U10</code>, <code>Coat U1..U30</code>, <code>Unit 1..10</code>, <code>CU 1..10</code></td><td>Dikelompokkan ke <code>*SAMPEL CORE</code> / <code>*SAMPEL COAT</code> untuk evaluasi AV USP &lt;905&gt; (L1/L2)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>`,
+    aliasKey: 'andev_bucu_aliases',
+    sheetsKey: 'andev_bucu_sheets',
+    overrideFns: [...SHARED_OVERRIDES, 'addManualSampleGroup', 'refreshBackendStatus']
   }
 };
 
@@ -486,6 +508,24 @@ function buildOne(modKey) {
     /<div class="hint">Dapat berupa 1 file sekuens gabungan atau beberapa file terpisah \(Standar, Sampel Core, Sampel Coat, Bracketing\)<\/div>/,
     `<div class="hint">${mod.dropHint}</div>`
   );
+  if (mod.pastePlaceholder) {
+    html = html.replace(
+      /placeholder="Label sumber \(mis\. Sekuens Kadar\)"/,
+      `placeholder="${mod.pastePlaceholder}"`
+    );
+  }
+  if (mod.p1SopHtml) {
+    html = html.replace(
+      /<details class="card">\s*<summary>Panduan Format Penamaan Sekuens Penetapan Kadar \(SOP\)<\/summary>[\s\S]*?<\/details>/,
+      mod.p1SopHtml
+    );
+  }
+  if (mod.p2Desc) {
+    html = html.replace(
+      /<p>Periksa hasil pembacaan injeksi Standar, Tailing Factor, Theoretical Plates, serta pengelompokan Titik Sampling &amp; Replikat Sampel\.<\/p>/,
+      `<p>${mod.p2Desc}</p>`
+    );
+  }
   html = html.replace(
     /<p>Isi kolom bertanda merah \(\*\) untuk menghitung <code>%Kadar<\/code>\.<\/p>/,
     `<p>${mod.p3Desc}</p>`
@@ -514,6 +554,10 @@ function buildOne(modKey) {
     />Perbarui Tab Kadar pada File Ini</,
     `>${mod.p5ExBtn}<`
   );
+  if (modKey === 'cubu') {
+    html = html.replace(/Penetapan Kadar \(Assay\)/g, 'Blend & Content Uniformity (BU dan CU)');
+    html = html.replace(/'Sampel Penetapan Kadar'/g, "'Sampel BU / CU'");
+  }
 
   // 2. Scope module-specific localStorage keys (keep Method DB ID, RS/WS DB, Bridge URL, Folder shared!)
   html = html.replace(/andev_assay_aliases/g, mod.aliasKey);
@@ -560,8 +604,8 @@ function buildOne(modKey) {
   console.log(`[build-modules] OK ${mod.outFile} (${kb} KB) — ${stripped.length} fungsi dioverride & divalidasi.`);
 }
 
-const args = process.argv.slice(2);
-const targets = (!args.length || args.includes('all')) ? ['dissolution', 'cubu'] : args;
+const args = process.argv.slice(2).map(a => ({ bucu: 'cubu', 'bu-cu': 'cubu', 'cu-bu': 'cubu' }[a] || a));
+const targets = (!args.length || args.includes('all')) ? ['dissolution', 'cubu'] : [...new Set(args)];
 for (const t of targets) {
   buildOne(t);
 }
