@@ -1,0 +1,567 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+
+/**
+ * Lexer-aware top-level function stripper.
+ * Accurately handles line/block comments, single/double strings,
+ * nested `${...}` template strings, and regex literals so brace
+ * depth stays exact throughout 13k+ lines of source.
+ */
+function stripTopLevelFunctions(src, namesToStrip) {
+  const targetSet = new Set(namesToStrip);
+  const foundSet = new Set();
+  const ranges = []; // { start, end, name }
+
+  const n = src.length;
+  let i = 0;
+  let depth = 0;
+
+  // Stack frames: { type: 'code', parenDepth: number } | { type: 'tpl' }
+  const modeStack = [{ type: 'code', braceDepth: 0 }];
+  // Track previous non-whitespace token to distinguish `/` regex vs division
+  let prevTokenKind = 'start'; // 'start' | 'op' | 'kw_regex' | 'ident' | 'num' | 'close'
+
+  const REGEX_PRE_KEYWORDS = new Set([
+    'return', 'throw', 'case', 'in', 'of', 'instanceof',
+    'typeof', 'void', 'delete', 'await', 'yield', 'else', 'do', 'new'
+  ]);
+
+  function isIdentStart(ch) {
+    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_' || ch === '$';
+  }
+  function isIdentPart(ch) {
+    return isIdentStart(ch) || (ch >= '0' && ch <= '9');
+  }
+  function canStartRegex() {
+    return prevTokenKind === 'start' || prevTokenKind === 'op' || prevTokenKind === 'kw_regex';
+  }
+
+  function skipString(quote) {
+    i++; // skip opening quote
+    while (i < n) {
+      const c = src[i];
+      if (c === '\\') { i += 2; continue; }
+      if (c === quote) { i++; break; }
+      i++;
+    }
+    prevTokenKind = 'close';
+  }
+
+  function skipRegex() {
+    i++; // skip opening /
+    let inClass = false;
+    while (i < n) {
+      const c = src[i];
+      if (c === '\\') { i += 2; continue; }
+      if (c === '[') { inClass = true; i++; continue; }
+      if (c === ']' && inClass) { inClass = false; i++; continue; }
+      if (c === '/' && !inClass) { i++; break; }
+      if (c === '\n' || c === '\r') break;
+      i++;
+    }
+    while (i < n && /[a-zA-Z]/.test(src[i])) i++;
+    prevTokenKind = 'close';
+  }
+
+  // When inside template literal text, consume until `${` or unescaped backtick
+  function advanceTemplateText() {
+    while (i < n) {
+      const c = src[i];
+      if (c === '\\') { i += 2; continue; }
+      if (c === '`') {
+        i++;
+        modeStack.pop();
+        prevTokenKind = 'close';
+        return;
+      }
+      if (c === '$' && src[i + 1] === '{') {
+        i += 2;
+        depth++;
+        modeStack.push({ type: 'code', exprEntryDepth: depth });
+        prevTokenKind = 'start';
+        return;
+      }
+      i++;
+    }
+  }
+
+  // Quick helper: if we are at `depth === 0` and see `function` or `async function`,
+  // inspect if it's a top-level declaration of a target function.
+  function tryMatchTopLevelDecl(startPos) {
+    let p = startPos;
+    const slice = src.slice(p, Math.min(n, p + 120));
+    const m = slice.match(/^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/);
+    if (!m) return null;
+    const fnName = m[1];
+    // Make sure preceded cleanly by line start / whitespace / semicolon / closing brace
+    if (startPos > 0) {
+      let b = startPos - 1;
+      while (b >= 0 && (src[b] === ' ' || src[b] === '\t')) b--;
+      if (b >= 0 && src[b] !== '\n' && src[b] !== '\r' && src[b] !== ';' && src[b] !== '}') {
+        return null;
+      }
+    }
+    return { fnName, headerEnd: startPos + m[0].length - 1 };
+  }
+
+  let activeStrip = null; // { start, name, openDepth }
+
+  while (i < n) {
+    const curMode = modeStack[modeStack.length - 1];
+    if (curMode.type === 'tpl') {
+      advanceTemplateText();
+      continue;
+    }
+
+    const c = src[i];
+    const c2 = src[i + 1];
+
+    // Whitespace
+    if (c === ' ' || c === '\t' || c === '\r' || c === '\n') {
+      i++;
+      continue;
+    }
+
+    // Line comment
+    if (c === '/' && c2 === '/') {
+      i += 2;
+      while (i < n && src[i] !== '\n') i++;
+      continue;
+    }
+
+    // Block comment
+    if (c === '/' && c2 === '*') {
+      i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+
+    // String literals
+    if (c === '\'' || c === '"') {
+      skipString(c);
+      continue;
+    }
+
+    // Template literal start
+    if (c === '`') {
+      i++;
+      modeStack.push({ type: 'tpl' });
+      continue;
+    }
+
+    // Regex literal vs division
+    if (c === '/' && canStartRegex()) {
+      skipRegex();
+      continue;
+    }
+
+    // Top-level declaration check before consuming identifier
+    if (depth === 0 && !activeStrip && (c === 'a' || c === 'f')) {
+      const decl = tryMatchTopLevelDecl(i);
+      if (decl && targetSet.has(decl.fnName)) {
+        activeStrip = {
+          start: i,
+          name: decl.fnName,
+          openParenPos: decl.headerEnd,
+          paramParenDepth: 0,
+          headerClosed: false,
+          bodyEntered: false
+        };
+      }
+    }
+
+    // Track parameter list parens for activeStrip so default params `(partial = {})` don't count as function body
+    if (activeStrip && !activeStrip.headerClosed) {
+      if (c === '(' && i >= activeStrip.openParenPos) {
+        activeStrip.paramParenDepth++;
+        i++;
+        prevTokenKind = 'op';
+        continue;
+      }
+      if (c === ')') {
+        activeStrip.paramParenDepth--;
+        if (activeStrip.paramParenDepth === 0) activeStrip.headerClosed = true;
+        i++;
+        prevTokenKind = 'close';
+        continue;
+      }
+    }
+
+    // Identifiers & keywords
+    if (isIdentStart(c)) {
+      const j = i;
+      i++;
+      while (i < n && isIdentPart(src[i])) i++;
+      const word = src.slice(j, i);
+      if (word === '++' || word === '--') prevTokenKind = 'close';
+      else if (REGEX_PRE_KEYWORDS.has(word)) prevTokenKind = 'kw_regex';
+      else prevTokenKind = 'ident';
+      continue;
+    }
+
+    // Numbers
+    if ((c >= '0' && c <= '9') || (c === '.' && src[i + 1] >= '0' && src[i + 1] <= '9')) {
+      i++;
+      while (i < n && /[0-9a-fA-FxXoObBn._eE]/.test(src[i])) i++;
+      prevTokenKind = 'num';
+      continue;
+    }
+
+    // Braces
+    if (c === '{') {
+      depth++;
+      if (activeStrip && activeStrip.headerClosed && !activeStrip.bodyEntered && depth === 1) {
+        activeStrip.bodyEntered = true;
+      }
+      i++;
+      prevTokenKind = 'op';
+      continue;
+    }
+
+    if (c === '}') {
+      // Check if closing a `${...}` interpolation frame
+      if (curMode.exprEntryDepth && depth === curMode.exprEntryDepth) {
+        depth--;
+        i++;
+        modeStack.pop(); // return to 'tpl'
+        continue;
+      }
+      depth = Math.max(0, depth - 1);
+      i++;
+      prevTokenKind = 'op';
+      if (activeStrip && activeStrip.bodyEntered && depth === 0) {
+        let end = i;
+        if (src[end] === ';') end++;
+        while (end < n && (src[end] === ' ' || src[end] === '\t')) end++;
+        if (src[end] === '\r') end++;
+        if (src[end] === '\n') end++;
+        ranges.push({ start: activeStrip.start, end, name: activeStrip.name });
+        foundSet.add(activeStrip.name);
+        activeStrip = null;
+      }
+      continue;
+    }
+
+    // Increment / decrement operators affect regex detection
+    if ((c === '+' && c2 === '+') || (c === '-' && c2 === '-')) {
+      i += 2;
+      prevTokenKind = 'close';
+      continue;
+    }
+
+    if (c === ')' || c === ']') {
+      i++;
+      prevTokenKind = 'close';
+      continue;
+    }
+
+    // Other punctuation / operators
+    i++;
+    prevTokenKind = 'op';
+  }
+
+  const missing = namesToStrip.filter(fn => !foundSet.has(fn));
+  if (missing.length) {
+    throw new Error(`stripTopLevelFunctions: fungsi tidak ditemukan di assay.html: ${missing.join(', ')}`);
+  }
+
+  // Reconstruct source omitting ranges
+  ranges.sort((a, b) => a.start - b.start);
+  let out = '';
+  let cursor = 0;
+  for (const r of ranges) {
+    if (r.start < cursor) {
+      throw new Error(`Overlapping strip range detected around ${r.name}`);
+    }
+    out += src.slice(cursor, r.start);
+    out += `/* [Overridden by module: ${r.name}] */\n`;
+    cursor = r.end;
+  }
+  out += src.slice(cursor);
+  return { code: out, stripped: [...foundSet] };
+}
+
+const SHARED_OVERRIDES = [
+  'classifyAssayRow',
+  'createDefaultAnalyteProfile',
+  'createBlankParams',
+  'buildAssayModel',
+  'computeSingleAnalyteResult',
+  'computeVierordtResults',
+  'computeAssayResults',
+  'renderScenarioBarStep1',
+  'renderCheck',
+  'openEmptyStructureModal',
+  'parseMethodDbValues',
+  'buildMethodDbRowFromState',
+  'ensureMethodDbTab',
+  'createMethodDbSheet',
+  'loadMethodDb',
+  'searchMethodDb',
+  'applyMethodDbItem',
+  'saveCurrentMethodToDb',
+  'buildMethodDbCard',
+  'resetAllParams',
+  'renderParams',
+  'openPasteWeightsModal',
+  'buildAssaySvgChart',
+  'drawAssayCanvasChart',
+  'renderResults',
+  'buildDelimitedExport',
+  'printReportWindow',
+  'exportPDF',
+  'renderSend',
+  'populateMasterKadarTab',
+  'executeSheetsExport',
+  'saveSessionJson',
+  'loadSessionJson'
+];
+
+const MODULES = {
+  dissolution: {
+    outFile: 'dissolution.html',
+    cssFile: 'src/dissolution-overlay.css',
+    jsFile: 'src/dissolution-module.js',
+    title: 'Disolusi Studio — Profil Disolusi & Uji Q | Analytical Development - Pharos Indonesia',
+    description: 'Aplikasi perhitungan Profil Disolusi (IR / DR Enteric / ER USP <711> & FI VI) untuk Analytical Development.',
+    themeColor: '#0f766e',
+    appName: 'Disolusi Studio',
+    appSub: 'Profil Disolusi USP <711> · Analytical Development · Pharos Indonesia',
+    appVersion: 'AndevStudio Dissolution v1.5.0',
+    portalNotice: 'Pada mode pratinjau file tunggal ini, Anda sedang berada langsung di modul Disolusi Studio.',
+    p1Title: 'Unggah Data Disolusi',
+    p1Desc: 'Unggah dokumen hasil HPLC / UHPLC / UV-Vis (PDF, CSV, TSV, TXT) untuk Larutan Standar dan Vessel Disolusi (V1–V6 / Stage S1–S3, Acid & Buffer).',
+    dropHint: 'Dapat berupa 1 file sekuens gabungan atau beberapa file per titik waktu (T15, T30, Acid, Buffer) serta Bracketing',
+    p3Desc: 'Isi parameter media, standar, dan kriteria USP &lt;711&gt; untuk menghitung <code>%Disolusi</code>.',
+    p4Title: 'Review Hasil &amp; Evaluasi Profil Disolusi',
+    p4Desc: 'Ringkasan kesesuaian sistem (SST), kurva profil % terlarut, matriks vessel per titik waktu, serta evaluasi stage S1–S3 / A1–B3 / L1–L3.',
+    p5Title: 'Ekspor ke Google Sheets (Master Template — Tab Disolusi)',
+    p5Desc: 'Buat spreadsheet baru khusus tab <b>Disolusi</b> atau perbarui tab <b>Disolusi</b> pada file Laporan Pemeriksaan Produk di Google Drive.',
+    p5NewTitle: 'Buat Spreadsheet Baru (Khusus Tab Disolusi)',
+    p5NewDesc: 'Membuat Google Spreadsheet baru di folder Drive tujuan yang berisi khusus tab <b>Disolusi</b> lengkap dengan data standar, vessel, rumus <code>% Disolusi</code>, dan Kriteria Penerimaan.',
+    p5NewBtn: 'Buat Google Sheet Baru (Tab Disolusi)',
+    p5ExTitle: 'Isi Tab Disolusi pada Spreadsheet yang Ada',
+    p5ExDesc: 'Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Disolusi</b> (dan otomatis menyinkronkan ringkasan pada tab <b>Cover</b> bila tersedia).',
+    p5ExBtn: 'Perbarui Tab Disolusi pada File Ini',
+    aliasKey: 'andev_diss_aliases',
+    sheetsKey: 'andev_diss_sheets',
+    overrideFns: SHARED_OVERRIDES
+  },
+  cubu: {
+    outFile: 'cu-bu.html',
+    cssFile: 'src/cubu-overlay.css',
+    jsFile: 'src/cubu-module.js',
+    title: 'CU & BU Studio — Blend & Content Uniformity | Analytical Development - Pharos Indonesia',
+    description: 'Aplikasi perhitungan Blend Uniformity (Mixing Awal/Akhir + Heatmap 3x3) dan Content Uniformity / Weight Variation (USP <905> AV) untuk Analytical Development.',
+    themeColor: '#6d28d9',
+    appName: 'CU & BU Studio',
+    appSub: 'Blend & Content Uniformity USP &lt;905&gt; · Analytical Development · Pharos Indonesia',
+    appVersion: 'AndevStudio CU-BU v1.5.0',
+    portalNotice: 'Pada mode pratinjau file tunggal ini, Anda sedang berada langsung di modul CU & BU Studio.',
+    p1Title: 'Unggah Data Uniformity (BU / CU)',
+    p1Desc: 'Pilih mode Blend Uniformity (BU) atau Content Uniformity (CU / Weight Variation), lalu unggah sekuens hasil instrumen (atau buat kerangka WV kosong tanpa injeksi).',
+    dropHint: 'Dapat berupa 1 file sekuens gabungan atau file per tahap (Mixing Awal, Mixing Akhir, Core, Coat) — atau gunakan Mode Weight Variation (WV)',
+    p3Desc: 'Isi parameter standar, bobot/vial atau assay WV, serta kriteria BU / USP &lt;905&gt; AV.',
+    p4Title: 'Review Hasil &amp; Evaluasi Uniformity (BU / CU)',
+    p4Desc: 'Ringkasan SST, Heatmap posisi mixer 3×3 (BU) atau rincian Acceptance Value USP &lt;905&gt; (CU / WV), tabel unit, dan kesimpulan.',
+    p5Title: 'Ekspor ke Google Sheets (Master Template — BU / CU &amp; AV)',
+    p5Desc: 'Buat spreadsheet baru khusus tab <b>Mixing Awal/Akhir</b> atau <b>Content Uniformity + AV</b>, atau perbarui file Laporan Pemeriksaan Produk di Google Drive.',
+    p5NewTitle: 'Buat Spreadsheet Baru (Tab Mixing / CU &amp; AV)',
+    p5NewDesc: 'Membuat Google Spreadsheet baru di folder Drive tujuan yang berisi tab target <b>Mixing Awal/Akhir</b> atau <b>Content Uniformity &amp; AV</b> beserta rumus aktif dan Kriteria Penerimaan.',
+    p5NewBtn: 'Buat Google Sheet Baru (BU / CU &amp; AV)',
+    p5ExTitle: 'Isi Tab BU / CU &amp; AV pada Spreadsheet yang Ada',
+    p5ExDesc: 'Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Mixing Awal/Akhir</b> atau <b>Content Uniformity + AV</b> (dan otomatis menyinkronkan tab <b>Cover</b> bila tersedia).',
+    p5ExBtn: 'Perbarui Tab BU / CU pada File Ini',
+    aliasKey: 'andev_cubu_aliases',
+    sheetsKey: 'andev_cubu_sheets',
+    overrideFns: SHARED_OVERRIDES
+  }
+};
+
+function validateBuiltHtml(html, modKey, mod) {
+  const errors = [];
+
+  // Extract main inline script (last <script>...</script> without src)
+  const scriptMatches = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+  if (!scriptMatches.length) {
+    errors.push('Tidak ditemukan blok <script> utama.');
+  } else {
+    const mainScript = scriptMatches[scriptMatches.length - 1][1];
+    try {
+      new vm.Script(mainScript, { filename: mod.outFile });
+    } catch (err) {
+      errors.push(`Syntax error JavaScript pada ${mod.outFile}: ${err.message}`);
+    }
+
+    // Check zero duplicate top-level functions
+    const declRe = /^[ \t]*(?:async[ \t]+)?function[ \t]+([A-Za-z_$][\w$]*)[ \t]*\(/gm;
+    const seen = new Map();
+    const dups = [];
+    let dm;
+    while ((dm = declRe.exec(mainScript)) !== null) {
+      const fn = dm[1];
+      seen.set(fn, (seen.get(fn) || 0) + 1);
+      if (seen.get(fn) === 2) dups.push(fn);
+    }
+    if (dups.length) {
+      errors.push(`Deklarasi fungsi ganda ditemukan pada ${mod.outFile}: ${dups.join(', ')}`);
+    }
+  }
+
+  const banned = [
+    'applyCritPreset',
+    'preset-pill',
+    'Mr Zat Aktif',
+    'Mr Baku Kerja',
+    'Basis/Mr',
+    'window.confirm(',
+    'window.prompt('
+  ];
+  for (const b of banned) {
+    if (html.includes(b)) {
+      errors.push(`String terlarang ditemukan pada ${mod.outFile}: ${b}`);
+    }
+  }
+
+  if (errors.length) {
+    throw new Error(`Validasi gagal untuk ${mod.outFile}:\n - ${errors.join('\n - ')}`);
+  }
+}
+
+function buildOne(modKey) {
+  const mod = MODULES[modKey];
+  if (!mod) throw new Error(`Modul tidak dikenal: ${modKey}`);
+
+  const basePath = path.join(ROOT, 'assay.html');
+  const cssPath = path.join(ROOT, mod.cssFile);
+  const jsPath = path.join(ROOT, mod.jsFile);
+  const outPath = path.join(ROOT, mod.outFile);
+
+  if (!fs.existsSync(basePath)) throw new Error(`Base file tidak ditemukan: ${basePath}`);
+  if (!fs.existsSync(cssPath)) throw new Error(`CSS overlay tidak ditemukan: ${cssPath}`);
+  if (!fs.existsSync(jsPath)) throw new Error(`JS overlay tidak ditemukan: ${jsPath}`);
+
+  let html = fs.readFileSync(basePath, 'utf8');
+  const cssOverlay = fs.readFileSync(cssPath, 'utf8');
+  const jsOverlay = fs.readFileSync(jsPath, 'utf8');
+
+  // 1. Metadata & Brand HTML replacements
+  html = html.replace(
+    /<title>Assay Studio — Penetapan Kadar \| Analytical Development - Pharos Indonesia<\/title>/,
+    `<title>${mod.title}</title>`
+  );
+  html = html.replace(
+    /<meta name="description" content="[^"]*">/,
+    `<meta name="description" content="${mod.description}">`
+  );
+  html = html.replace(
+    /<meta name="theme-color" content="#1d4ed8">/,
+    `<meta name="theme-color" content="${mod.themeColor}">`
+  );
+  html = html.replace(
+    /Pada mode pratinjau file tunggal ini, Anda sedang berada langsung di modul Assay Studio\./g,
+    mod.portalNotice
+  );
+  html = html.replace(
+    /<h1>Assay Studio<\/h1>/,
+    `<h1>${mod.appName}</h1>`
+  );
+  html = html.replace(
+    /<span class="sub">Penetapan Kadar · Analytical Development · Pharos Indonesia<\/span>/,
+    `<span class="sub">${mod.appSub}</span>`
+  );
+  html = html.replace(
+    /<h2>Unggah Data Instrumen<\/h2>\s*<p>Unggah dokumen hasil HPLC \/ UHPLC \/ Spektrofotometer UV-Vis \(PDF, CSV, TSV, TXT\) untuk Larutan Standar dan Sampel Penetapan Kadar\.<\/p>/,
+    `<h2>${mod.p1Title}</h2>\n      <p>${mod.p1Desc}</p>`
+  );
+  html = html.replace(
+    /<div class="hint">Dapat berupa 1 file sekuens gabungan atau beberapa file terpisah \(Standar, Sampel Core, Sampel Coat, Bracketing\)<\/div>/,
+    `<div class="hint">${mod.dropHint}</div>`
+  );
+  html = html.replace(
+    /<p>Isi kolom bertanda merah \(\*\) untuk menghitung <code>%Kadar<\/code>\.<\/p>/,
+    `<p>${mod.p3Desc}</p>`
+  );
+  html = html.replace(
+    /<h2>Review Hasil &amp; Evaluasi Penetapan Kadar<\/h2>\s*<p>Ringkasan kesesuaian sistem \(SST\), tabel perhitungan %Kadar per titik sampling, dan evaluasi kriteria penerimaan\.<\/p>/,
+    `<h2>${mod.p4Title}</h2>\n      <p>${mod.p4Desc}</p>`
+  );
+  html = html.replace(
+    /<h2>Ekspor ke Google Sheets \(Master Template — Tab Kadar\)<\/h2>\s*<p>Buat spreadsheet baru khusus tab <b>Kadar<\/b> atau perbarui tab <b>Kadar<\/b> pada file Laporan Pemeriksaan Produk di Google Drive\.<\/p>/,
+    `<h2>${mod.p5Title}</h2>\n      <p>${mod.p5Desc}</p>`
+  );
+  html = html.replace(
+    /<h3>Buat Spreadsheet Baru \(Khusus Tab Kadar\)<\/h3>\s*<p>Membuat Google Spreadsheet baru di folder Drive tujuan yang berisi khusus tab <b>Kadar<\/b> lengkap dengan data injeksi, bobot, rumus <code>%Kadar<\/code>, serta tabel Kriteria Penerimaan\.<\/p>/,
+    `<h3>${mod.p5NewTitle}</h3>\n            <p>${mod.p5NewDesc}</p>`
+  );
+  html = html.replace(
+    />Buat Google Sheet Baru \(Tab Kadar\)</,
+    `>${mod.p5NewBtn}<`
+  );
+  html = html.replace(
+    /<h3>Isi Tab Kadar pada Spreadsheet yang Ada<\/h3>\s*<p>Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Kadar<\/b> \(dan otomatis menyinkronkan ringkasan pada tab <b>Cover<\/b> bila tersedia\)\.<\/p>/,
+    `<h3>${mod.p5ExTitle}</h3>\n            <p>${mod.p5ExDesc}</p>`
+  );
+  html = html.replace(
+    />Perbarui Tab Kadar pada File Ini</,
+    `>${mod.p5ExBtn}<`
+  );
+
+  // 2. Scope module-specific localStorage keys (keep Method DB ID, RS/WS DB, Bridge URL, Folder shared!)
+  html = html.replace(/andev_assay_aliases/g, mod.aliasKey);
+  html = html.replace(/andev_assay_sheets/g, mod.sheetsKey);
+
+  // 3. Inject CSS overlay before first </style>
+  const styleIdx = html.indexOf('</style>');
+  if (styleIdx < 0) throw new Error('Tag </style> tidak ditemukan di assay.html');
+  html = html.slice(0, styleIdx) + `\n/* === ${mod.appName} Overlay === */\n` + cssOverlay + '\n</style>' + html.slice(styleIdx + '</style>'.length);
+
+  // 4. Process main inline <script>
+  const scriptMatches = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+  if (!scriptMatches.length) throw new Error('Script utama tidak ditemukan di assay.html');
+  const lastScriptMatch = scriptMatches[scriptMatches.length - 1];
+  const fullMatch = lastScriptMatch[0];
+  const innerOffset = lastScriptMatch.index + fullMatch.indexOf('>') + 1;
+  const innerEnd = lastScriptMatch.index + fullMatch.lastIndexOf('</script>');
+  let scriptBody = html.slice(innerOffset, innerEnd);
+
+  // Update APP_VERSION inside main script
+  scriptBody = scriptBody.replace(
+    /const APP_VERSION = 'AndevStudio Assay v1\.5\.0';/,
+    `const APP_VERSION = '${mod.appVersion}';`
+  );
+
+  // Strip overridden top-level functions cleanly
+  const { code: strippedScript, stripped } = stripTopLevelFunctions(scriptBody, mod.overrideFns);
+
+  // Insert module JS cleanly right before final init();
+  const initToken = '\ninit();';
+  const initPos = strippedScript.lastIndexOf(initToken);
+  if (initPos < 0) throw new Error('Pemanggilan init(); tidak ditemukan pada akhir script assay.html');
+
+  const finalScript = strippedScript.slice(0, initPos)
+    + `\n\n// ==================== ${mod.appName.toUpperCase()} MODULE OVERRIDES ====================\n`
+    + jsOverlay
+    + strippedScript.slice(initPos);
+
+  const builtHtml = html.slice(0, innerOffset) + finalScript + html.slice(innerEnd);
+  validateBuiltHtml(builtHtml, modKey, mod);
+
+  fs.writeFileSync(outPath, builtHtml, 'utf8');
+  const kb = (Buffer.byteLength(builtHtml, 'utf8') / 1024).toFixed(1);
+  console.log(`[build-modules] OK ${mod.outFile} (${kb} KB) — ${stripped.length} fungsi dioverride & divalidasi.`);
+}
+
+const args = process.argv.slice(2);
+const targets = (!args.length || args.includes('all')) ? ['dissolution', 'cubu'] : args;
+for (const t of targets) {
+  buildOne(t);
+}

@@ -1,0 +1,168 @@
+/* CU & BU Studio (Fase 2) CSS Overlay */
+:root {
+  --cubu-violet: #6d28d9;
+  --cubu-violet-soft: rgba(109, 40, 217, 0.09);
+  --cubu-violet-line: rgba(109, 40, 217, 0.30);
+}
+
+.cubu-mode-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-subtle);
+}
+
+.cubu-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.cubu-seg button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.cubu-seg button:hover {
+  color: var(--fg);
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.cubu-seg button.on {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.bu-heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.bu-heat-cell {
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  padding: 8px 10px;
+  text-align: center;
+  background: var(--surface);
+}
+
+.bu-heat-cell.is-ok {
+  background: var(--ok-soft);
+  border-color: var(--ok-line);
+}
+
+.bu-heat-cell.is-warn {
+  background: var(--warn-soft);
+  border-color: var(--warn-line);
+}
+
+.bu-heat-cell.is-err {
+  background: var(--err-soft);
+  border-color: var(--err-line);
+}
+
+.bu-heat-pos {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.bu-heat-val {
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.av-breakdown-box {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  margin-top: 8px;
+}
+
+.av-var-pill {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.av-var-pill .v-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.av-var-pill .v-num {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--fg);
+}
+
+.cubu-cross-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.cubu-cross-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 90;
+  min-width: 260px;
+  max-height: 290px;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  padding: 6px;
+}
+
+.cubu-cross-item {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 7px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--fg);
+  font-family: inherit;
+}
+
+.cubu-cross-item:hover {
+  background: var(--accent-soft);
+}
