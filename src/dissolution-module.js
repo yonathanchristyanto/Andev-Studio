@@ -187,10 +187,35 @@ function parseDissTimeToken(str) {
   return { timeMin: NaN, timeLabel: '', rawMatch: '' };
 }
 
+function detectDissSamplingZones(rawStr) {
+  const s = String(rawStr || '').replace(/\.[^.]+$/, '').replace(/[_.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return [];
+  const found = [];
+  const seen = new Set();
+  const push = label => { if (!seen.has(label)) { seen.add(label); found.push(label); } };
+  const patterns = [
+    [/\b(?:awal|start|init(?:ial)?|beginning)(?:\d{1,2})?\b/i, 'Awal'],
+    [/\b(?:atas|top|upper)(?:\d{1,2})?\b/i, 'Atas'],
+    [/\b(?:tengah|mid(?:dle)?|center)(?:\d{1,2})?\b/i, 'Tengah'],
+    [/\b(?:bawah|bot(?:tom)?|lower)(?:\d{1,2})?\b/i, 'Bawah'],
+    [/\b(?:akhir|final|end)(?:\d{1,2})?\b/i, 'Akhir'],
+    [/\b(?:kiri|left)(?:\d{1,2})?\b/i, 'Kiri'],
+    [/\b(?:kanan|right)(?:\d{1,2})?\b/i, 'Kanan'],
+    [/\b(?:depan|front)(?:\d{1,2})?\b/i, 'Depan'],
+    [/\b(?:belakang|back)(?:\d{1,2})?\b/i, 'Belakang'],
+    [/\b(?:komposit|composite)(?:\d{1,2})?\b/i, 'Komposit']
+  ];
+  patterns.forEach(([re, label]) => {
+    if (re.test(s)) push(label);
+  });
+  return found;
+}
+
 function classifyAssayRow(rawName, fileName = '', contextHint = null) {
-  const n = String(rawName || '').trim();
+  const n = String(rawName || '').replace(/\s+/g, ' ').trim();
   const low = n.toLowerCase();
-  const fLow = String(fileName || '').toLowerCase();
+  const fnNorm = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_.-]+/g, ' ');
+  const fLow = fnNorm.toLowerCase();
 
   // 1. User session overrides first
   const ov = S.sessionAiNameMap[`${fileName}::${rawName}`] || S.sessionAiNameMap[rawName];
@@ -208,7 +233,8 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null) {
         repLabel: ov.repLabel || `V${ov.repNo || 1}`,
         timeMin: isFinite(Number(ov.timeMin)) ? Number(ov.timeMin) : NaN,
         phase: ov.phase || 'main',
-        stage: ov.stage || ''
+        stage: ov.stage || '',
+        samplingZone: ov.samplingZone || ''
       };
     }
   }
@@ -221,7 +247,8 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null) {
       groupName: al.groupName || 'Disolusi',
       pointName: al.pointName || 'Utama',
       repNo: parseInt(al.repNo, 10) || 1,
-      repLabel: `V${parseInt(al.repNo, 10) || 1}`
+      repLabel: `V${parseInt(al.repNo, 10) || 1}`,
+      samplingZone: al.samplingZone || ''
     };
   }
 
@@ -234,27 +261,28 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null) {
     return { kind: 'uks', setName: /\bsst\b|suitability/i.test(low) ? 'SST' : 'UKS', groupName: '', pointName: '', repNo: 1, repLabel: '' };
   }
 
-  if (/\b(?:bs\s*mid|bracketing\s*mid|std\s*mid|mid\s*std|control\s*mid)\b/i.test(low)) {
-    return { kind: 'bsMid', stdName: '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
+  const rowHasSamplePrefix = /^(?:samp(?:el|le)|disolusi|diso|vessel|bejana|core|coat|acid|buffer)\b/i.test(low);
+  const inferStdPhase = () => {
+    if (/\b(?:acid|asam|hcl|0[.,]1\s*n)\b/i.test(low) || /\b(?:acid|asam|hcl)\b/i.test(fLow)) return { stdPhase: 'acid', phaseLabel: 'Acid' };
+    if (/\b(?:buffer|dapar|basa|fosfat|phosphate)\b/i.test(low) || /\b(?:buffer|dapar|basa)\b/i.test(fLow)) return { stdPhase: 'buffer', phaseLabel: 'Buffer' };
+    return { stdPhase: 'main', phaseLabel: '' };
+  };
+  if (/\b(?:(?:bs|bracketing|std|standar|standard|check\s*std)\s*[-_]?\s*(?:mid|tengah)|mid\s*std)\b/i.test(low)) {
+    const { stdPhase } = inferStdPhase();
+    return { kind: 'bsMid', stdName: '', stdPhase, groupName: '', pointName: '', repNo: 1, repLabel: '' };
   }
-  if (/\b(?:bs\s*end|bracketing\s*end|std\s*end|end\s*std|control\s*end)\b/i.test(low)) {
-    return { kind: 'bsEnd', stdName: '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
+  if (/\b(?:(?:bs|bracketing|std|standar|standard)\s*[-_]?\s*(?:end|akhir)|check\s*std|std\s*check|end\s*std)\b/i.test(low)
+    || (!rowHasSamplePrefix && /\bbs\b/i.test(low))) {
+    const { stdPhase } = inferStdPhase();
+    return { kind: 'bsEnd', stdName: '', stdPhase, groupName: '', pointName: '', repNo: 1, repLabel: '' };
   }
 
   const isStdRow = /\b(?:std|standard|standar|baku|cal|kalibrasi|kurva|level|lvl|stock)\b/i.test(low)
     || /\b(?:ws|rs)\b/i.test(low)
-    || (/\b(?:std|standar|standard|cal|kurva)\b/i.test(fLow) && !/\b(?:samp(?:el|le)|vessel|bejana|udt|v\d+)\b/i.test(low));
+    || (/\b(?:std|standar|standard|cal|kurva)\b/i.test(fLow) && !/\b(?:samp(?:el|le)|vessel|bejana|udt|v\d+|awal|tengah|akhir|atas|bawah|disolusi|diso)(?:\d{1,2})?\b/i.test(low));
   if (isStdRow && !/\b(?:samp(?:el|le)|vessel|bejana)\b/i.test(low)) {
     const compTag = contextHint?.compound || '';
-    let stdPhase = 'main';
-    let phaseLabel = '';
-    if (/\b(?:acid|asam|hcl|0[.,]1\s*n)\b/i.test(low) || /\b(?:acid|asam|hcl)\b/i.test(fLow)) {
-      stdPhase = 'acid';
-      phaseLabel = 'Acid';
-    } else if (/\b(?:buffer|dapar|basa|fosfat|phosphate)\b/i.test(low) || /\b(?:buffer|dapar|basa)\b/i.test(fLow)) {
-      stdPhase = 'buffer';
-      phaseLabel = 'Buffer';
-    }
+    const { stdPhase, phaseLabel } = inferStdPhase();
     const baseLabel = phaseLabel ? `Standar ${phaseLabel}` : 'Standar Disolusi';
     const stdNm = compTag ? `${baseLabel} (${compTag})` : baseLabel;
     return { kind: 'std', stdName: stdNm, stdPhase, groupName: '', pointName: '', repNo: 1, repLabel: '' };
@@ -294,30 +322,51 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null) {
   if (!repNo) {
     // Strip matched time token first so "T15" doesn't feed vessel parser
     const cleanedForNum = tInfo.rawMatch ? n.replace(tInfo.rawMatch, ' ') : n;
-    const trailM = cleanedForNum.match(/(?:^|[\s_\-#])(\d{1,2})(?:\s*(?:rep\d*|r\d*))?$/i);
-    if (trailM) {
-      const cand = parseInt(trailM[1], 10);
+    const attZoneM = cleanedForNum.match(/\b(?:awal|tengah|akhir|atas|bawah|kiri|kanan|depan|belakang|komposit|composite|top|upper|bot(?:tom)?|lower|mid(?:dle)?|start|final|end)(\d{1,2})\s*$/i);
+    if (attZoneM) {
+      const cand = parseInt(attZoneM[1], 10);
       if (cand >= 1 && cand <= 24) repNo = cand;
+    }
+    if (!repNo) {
+      const trailM = cleanedForNum.match(/(?:^|[\s_\-#])(\d{1,2})(?:\s*(?:rep\d*|r\d*))?$/i);
+      if (trailM) {
+        const before = cleanedForNum.slice(0, trailM.index).trim();
+        const cand = parseInt(trailM[1], 10);
+        if (cand >= 1 && cand <= 24 && !/\b(?:ph|hcl|stage|tahap|batch|lot)$/i.test(before)) repNo = cand;
+      }
     }
   }
   if (!repNo) repNo = 1;
 
-  // Group / Formulation Zone
+  // Sampling Zone & Group / Formulation Zone
+  const rowZones = detectDissSamplingZones(n);
+  const fnZones = detectDissSamplingZones(fnNorm);
+  const zone = rowZones.length ? rowZones[0] : (fnZones.length === 1 ? fnZones[0] : '');
+
+  const rowHasCore = /\b(?:core|inti)\b/i.test(n);
+  const rowHasCoat = /\b(?:coat(?:ed|ing)?|salut)\b/i.test(n);
+  const fnHasCore = /\b(?:core|inti)\b/i.test(fnNorm);
+  const fnHasCoat = /\b(?:coat(?:ed|ing)?|salut)\b/i.test(fnNorm);
+  const fnOnlyCore = fnHasCore && !fnHasCoat;
+  const fnOnlyCoat = fnHasCoat && !fnHasCore;
+
   let groupName = 'Disolusi';
-  if (/coat\s*atas/i.test(n)) groupName = 'Coat Atas';
-  else if (/coat\s*tengah/i.test(n)) groupName = 'Coat Tengah';
-  else if (/coat\s*bawah/i.test(n)) groupName = 'Coat Bawah';
-  else if (/\b(?:core|inti)\b/i.test(n)) groupName = 'Sampel Core';
-  else if (/\b(?:coat|salut)\b/i.test(n)) groupName = 'Sampel Coat';
-  else if (/\b(?:ref(?:erence)?|komparator|inovator|pembanding)\b/i.test(n)) groupName = 'Reference';
-  else if (/\b(?:test|uji|trial|formula\s*[a-z0-9]+)\b/i.test(n)) {
+  if ((rowHasCore && !rowHasCoat) || (!rowHasCore && !rowHasCoat && fnOnlyCore)) {
+    groupName = zone ? `Core ${zone}` : 'Sampel Core';
+  } else if ((rowHasCoat && !rowHasCore) || (!rowHasCore && !rowHasCoat && fnOnlyCoat)) {
+    groupName = zone ? `Coat ${zone}` : 'Sampel Coat';
+  } else if (/\b(?:ref(?:erence)?|komparator|inovator|pembanding)\b/i.test(n)) {
+    groupName = zone ? `Reference — ${zone}` : 'Reference';
+  } else if (/\b(?:test|uji|trial|formula\s*[a-z0-9]+)\b/i.test(n)) {
     const fm = n.match(/\b(formula\s*[a-z0-9]+|trial\s*[a-z0-9]+|test)\b/i);
-    groupName = fm ? fm[1].replace(/\s+/g, ' ').trim() : 'Test';
+    const base = fm ? fm[1].replace(/\s+/g, ' ').trim() : 'Test';
+    groupName = zone ? `${base} — ${zone}` : base;
   } else {
     const bNo = extractBatchFromString(n) || extractBatchFromString(fileName);
-    if (bNo) groupName = `Batch ${bNo}`;
-    else if (phase === 'acid') groupName = 'Acid Stage';
-    else if (phase === 'buffer') groupName = 'Buffer Stage';
+    if (bNo) groupName = zone ? `Batch ${bNo} — ${zone}` : `Batch ${bNo}`;
+    else if (phase === 'acid') groupName = zone ? `Acid Stage — ${zone}` : 'Acid Stage';
+    else if (phase === 'buffer') groupName = zone ? `Buffer Stage — ${zone}` : 'Buffer Stage';
+    else if (zone) groupName = `Disolusi — ${zone}`;
   }
 
   let pointName = 'Utama';
@@ -340,6 +389,7 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null) {
     timeMin: tInfo.timeMin,
     phase,
     stage,
+    samplingZone: zone,
     repNo,
     repLabel: `Vessel ${repNo}`
   };
@@ -459,9 +509,29 @@ function buildAssayModel() {
   const isFdc = (effectivePeakMode === 'fdc' && nonIsCompounds.length >= 2) || (p.analytes && p.analytes.length >= 2 && p.quantMode !== 'vierordt');
 
   // Helper to assemble UKS, Std, Groups from a list of rows
+  function dissGroupSortKey(g) {
+    const nm = String(g.name || '').trim();
+    const low = nm.toLowerCase();
+    let catRank = 4;
+    if (/^acid\s*stage/.test(low)) catRank = 0;
+    else if (/^buffer\s*stage/.test(low)) catRank = 1;
+    else if (/^(?:sampel\s+)?core\b/.test(low)) catRank = 2;
+    else if (/^(?:sampel\s+)?coat\b/.test(low)) catRank = 3;
+    const zoneOrder = { '': 0, awal: 1, atas: 2, tengah: 3, bawah: 4, akhir: 5, kiri: 6, kanan: 7, depan: 8, belakang: 9, komposit: 10 };
+    let zone = String(g.samplingZone || '').toLowerCase();
+    let base = nm.replace(/\s+[—–-]\s+(?:awal|atas|tengah|bawah|akhir|kiri|kanan|depan|belakang|komposit)\s*$/i, '').trim();
+    const spZoneM = base.match(/^(core|coat)\s+(awal|atas|tengah|bawah|akhir|kiri|kanan|depan|belakang|komposit)$/i);
+    if (spZoneM) {
+      base = spZoneM[1];
+      if (!zone) zone = spZoneM[2].toLowerCase();
+    }
+    const zRank = Object.prototype.hasOwnProperty.call(zoneOrder, zone) ? zoneOrder[zone] : 99;
+    return { catRank, base: base.toLowerCase(), zRank, nm };
+  }
+
   function assemblePartition(rowsList, stdFallbackLabel = 'Standar Disolusi', contextHint = null) {
     const uksMap = new Map();
-    const stdMap = new Map();
+    const rawStdByKey = new Map();
     const groupMap = new Map();
     const unassigned = [];
 
@@ -473,8 +543,15 @@ function buildAssayModel() {
 
     // Inject manual Std rows
     if (Array.isArray(S.manualStdRows) && S.manualStdRows.length) {
-      const sName = stdFallbackLabel;
-      stdMap.set(sName, { id: `std_${sName.replace(/[^A-Za-z0-9]+/g, '_')}`, name: sName, stdPhase: 'main', file: 'Manual', sourceFiles: [], stdRows: [...S.manualStdRows], bsMidRows: [], bsEndRows: [] });
+      rawStdByKey.set('Manual::main', {
+        file: 'Manual',
+        stdName: stdFallbackLabel,
+        stdPhase: 'main',
+        sourceFiles: ['Manual'],
+        stdRows: [...S.manualStdRows],
+        bsMidRows: [],
+        bsEndRows: []
+      });
     }
 
     rowsList.forEach(r => {
@@ -489,11 +566,21 @@ function buildAssayModel() {
         return;
       }
       if (cls.kind === 'std' || cls.kind === 'bsMid' || cls.kind === 'bsEnd') {
-        const sName = cls.stdName || stdFallbackLabel;
-        if (!stdMap.has(sName)) {
-          stdMap.set(sName, { id: `std_${sName.replace(/[^A-Za-z0-9]+/g, '_')}`, name: sName, stdPhase: cls.stdPhase || 'main', file: r.file, sourceFiles: [], stdRows: [], bsMidRows: [], bsEndRows: [] });
+        const ph = cls.stdPhase || 'main';
+        const fKey = r.file || 'default';
+        const sKey = `${fKey}::${ph}`;
+        if (!rawStdByKey.has(sKey)) {
+          rawStdByKey.set(sKey, {
+            file: fKey,
+            stdName: cls.stdName || (ph === 'acid' ? 'Standar Acid' : (ph === 'buffer' ? 'Standar Buffer' : stdFallbackLabel)),
+            stdPhase: ph,
+            sourceFiles: r.file ? [r.file] : [],
+            stdRows: [],
+            bsMidRows: [],
+            bsEndRows: []
+          });
         }
-        const st = stdMap.get(sName);
+        const st = rawStdByKey.get(sKey);
         if (r.file && !st.sourceFiles.includes(r.file)) st.sourceFiles.push(r.file);
         if (cls.kind === 'bsMid') st.bsMidRows.push(r);
         else if (cls.kind === 'bsEnd') st.bsEndRows.push(r);
@@ -504,9 +591,10 @@ function buildAssayModel() {
         const gKey = cls.groupName || 'Disolusi';
         if (!groupMap.has(gKey)) {
           const gid = `grp_${gKey.replace(/[^A-Za-z0-9]+/g, '_')}`;
-          groupMap.set(gKey, { id: gid, name: gKey, origName: gKey, stdId: '', pointsMap: new Map(), file: r.file, sourceFiles: [] });
+          groupMap.set(gKey, { id: gid, name: gKey, origName: gKey, samplingZone: cls.samplingZone || '', stdId: '', pointsMap: new Map(), file: r.file, sourceFiles: [] });
         }
         const g = groupMap.get(gKey);
+        if (!g.samplingZone && cls.samplingZone) g.samplingZone = cls.samplingZone;
         if (r.file && !g.sourceFiles.includes(r.file)) g.sourceFiles.push(r.file);
         const ptKey = cls.pointName || 'Utama';
         if (!g.pointsMap.has(ptKey)) {
@@ -532,11 +620,76 @@ function buildAssayModel() {
       unassigned.push(r);
     });
 
+    // Multi-file standard separation per (file, stdPhase)
+    const anchorsByPhase = new Map();
+    const orphanStds = [];
+    for (const fg of rawStdByKey.values()) {
+      if (fg.stdRows.length > 0) {
+        if (!anchorsByPhase.has(fg.stdPhase)) anchorsByPhase.set(fg.stdPhase, []);
+        anchorsByPhase.get(fg.stdPhase).push(fg);
+      } else {
+        orphanStds.push(fg);
+      }
+    }
+    const finalAnchors = [];
+    const multiCountByPhase = new Map();
+    for (const [ph, arr] of anchorsByPhase.entries()) {
+      if (arr.length > 1 && arr.every(a => a.stdRows.length <= 2)) {
+        const base = arr[0];
+        for (let k = 1; k < arr.length; k++) {
+          const ex = arr[k];
+          base.stdRows.push(...ex.stdRows);
+          base.bsMidRows.push(...ex.bsMidRows);
+          base.bsEndRows.push(...ex.bsEndRows);
+          (ex.sourceFiles || []).forEach(fn => { if (fn && !base.sourceFiles.includes(fn)) base.sourceFiles.push(fn); });
+        }
+        multiCountByPhase.set(ph, 1);
+        finalAnchors.push(base);
+      } else {
+        multiCountByPhase.set(ph, arr.length);
+        finalAnchors.push(...arr);
+      }
+    }
+    if (!finalAnchors.length && orphanStds.length) {
+      finalAnchors.push(orphanStds.shift());
+    }
+    orphanStds.forEach(orp => {
+      const target = finalAnchors.find(a => a.file === orp.file && a.stdPhase === orp.stdPhase)
+        || finalAnchors.find(a => a.stdPhase === orp.stdPhase)
+        || finalAnchors[0];
+      if (target) {
+        target.bsMidRows.push(...orp.bsMidRows);
+        target.bsEndRows.push(...orp.bsEndRows);
+        (orp.sourceFiles || []).forEach(fn => { if (fn && !target.sourceFiles.includes(fn)) target.sourceFiles.push(fn); });
+      }
+    });
+    const stdSets = finalAnchors.map((a, idx) => {
+      const compSlug = contextHint?.compound ? `${String(contextHint.compound).replace(/[^A-Za-z0-9]+/g, '_').slice(0, 18)}_` : '';
+      const phaseArrLen = multiCountByPhase.get(a.stdPhase) || 1;
+      const baseName = a.stdName || (a.stdPhase === 'acid' ? 'Standar Acid' : (a.stdPhase === 'buffer' ? 'Standar Buffer' : stdFallbackLabel));
+      const dispName = phaseArrLen > 1 ? `${baseName} (${a.file})` : baseName;
+      const stdId = phaseArrLen > 1
+        ? `std_${compSlug}${(a.stdPhase || 'main')}_${idx + 1}_${String(a.file || idx).replace(/[^A-Za-z0-9]+/g, '_').slice(0, 24)}`
+        : `std_${baseName.replace(/[^A-Za-z0-9]+/g, '_')}`;
+      const omitMid = Boolean(S.omittedBracketing && S.omittedBracketing[`${stdId}|mid`]);
+      const omitEnd = Boolean(S.omittedBracketing && S.omittedBracketing[`${stdId}|end`]);
+      return {
+        id: stdId,
+        name: dispName,
+        stdPhase: a.stdPhase || 'main',
+        file: a.sourceFiles.length ? a.sourceFiles.join(' + ') : a.file,
+        sourceFiles: [...a.sourceFiles],
+        stdRows: a.stdRows,
+        bsMidRows: omitMid ? [] : a.bsMidRows,
+        bsEndRows: omitEnd ? [] : a.bsEndRows
+      };
+    });
+
     // Ensure customGroups (manual dissolution structure) are materialized cleanly
     (S.customGroups || []).forEach(cg => {
       const gKey = cg.name || 'Disolusi';
       if (!groupMap.has(gKey)) {
-        groupMap.set(gKey, { id: cg.id || `grp_${gKey}`, name: gKey, origName: gKey, stdId: '', pointsMap: new Map(), file: 'Manual', sourceFiles: [] });
+        groupMap.set(gKey, { id: cg.id || `grp_${gKey}`, name: gKey, origName: gKey, samplingZone: '', stdId: '', pointsMap: new Map(), file: 'Manual', sourceFiles: [] });
       }
       const g = groupMap.get(gKey);
       (cg.points || []).forEach(cp => {
@@ -575,12 +728,9 @@ function buildAssayModel() {
       });
     });
 
-    const stdSets = [...stdMap.values()];
     const firstStdId = stdSets[0] ? stdSets[0].id : '';
     const groups = [...groupMap.values()].map(g => {
-      const chosenStd = (S.groupStdMap && S.groupStdMap[g.id] && stdSets.find(s => s.id === S.groupStdMap[g.id]))
-        ? S.groupStdMap[g.id]
-        : firstStdId;
+      const ovName = (S.groupNameOverrides && S.groupNameOverrides[g.id]) ? S.groupNameOverrides[g.id] : g.name;
       const points = [...g.pointsMap.values()].sort((a, b) => {
         const pOrder = ph => ph === 'acid' ? 0 : (ph === 'buffer' ? 2 : 1);
         const po = pOrder(a.phase) - pOrder(b.phase);
@@ -591,7 +741,25 @@ function buildAssayModel() {
       points.forEach(pt => {
         pt.reps.sort((a, b) => (a.repNo || 0) - (b.repNo || 0));
       });
-      return { id: g.id, name: g.name, origName: g.origName, file: g.file, sourceFiles: g.sourceFiles || [], stdId: chosenStd, points };
+      const gPhases = [...new Set(points.map(pt => pt.phase || 'main'))];
+      const primaryPhase = gPhases.length === 1 ? gPhases[0] : '';
+      let chosenStd = firstStdId;
+      if (S.groupStdMap && S.groupStdMap[g.id] && stdSets.find(s => s.id === S.groupStdMap[g.id])) {
+        chosenStd = S.groupStdMap[g.id];
+      } else if (stdSets.length > 1) {
+        const sameFileAndPhase = stdSets.find(s => (s.sourceFiles || []).some(fn => (g.sourceFiles || []).includes(fn)) && (!primaryPhase || s.stdPhase === primaryPhase));
+        const samePhase = primaryPhase ? stdSets.find(s => s.stdPhase === primaryPhase) : null;
+        const sameFile = stdSets.find(s => (s.sourceFiles || []).some(fn => (g.sourceFiles || []).includes(fn)));
+        chosenStd = (sameFileAndPhase || samePhase || sameFile || stdSets[0]).id;
+      }
+      return { id: g.id, name: ovName, origName: g.origName, samplingZone: g.samplingZone || '', file: g.file, sourceFiles: g.sourceFiles || [], stdId: chosenStd, points };
+    }).sort((a, b) => {
+      const ka = dissGroupSortKey(a), kb = dissGroupSortKey(b);
+      if (ka.catRank !== kb.catRank) return ka.catRank - kb.catRank;
+      const bc = ka.base.localeCompare(kb.base);
+      if (bc !== 0) return bc;
+      if (ka.zRank !== kb.zRank) return ka.zRank - kb.zRank;
+      return ka.nm.localeCompare(kb.nm);
     });
 
     return { uksSets: [...uksMap.values()], stdSets, groups, unassigned };
@@ -1110,55 +1278,21 @@ function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quan
     groupResults.push({ group: g, stdSt: baseStdSt, groupMeta: gMeta, tpRows });
   });
 
-  // Acceptance Evaluation according to Release Type
+  // Acceptance Evaluation according to Release Type (per group for multi-group IR/ER/non-paired DR)
   const qLimit = toNum((profile && profile.qLimit) || diss.qLimit) || 80;
   const acidMax = toNum((profile && profile.drAcidMax) || diss.drAcidMax) || 10;
   const bufQ = toNum((profile && profile.drBufferQ) || diss.drBufferQ) || 75;
   const erSpecs = (profile && Array.isArray(profile.erSpecs) && profile.erSpecs.length) ? profile.erSpecs : diss.erSpecs;
 
   const allTp = groupResults.flatMap(g => g.tpRows);
+  const isPairedAcidBuffer = groupResults.length === 2
+    && groupResults.some(gr => gr.tpRows.length && gr.tpRows.every(t => t.phase === 'acid'))
+    && groupResults.some(gr => gr.tpRows.length && gr.tpRows.every(t => t.phase !== 'acid'));
+
   let stageEval = null;
   let acidEval = null;
   let bufEval = null;
   let endpointTp = null;
-
-  if (relType === 'DR_A' || relType === 'DR_B') {
-    const acidTps = allTp.filter(t => t.phase === 'acid');
-    const bufTps = allTp.filter(t => t.phase !== 'acid');
-    const lastAcid = acidTps.length ? acidTps[acidTps.length - 1] : null;
-    const lastBuf = bufTps.length ? bufTps[bufTps.length - 1] : null;
-    acidEval = evaluateDrAcidStage(lastAcid ? fin(lastAcid.vesselCells.map(c => c.pctDiss)) : [], acidMax);
-    bufEval = evaluateDrBufferStageOrIr(lastBuf ? fin(lastBuf.vesselCells.map(c => c.pctDiss)) : [], bufQ, diss.stageOverride);
-    endpointTp = lastBuf || lastAcid;
-    const drPass = (acidEval.pass === false || bufEval.pass === false)
-      ? false
-      : (acidEval.pass && bufEval.pass ? true : null);
-    stageEval = {
-      stage: `${acidEval.stage} / ${bufEval.stage}`,
-      pass: drPass,
-      statusText: `Acid (${acidEval.stage}): ${acidEval.pass === true ? 'MS' : (acidEval.pass === false ? 'TMS' : '–')} · Buffer (${bufEval.stage}): ${bufEval.pass === true ? 'MS' : (bufEval.pass === false ? 'TMS' : '–')}`,
-      avg: lastBuf ? lastBuf.avgPct : (lastAcid ? lastAcid.avgPct : NaN),
-      min: lastBuf ? lastBuf.minPct : (lastAcid ? lastAcid.minPct : NaN),
-      max: lastBuf ? lastBuf.maxPct : (lastAcid ? lastAcid.maxPct : NaN),
-      rsd: lastBuf ? lastBuf.rsdPct : (lastAcid ? lastAcid.rsdPct : NaN),
-      Q: bufQ
-    };
-  } else if (relType === 'ER') {
-    stageEval = evaluateErStage(allTp, erSpecs);
-    endpointTp = allTp.length ? allTp[allTp.length - 1] : null;
-    const epVals = endpointTp ? fin(endpointTp.vesselCells.map(c => c.pctDiss)) : [];
-    stageEval.avg = mean(epVals);
-    stageEval.min = epVals.length ? Math.min(...epVals) : NaN;
-    stageEval.max = epVals.length ? Math.max(...epVals) : NaN;
-    stageEval.rsd = rsdPct(epVals);
-    stageEval.Q = toNum(erSpecs[erSpecs.length - 1]?.min);
-  } else {
-    const evalT = toNum(diss.evalTime);
-    endpointTp = (isFinite(evalT) && allTp.find(t => Math.abs((t.timeMin || 0) - evalT) < 0.5))
-      || (allTp.length ? allTp[allTp.length - 1] : null);
-    const epVals = endpointTp ? fin(endpointTp.vesselCells.map(c => c.pctDiss)) : [];
-    stageEval = evaluateIrStage(epVals, qLimit, diss.stageOverride);
-  }
 
   // Evaluate SST via base helper
   const baseEval = evaluateAcceptanceCriteria({
@@ -1167,56 +1301,256 @@ function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quan
   });
   const criteriaRows = [...(baseEval.criteriaRows || [])];
 
-  // Append Dissolution Q / Stage Acceptance Rows cleanly
   if (relType === 'DR_A' || relType === 'DR_B') {
-    criteriaRows.push({
-      component: 'Disolusi',
-      componentGroup: 'Disolusi',
-      parameter: `Tahap Acid (${acidEval.stage})`,
-      resultText: isFinite(acidEval.max) ? `Max ${fmt(acidEval.max, 1)}% (Avg ${fmt(acidEval.avg, 1)}%)` : '–',
-      criteriaText: `Maks ${fmt(acidMax, 1)}% tiap unit`,
-      pass: acidEval.pass,
-      kind: 'diss_acid'
-    });
-    criteriaRows.push({
-      component: '',
-      componentGroup: 'Disolusi',
-      parameter: `Tahap Buffer (${bufEval.stage})`,
-      resultText: isFinite(bufEval.avg) ? `Avg ${fmt(bufEval.avg, 1)}% (Min ${fmt(bufEval.min, 1)}%)` : '–',
-      criteriaText: `${bufEval.stage}: Q = ${fmt(bufQ, 0)}%`,
-      pass: bufEval.pass,
-      kind: 'diss_buffer'
-    });
-  } else if (relType === 'ER') {
-    (stageEval.details || []).forEach((d, di) => {
-      const boundTxt = (isFinite(d.lo) && isFinite(d.hi))
-        ? `${fmt(d.lo, 0)}–${fmt(d.hi, 0)}%`
-        : (isFinite(d.lo) ? `≥ ${fmt(d.lo, 0)}%` : `≤ ${fmt(d.hi, 0)}%`);
-      criteriaRows.push({
-        component: di === 0 ? 'Disolusi ER' : '',
-        componentGroup: 'Disolusi ER',
-        parameter: `${stageEval.stage} @ ${d.sp.label || d.sp.time + ' mnt'}`,
-        resultText: isFinite(d.avg) ? `Avg ${fmt(d.avg, 1)}% (${fmt(d.min, 1)}–${fmt(d.max, 1)}%)` : '–',
-        criteriaText: boundTxt,
-        pass: d.pass,
-        kind: 'diss_er'
+    if (isPairedAcidBuffer || groupResults.length <= 1) {
+      const acidTps = allTp.filter(t => t.phase === 'acid');
+      const bufTps = allTp.filter(t => t.phase !== 'acid');
+      const lastAcid = acidTps.length ? acidTps[acidTps.length - 1] : null;
+      const lastBuf = bufTps.length ? bufTps[bufTps.length - 1] : null;
+      acidEval = evaluateDrAcidStage(lastAcid ? fin(lastAcid.vesselCells.map(c => c.pctDiss)) : [], acidMax);
+      bufEval = evaluateDrBufferStageOrIr(lastBuf ? fin(lastBuf.vesselCells.map(c => c.pctDiss)) : [], bufQ, diss.stageOverride);
+      endpointTp = lastBuf || lastAcid;
+      groupResults.forEach(gr => {
+        if (gr.tpRows.length && gr.tpRows.every(t => t.phase === 'acid')) gr.stageEval = acidEval;
+        else if (gr.tpRows.some(t => t.phase !== 'acid')) gr.stageEval = bufEval;
+        else gr.stageEval = acidEval;
       });
+      const drPass = (acidEval.pass === false || bufEval.pass === false)
+        ? false
+        : (acidEval.pass && bufEval.pass ? true : null);
+      stageEval = {
+        stage: `${acidEval.stage} / ${bufEval.stage}`,
+        pass: drPass,
+        statusText: `Acid (${acidEval.stage}): ${acidEval.pass === true ? 'MS' : (acidEval.pass === false ? 'TMS' : '–')} · Buffer (${bufEval.stage}): ${bufEval.pass === true ? 'MS' : (bufEval.pass === false ? 'TMS' : '–')}`,
+        avg: lastBuf ? lastBuf.avgPct : (lastAcid ? lastAcid.avgPct : NaN),
+        min: lastBuf ? lastBuf.minPct : (lastAcid ? lastAcid.minPct : NaN),
+        max: lastBuf ? lastBuf.maxPct : (lastAcid ? lastAcid.maxPct : NaN),
+        rsd: lastBuf ? lastBuf.rsdPct : (lastAcid ? lastAcid.rsdPct : NaN),
+        Q: bufQ
+      };
+      criteriaRows.push({
+        component: 'Disolusi',
+        componentGroup: 'Disolusi',
+        parameter: `Tahap Acid (${acidEval.stage})`,
+        resultText: isFinite(acidEval.max) ? `Max ${fmt(acidEval.max, 1)}% (Avg ${fmt(acidEval.avg, 1)}%)` : '–',
+        criteriaText: `Maks ${fmt(acidMax, 1)}% tiap unit`,
+        pass: acidEval.pass,
+        kind: 'diss_acid'
+      });
+      criteriaRows.push({
+        component: '',
+        componentGroup: 'Disolusi',
+        parameter: `Tahap Buffer (${bufEval.stage})`,
+        resultText: isFinite(bufEval.avg) ? `Avg ${fmt(bufEval.avg, 1)}% (Min ${fmt(bufEval.min, 1)}%)` : '–',
+        criteriaText: `${bufEval.stage}: Q = ${fmt(bufQ, 0)}%`,
+        pass: bufEval.pass,
+        kind: 'diss_buffer'
+      });
+    } else {
+      const epValsAll = [];
+      groupResults.forEach((gr, gi) => {
+        const gAcidTps = gr.tpRows.filter(t => t.phase === 'acid');
+        const gBufTps = gr.tpRows.filter(t => t.phase !== 'acid');
+        const lastA = gAcidTps.length ? gAcidTps[gAcidTps.length - 1] : null;
+        const lastB = gBufTps.length ? gBufTps[gBufTps.length - 1] : null;
+        const gAE = lastA ? evaluateDrAcidStage(fin(lastA.vesselCells.map(c => c.pctDiss)), acidMax) : null;
+        const gBE = lastB ? evaluateDrBufferStageOrIr(fin(lastB.vesselCells.map(c => c.pctDiss)), bufQ, diss.stageOverride) : null;
+        gr.endpointTp = lastB || lastA;
+        if (gr.endpointTp) epValsAll.push(...fin(gr.endpointTp.vesselCells.map(c => c.pctDiss)));
+        const gPass = (gAE?.pass === false || gBE?.pass === false) ? false : ((gAE ? gAE.pass : true) && (gBE ? gBE.pass : true) ? true : null);
+        const stLabel = gAE && gBE ? `${gAE.stage}/${gBE.stage}` : (gBE?.stage || gAE?.stage || 'B1');
+        gr.stageEval = {
+          stage: stLabel,
+          pass: gPass,
+          statusText: `${gAE ? `Acid: ${gAE.pass === true ? 'MS' : (gAE.pass === false ? 'TMS' : '–')}` : ''}${gAE && gBE ? ' · ' : ''}${gBE ? `Buffer: ${gBE.pass === true ? 'MS' : (gBE.pass === false ? 'TMS' : '–')}` : ''}`,
+          avg: lastB ? lastB.avgPct : (lastA ? lastA.avgPct : NaN),
+          min: lastB ? lastB.minPct : (lastA ? lastA.minPct : NaN),
+          max: lastB ? lastB.maxPct : (lastA ? lastA.maxPct : NaN),
+          rsd: lastB ? lastB.rsdPct : (lastA ? lastA.rsdPct : NaN),
+          Q: bufQ
+        };
+        if (gAE) {
+          criteriaRows.push({
+            component: gi === 0 ? 'Disolusi' : '',
+            componentGroup: 'Disolusi',
+            parameter: `${gr.group.name} — Acid (${gAE.stage})`,
+            resultText: isFinite(gAE.max) ? `Max ${fmt(gAE.max, 1)}% (Avg ${fmt(gAE.avg, 1)}%)` : '–',
+            criteriaText: `Maks ${fmt(acidMax, 1)}% tiap unit`,
+            pass: gAE.pass,
+            kind: 'diss_acid'
+          });
+        }
+        if (gBE) {
+          criteriaRows.push({
+            component: (!gAE && gi === 0) ? 'Disolusi' : '',
+            componentGroup: 'Disolusi',
+            parameter: `${gr.group.name} — Buffer (${gBE.stage})`,
+            resultText: isFinite(gBE.avg) ? `Avg ${fmt(gBE.avg, 1)}% (Min ${fmt(gBE.min, 1)}%)` : '–',
+            criteriaText: `${gBE.stage}: Q = ${fmt(bufQ, 0)}%`,
+            pass: gBE.pass,
+            kind: 'diss_buffer'
+          });
+        }
+      });
+      const anyFail = groupResults.some(g => g.stageEval?.pass === false);
+      const allOk = groupResults.every(g => g.stageEval?.pass === true);
+      const passCount = groupResults.filter(g => g.stageEval?.pass === true).length;
+      const failNames = groupResults.filter(g => g.stageEval?.pass === false).map(g => g.group.name);
+      const uniqStages = [...new Set(groupResults.map(g => g.stageEval?.stage).filter(Boolean))];
+      const stAgg = uniqStages.length === 1 ? uniqStages[0] : uniqStages.join('/');
+      stageEval = {
+        stage: stAgg || 'A1/B1',
+        pass: anyFail ? false : (allOk ? true : null),
+        statusText: `${passCount}/${groupResults.length} Kelompok Memenuhi DR (${stAgg || 'A1/B1'})`,
+        nextStep: anyFail ? `Periksa kelompok tidak memenuhi syarat: ${failNames.join(', ')}` : '',
+        avg: mean(epValsAll),
+        min: epValsAll.length ? Math.min(...epValsAll) : NaN,
+        max: epValsAll.length ? Math.max(...epValsAll) : NaN,
+        rsd: rsdPct(epValsAll),
+        Q: bufQ
+      };
+      endpointTp = groupResults[0]?.endpointTp || null;
+    }
+  } else if (relType === 'ER') {
+    groupResults.forEach(gr => {
+      const se = evaluateErStage(gr.tpRows, erSpecs);
+      const ep = gr.tpRows.length ? gr.tpRows[gr.tpRows.length - 1] : null;
+      const epVals = ep ? fin(ep.vesselCells.map(c => c.pctDiss)) : [];
+      se.avg = mean(epVals);
+      se.min = epVals.length ? Math.min(...epVals) : NaN;
+      se.max = epVals.length ? Math.max(...epVals) : NaN;
+      se.rsd = rsdPct(epVals);
+      se.Q = toNum(erSpecs[erSpecs.length - 1]?.min);
+      gr.endpointTp = ep;
+      gr.stageEval = se;
     });
+    if (groupResults.length === 1) {
+      stageEval = groupResults[0].stageEval;
+      endpointTp = groupResults[0].endpointTp;
+      (stageEval.details || []).forEach((d, di) => {
+        const boundTxt = (isFinite(d.lo) && isFinite(d.hi))
+          ? `${fmt(d.lo, 0)}–${fmt(d.hi, 0)}%`
+          : (isFinite(d.lo) ? `≥ ${fmt(d.lo, 0)}%` : `≤ ${fmt(d.hi, 0)}%`);
+        criteriaRows.push({
+          component: di === 0 ? 'Disolusi ER' : '',
+          componentGroup: 'Disolusi ER',
+          parameter: `${stageEval.stage} @ ${d.sp.label || d.sp.time + ' mnt'}`,
+          resultText: isFinite(d.avg) ? `Avg ${fmt(d.avg, 1)}% (${fmt(d.min, 1)}–${fmt(d.max, 1)}%)` : '–',
+          criteriaText: boundTxt,
+          pass: d.pass,
+          kind: 'diss_er'
+        });
+      });
+    } else if (groupResults.length >= 2) {
+      const epValsAll = [];
+      groupResults.forEach((gr, gi) => {
+        if (gr.endpointTp) epValsAll.push(...fin(gr.endpointTp.vesselCells.map(c => c.pctDiss)));
+        (gr.stageEval.details || []).forEach((d, di) => {
+          const boundTxt = (isFinite(d.lo) && isFinite(d.hi))
+            ? `${fmt(d.lo, 0)}–${fmt(d.hi, 0)}%`
+            : (isFinite(d.lo) ? `≥ ${fmt(d.lo, 0)}%` : `≤ ${fmt(d.hi, 0)}%`);
+          criteriaRows.push({
+            component: (gi === 0 && di === 0) ? 'Disolusi ER' : '',
+            componentGroup: 'Disolusi ER',
+            parameter: `${gr.group.name} — ${gr.stageEval.stage} @ ${d.sp.label || d.sp.time + ' mnt'}`,
+            resultText: isFinite(d.avg) ? `Avg ${fmt(d.avg, 1)}% (${fmt(d.min, 1)}–${fmt(d.max, 1)}%)` : '–',
+            criteriaText: boundTxt,
+            pass: d.pass,
+            kind: 'diss_er'
+          });
+        });
+      });
+      const anyFail = groupResults.some(g => g.stageEval?.pass === false);
+      const allOk = groupResults.every(g => g.stageEval?.pass === true);
+      const passCount = groupResults.filter(g => g.stageEval?.pass === true).length;
+      const failNames = groupResults.filter(g => g.stageEval?.pass === false).map(g => g.group.name);
+      const uniqStages = [...new Set(groupResults.map(g => g.stageEval?.stage).filter(Boolean))];
+      const stAgg = uniqStages.length === 1 ? uniqStages[0] : uniqStages.join('/');
+      stageEval = {
+        stage: stAgg || 'L1',
+        pass: anyFail ? false : (allOk ? true : null),
+        statusText: `${passCount}/${groupResults.length} Kelompok Memenuhi ${stAgg || 'L1'} (ER)`,
+        nextStep: anyFail ? `Lanjut tahap / periksa: ${failNames.join(', ')}` : '',
+        avg: mean(epValsAll),
+        min: epValsAll.length ? Math.min(...epValsAll) : NaN,
+        max: epValsAll.length ? Math.max(...epValsAll) : NaN,
+        rsd: rsdPct(epValsAll),
+        Q: toNum(erSpecs[erSpecs.length - 1]?.min)
+      };
+      endpointTp = groupResults[0]?.endpointTp || null;
+    } else {
+      stageEval = evaluateErStage([], erSpecs);
+      endpointTp = null;
+    }
   } else {
-    const qReqTxt = stageEval.stage === 'S1'
-      ? `Tiap unit ≥ Q+5% (${fmt(qLimit + 5, 1)}%)`
-      : (stageEval.stage === 'S2'
-        ? `Avg ≥ ${fmt(qLimit, 1)}%, tiada unit < ${fmt(qLimit - 15, 1)}%`
-        : `Avg ≥ ${fmt(qLimit, 1)}%, ≤2 unit < ${fmt(qLimit - 15, 1)}%, tiada < ${fmt(qLimit - 25, 1)}%`);
-    criteriaRows.push({
-      component: 'Disolusi',
-      componentGroup: 'Disolusi',
-      parameter: `% Terlarut (${stageEval.stage}${endpointTp ? ' @ ' + endpointTp.pointName : ''})`,
-      resultText: isFinite(stageEval.avg) ? `Avg ${fmt(stageEval.avg, 1)}% (Min ${fmt(stageEval.min, 1)}%, Max ${fmt(stageEval.max, 1)}%)` : '–',
-      criteriaText: qReqTxt,
-      pass: stageEval.pass,
-      kind: 'diss_ir'
+    const evalT = toNum(diss.evalTime);
+    groupResults.forEach(gr => {
+      const ep = (isFinite(evalT) && gr.tpRows.find(t => Math.abs((t.timeMin || 0) - evalT) < 0.5))
+        || (gr.tpRows.length ? gr.tpRows[gr.tpRows.length - 1] : null);
+      const epVals = ep ? fin(ep.vesselCells.map(c => c.pctDiss)) : [];
+      gr.endpointTp = ep;
+      gr.stageEval = evaluateIrStage(epVals, qLimit, diss.stageOverride);
     });
+    if (groupResults.length === 1) {
+      stageEval = groupResults[0].stageEval;
+      endpointTp = groupResults[0].endpointTp;
+      const qReqTxt = stageEval.stage === 'S1'
+        ? `Tiap unit ≥ Q+5% (${fmt(qLimit + 5, 1)}%)`
+        : (stageEval.stage === 'S2'
+          ? `Avg ≥ ${fmt(qLimit, 1)}%, tiada unit < ${fmt(qLimit - 15, 1)}%`
+          : `Avg ≥ ${fmt(qLimit, 1)}%, ≤2 unit < ${fmt(qLimit - 15, 1)}%, tiada < ${fmt(qLimit - 25, 1)}%`);
+      criteriaRows.push({
+        component: 'Disolusi',
+        componentGroup: 'Disolusi',
+        parameter: `% Terlarut (${stageEval.stage}${endpointTp ? ' @ ' + endpointTp.pointName : ''})`,
+        resultText: isFinite(stageEval.avg) ? `Avg ${fmt(stageEval.avg, 1)}% (Min ${fmt(stageEval.min, 1)}%, Max ${fmt(stageEval.max, 1)}%)` : '–',
+        criteriaText: qReqTxt,
+        pass: stageEval.pass,
+        kind: 'diss_ir'
+      });
+    } else if (groupResults.length >= 2) {
+      const epValsAll = [];
+      groupResults.forEach((gr, gi) => {
+        if (gr.endpointTp) epValsAll.push(...fin(gr.endpointTp.vesselCells.map(c => c.pctDiss)));
+        const se = gr.stageEval;
+        const qReqTxt = se.stage === 'S1'
+          ? `Tiap unit ≥ Q+5% (${fmt(qLimit + 5, 1)}%)`
+          : (se.stage === 'S2'
+            ? `Avg ≥ ${fmt(qLimit, 1)}%, tiada unit < ${fmt(qLimit - 15, 1)}%`
+            : `Avg ≥ ${fmt(qLimit, 1)}%, ≤2 unit < ${fmt(qLimit - 15, 1)}%, tiada < ${fmt(qLimit - 25, 1)}%`);
+        const tpTag = gr.endpointTp && gr.endpointTp.pointName !== 'Utama' ? ` @ ${gr.endpointTp.pointName}` : '';
+        criteriaRows.push({
+          component: gi === 0 ? 'Disolusi' : '',
+          componentGroup: 'Disolusi',
+          parameter: `${gr.group.name} (${se.stage}${tpTag})`,
+          resultText: isFinite(se.avg) ? `Avg ${fmt(se.avg, 1)}% (Min ${fmt(se.min, 1)}%, Max ${fmt(se.max, 1)}%)` : '–',
+          criteriaText: qReqTxt,
+          pass: se.pass,
+          kind: 'diss_ir'
+        });
+      });
+      const anyFail = groupResults.some(g => g.stageEval?.pass === false);
+      const allOk = groupResults.every(g => g.stageEval?.pass === true);
+      const passCount = groupResults.filter(g => g.stageEval?.pass === true).length;
+      const failNames = groupResults.filter(g => g.stageEval?.pass === false).map(g => g.group.name);
+      const uniqStages = [...new Set(groupResults.map(g => g.stageEval?.stage).filter(Boolean))];
+      const stAgg = uniqStages.length === 1 ? uniqStages[0] : uniqStages.join('/');
+      stageEval = {
+        stage: stAgg || 'S1',
+        pass: anyFail ? false : (allOk ? true : null),
+        statusText: `${passCount}/${groupResults.length} Kelompok Memenuhi ${stAgg || 'S1'} (Q=${fmt(qLimit, 0)}%)`,
+        nextStep: anyFail ? `Kelompok tidak memenuhi syarat: ${failNames.join(', ')}` : '',
+        avg: mean(epValsAll),
+        min: epValsAll.length ? Math.min(...epValsAll) : NaN,
+        max: epValsAll.length ? Math.max(...epValsAll) : NaN,
+        rsd: rsdPct(epValsAll),
+        Q: qLimit
+      };
+      endpointTp = groupResults[0]?.endpointTp || null;
+    } else {
+      stageEval = evaluateIrStage([], qLimit, diss.stageOverride);
+      endpointTp = null;
+    }
   }
 
   const sstFail = criteriaRows.some(c => c.pass === false);
@@ -1627,12 +1961,36 @@ function renderCheck() {
   (viewGroups || []).forEach(g => {
     box.append(
       h('div', { class: 'card review-card is-sample' },
-        h('div', { class: 'mhead' },
-          h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
-            h('span', { class: 'badge test' }, `*${g.name.toUpperCase()}`),
+        h('div', { class: 'mhead', style: 'flex-wrap:wrap;gap:8px' },
+          h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;align-items:center' },
+            h('span', { class: 'badge test' }, 'KELOMPOK'),
+            h('input', {
+              type: 'text',
+              value: g.name,
+              'aria-label': `Nama kelompok ${g.name}`,
+              style: 'font-weight:700;font-size:13px;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);min-width:190px',
+              onchange: e => {
+                const v = (e.target.value || '').trim();
+                S.groupNameOverrides = S.groupNameOverrides || {};
+                if (v) S.groupNameOverrides[g.id] = v;
+                else delete S.groupNameOverrides[g.id];
+                rebuild();
+              }
+            }),
             h('span', { class: 'small muted' }, `${g.points.length} titik waktu`),
             ...pdfBtnsFor(g.sourceFiles || [g.file])
-          )
+          ),
+          (viewStdSets && viewStdSets.length > 1) ? h('label', { class: 'row small muted', style: 'gap:5px;align-items:center' },
+            'Acuan:',
+            h('select', {
+              style: 'font-size:11.5px;padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:var(--surface)',
+              onchange: e => {
+                S.groupStdMap = S.groupStdMap || {};
+                S.groupStdMap[g.id] = e.target.value;
+                rebuild();
+              }
+            }, viewStdSets.map(st => h('option', { value: st.id, selected: g.stdId === st.id }, st.name)))
+          ) : null
         ),
         g.points.map(pt => h('div', { style: 'margin-bottom:10px' },
           h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:4px' },
@@ -2647,17 +3005,43 @@ function renderParams() {
 }
 
 // ==================== STEP 4: CHARTS & HASIL DISOLUSI ====================
+function shortDissGroupLabels(groups) {
+  const names = (groups || []).map(gr => String(gr.group?.name || ''));
+  if (names.length < 2) return names;
+  const splitParts = names.map(nm => nm.split(/\s+[—–]\s+/));
+  if (splitParts.every(ps => ps.length === 2) && splitParts.every(ps => ps[0] === splitParts[0][0])) {
+    return splitParts.map(ps => ps[1]);
+  }
+  return names;
+}
+
 function buildAssaySvgChart(ar) {
-  const W = 540, H = 200, padL = 44, padR = 16, padT = 18, padB = 34;
-  const pW = W - padL - padR, pH = H - padT - padB;
   const groups = ar.groupResults || [];
   const allPts = groups.flatMap(g => g.tpRows).filter(t => isFinite(t.avgPct));
   const hasTime = allPts.some(t => isFinite(t.timeMin));
-  const maxT = hasTime ? Math.max(45, ...allPts.map(t => t.timeMin || 0)) : Math.max(1, allPts.length);
+  const showLegend = hasTime && groups.length > 1;
+  const W = 540, H = showLegend ? 216 : 200, padL = 44, padR = 16, padT = showLegend ? 32 : 18, padB = 34;
+  const pW = W - padL - padR, pH = H - padT - padB;
+  const maxT = hasTime ? Math.max(45, ...allPts.map(t => t.timeMin || 0)) : Math.max(1, groups.length);
   const minY = 0, maxY = Math.max(115, ...allPts.map(t => t.maxPct || t.avgPct || 100));
 
-  const xOf = (tVal, idx) => padL + (hasTime ? (tVal / maxT) : ((idx + 0.5) / Math.max(1, allPts.length))) * pW;
+  const xOf = (tVal, idx, totalSlots = allPts.length) => padL + (hasTime ? (tVal / maxT) : ((idx + 0.5) / Math.max(1, totalSlots))) * pW;
   const yOf = v => padT + pH - ((Math.max(minY, Math.min(maxY, v)) - minY) / (maxY - minY)) * pH;
+
+  const colors = ['#0f766e', '#1d4ed8', '#7c3aed', '#d97706', '#e11d48'];
+  const shortLabels = shortDissGroupLabels(groups);
+
+  let legendSvg = '';
+  if (showLegend) {
+    let lx = padL;
+    groups.forEach((gr, gi) => {
+      const col = colors[gi % colors.length];
+      const lbl = shortLabels[gi] || gr.group.name;
+      legendSvg += `<circle cx="${lx + 4}" cy="11" r="3.5" fill="${col}"/>`;
+      legendSvg += `<text x="${lx + 11}" y="14" font-size="9" font-weight="600" fill="#334155">${escHtml(lbl.slice(0, 22))}</text>`;
+      lx += Math.min(130, 20 + Math.max(5, lbl.length) * 5.2);
+    });
+  }
 
   let qLines = '';
   const qVal = toNum(ar.qLimit || 80);
@@ -2680,22 +3064,66 @@ function buildAssaySvgChart(ar) {
     });
   }
 
-  const colors = ['#0f766e', '#1d4ed8', '#7c3aed', '#d97706', '#e11d48'];
   let paths = '';
-  groups.forEach((gr, gi) => {
-    const col = colors[gi % colors.length];
-    const pts = gr.tpRows.filter(t => isFinite(t.avgPct));
-    if (!pts.length) return;
-    const coords = pts.map((t, ti) => ({ x: xOf(t.timeMin || 0, ti), y: yOf(t.avgPct), v: t.avgPct, lbl: t.pointName }));
-    if (coords.length >= 2) {
-      const dStr = coords.map((c, ci) => `${ci === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-      paths += `<path d="${dStr}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`;
-    }
-    coords.forEach(c => {
-      paths += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="#fff" stroke="${col}" stroke-width="2"/>`;
-      paths += `<text x="${c.x.toFixed(1)}" y="${(c.y - 7).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="${col}">${fmt(c.v, 1)}%</text>`;
+  let xLbls = '';
+  if (hasTime) {
+    groups.forEach((gr, gi) => {
+      const col = colors[gi % colors.length];
+      const pts = gr.tpRows.filter(t => isFinite(t.avgPct));
+      if (!pts.length) return;
+      const coords = pts.map((t, ti) => ({ x: xOf(t.timeMin || 0, ti), y: yOf(t.avgPct), v: t.avgPct }));
+      if (coords.length >= 2) {
+        const dStr = coords.map((c, ci) => `${ci === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+        paths += `<path d="${dStr}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`;
+      }
+      coords.forEach(c => {
+        paths += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="#fff" stroke="${col}" stroke-width="2"/>`;
+        paths += `<text x="${c.x.toFixed(1)}" y="${(c.y - 7).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="${col}">${fmt(c.v, 1)}%</text>`;
+      });
     });
-  });
+    const uniqT = [...new Set(allPts.map(t => t.timeMin).filter(isFinite))].sort((a, b) => a - b);
+    uniqT.forEach(tv => {
+      const xx = xOf(tv, 0);
+      xLbls += `<text x="${xx}" y="${H - 12}" text-anchor="middle" font-size="9" fill="#475569">${fmtSmartNum(tv)} mnt</text>`;
+    });
+  } else {
+    const slottedGroups = groups.map((gr, gi) => ({ gr, gi, lbl: shortLabels[gi] || gr.group.name, pts: gr.tpRows.filter(t => isFinite(t.avgPct)) }))
+      .filter(it => it.pts.length > 0);
+    const totalSlots = Math.max(1, slottedGroups.length);
+    const usePointLabel = slottedGroups.length === 1 && slottedGroups[0].pts.length > 1;
+    if (usePointLabel) {
+      const col = colors[0];
+      const pts = slottedGroups[0].pts;
+      pts.forEach((t, ti) => {
+        const xx = xOf(0, ti, pts.length);
+        const yy = yOf(t.avgPct);
+        if (isFinite(t.minPct) && isFinite(t.maxPct) && t.maxPct > t.minPct) {
+          paths += `<line x1="${xx.toFixed(1)}" y1="${yOf(t.minPct).toFixed(1)}" x2="${xx.toFixed(1)}" y2="${yOf(t.maxPct).toFixed(1)}" stroke="${col}" stroke-width="2" opacity="0.4"/>`;
+        }
+        paths += `<circle cx="${xx.toFixed(1)}" cy="${yy.toFixed(1)}" r="4.5" fill="#fff" stroke="${col}" stroke-width="2.2"/>`;
+        paths += `<text x="${xx.toFixed(1)}" y="${(yy - 8).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="${col}">${fmt(t.avgPct, 1)}%</text>`;
+        xLbls += `<text x="${xx.toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="9" fill="#475569">${escHtml(t.pointName)}</text>`;
+      });
+    } else {
+      slottedGroups.forEach((it, si) => {
+        const col = colors[it.gi % colors.length];
+        const t = it.pts[it.pts.length - 1];
+        const xx = xOf(0, si, totalSlots);
+        const yy = yOf(t.avgPct);
+        if (isFinite(t.minPct) && isFinite(t.maxPct) && t.maxPct > t.minPct) {
+          const yMin = yOf(t.minPct), yMax = yOf(t.maxPct);
+          paths += `<line x1="${xx.toFixed(1)}" y1="${yMin.toFixed(1)}" x2="${xx.toFixed(1)}" y2="${yMax.toFixed(1)}" stroke="${col}" stroke-width="2.2" opacity="0.45"/>`;
+          paths += `<line x1="${(xx - 6).toFixed(1)}" y1="${yMin.toFixed(1)}" x2="${(xx + 6).toFixed(1)}" y2="${yMin.toFixed(1)}" stroke="${col}" stroke-width="1.5" opacity="0.6"/>`;
+          paths += `<line x1="${(xx - 6).toFixed(1)}" y1="${yMax.toFixed(1)}" x2="${(xx + 6).toFixed(1)}" y2="${yMax.toFixed(1)}" stroke="${col}" stroke-width="1.5" opacity="0.6"/>`;
+        }
+        paths += `<circle cx="${xx.toFixed(1)}" cy="${yy.toFixed(1)}" r="5" fill="#fff" stroke="${col}" stroke-width="2.4"/>`;
+        const lblY = isFinite(t.maxPct) ? Math.min(yy, yOf(t.maxPct)) - 7 : yy - 8;
+        paths += `<text x="${xx.toFixed(1)}" y="${Math.max(padT + 9, lblY).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${col}">${fmt(t.avgPct, 1)}%</text>`;
+        const xTxt = t.pointName && t.pointName !== 'Utama' && slottedGroups.length <= 2 ? `${it.lbl} (${t.pointName})` : it.lbl;
+        xLbls += `<text x="${xx.toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="9" font-weight="600" fill="#475569">${escHtml(xTxt.slice(0, 20))}</text>`;
+      });
+    }
+  }
 
   // Grid & Y labels
   let grid = '';
@@ -2704,22 +3132,8 @@ function buildAssaySvgChart(ar) {
     grid += `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="#e2e8f0" stroke-width="0.8"/>`;
     grid += `<text x="${padL - 5}" y="${yy + 3}" text-anchor="end" font-size="9" fill="#64748b">${yv}%</text>`;
   });
-  // X labels
-  let xLbls = '';
-  if (hasTime) {
-    const uniqT = [...new Set(allPts.map(t => t.timeMin).filter(isFinite))].sort((a, b) => a - b);
-    uniqT.forEach(tv => {
-      const xx = xOf(tv, 0);
-      xLbls += `<text x="${xx}" y="${H - 12}" text-anchor="middle" font-size="9" fill="#475569">${fmtSmartNum(tv)} mnt</text>`;
-    });
-  } else {
-    allPts.forEach((t, ti) => {
-      const xx = xOf(0, ti);
-      xLbls += `<text x="${xx}" y="${H - 12}" text-anchor="middle" font-size="9" fill="#475569">${escHtml(t.pointName)}</text>`;
-    });
-  }
 
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:210px;display:block" aria-label="Kurva Profil Disolusi">${grid}${qLines}${paths}${xLbls}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:${showLegend ? 225 : 210}px;display:block" aria-label="Kurva Profil Disolusi">${legendSvg}${grid}${qLines}${paths}${xLbls}</svg>`;
 }
 
 function drawAssayCanvasChart(ar, W = 620, H = 200) {
@@ -2730,15 +3144,32 @@ function drawAssayCanvasChart(ar, W = 620, H = 200) {
   if (!ctx) return '';
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
-  const padL = 46, padR = 18, padT = 18, padB = 30;
-  const pW = W - padL - padR, pH = H - padT - padB;
   const groups = ar.groupResults || [];
   const allPts = groups.flatMap(g => g.tpRows).filter(t => isFinite(t.avgPct));
   const hasTime = allPts.some(t => isFinite(t.timeMin));
-  const maxT = hasTime ? Math.max(45, ...allPts.map(t => t.timeMin || 0)) : Math.max(1, allPts.length);
+  const showLegend = hasTime && groups.length > 1;
+  const padL = 46, padR = 18, padT = showLegend ? 32 : 18, padB = 30;
+  const pW = W - padL - padR, pH = H - padT - padB;
+  const maxT = hasTime ? Math.max(45, ...allPts.map(t => t.timeMin || 0)) : Math.max(1, groups.length);
   const maxY = Math.max(115, ...allPts.map(t => t.maxPct || 100));
-  const xOf = (tVal, idx) => padL + (hasTime ? (tVal / maxT) : ((idx + 0.5) / Math.max(1, allPts.length))) * pW;
+  const xOf = (tVal, idx, totalSlots = allPts.length) => padL + (hasTime ? (tVal / maxT) : ((idx + 0.5) / Math.max(1, totalSlots))) * pW;
   const yOf = v => padT + pH - (Math.max(0, Math.min(maxY, v)) / maxY) * pH;
+  const cols = ['#0f766e', '#1d4ed8', '#7c3aed', '#d97706', '#e11d48'];
+  const shortLabels = shortDissGroupLabels(groups);
+
+  if (showLegend) {
+    let lx = padL;
+    ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'left';
+    groups.forEach((gr, gi) => {
+      const col = cols[gi % cols.length];
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(lx + 4, 13, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#334155';
+      const lbl = (shortLabels[gi] || gr.group.name).slice(0, 22);
+      ctx.fillText(lbl, lx + 11, 16);
+      lx += Math.min(140, 22 + Math.max(5, lbl.length) * 5.8);
+    });
+  }
 
   ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
   ctx.font = '10px sans-serif'; ctx.fillStyle = '#64748b'; ctx.textAlign = 'right';
@@ -2752,23 +3183,44 @@ function drawAssayCanvasChart(ar, W = 620, H = 200) {
     const yQ = yOf(qVal);
     ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = '#ef4444'; ctx.beginPath(); ctx.moveTo(padL, yQ); ctx.lineTo(W - padR, yQ); ctx.stroke(); ctx.restore();
   }
-  const cols = ['#0f766e', '#1d4ed8', '#7c3aed', '#d97706'];
-  groups.forEach((gr, gi) => {
-    const col = cols[gi % cols.length];
-    const pts = gr.tpRows.filter(t => isFinite(t.avgPct));
-    if (!pts.length) return;
-    ctx.strokeStyle = col; ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    pts.forEach((t, ti) => {
-      const xx = xOf(t.timeMin || 0, ti), yy = yOf(t.avgPct);
-      if (ti === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+  if (hasTime) {
+    groups.forEach((gr, gi) => {
+      const col = cols[gi % cols.length];
+      const pts = gr.tpRows.filter(t => isFinite(t.avgPct));
+      if (!pts.length) return;
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      pts.forEach((t, ti) => {
+        const xx = xOf(t.timeMin || 0, ti), yy = yOf(t.avgPct);
+        if (ti === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+      });
+      ctx.stroke();
+      pts.forEach((t, ti) => {
+        const xx = xOf(t.timeMin || 0, ti), yy = yOf(t.avgPct);
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xx, yy, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      });
     });
-    ctx.stroke();
-    pts.forEach((t, ti) => {
-      const xx = xOf(t.timeMin || 0, ti), yy = yOf(t.avgPct);
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xx, yy, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else {
+    const slotted = groups.map((gr, gi) => ({ gr, gi, lbl: shortLabels[gi] || gr.group.name, pts: gr.tpRows.filter(t => isFinite(t.avgPct)) }))
+      .filter(it => it.pts.length > 0);
+    ctx.textAlign = 'center';
+    slotted.forEach((it, si) => {
+      const col = cols[it.gi % cols.length];
+      const t = it.pts[it.pts.length - 1];
+      const xx = xOf(0, si, Math.max(1, slotted.length)), yy = yOf(t.avgPct);
+      if (isFinite(t.minPct) && isFinite(t.maxPct) && t.maxPct > t.minPct) {
+        ctx.save(); ctx.globalAlpha = 0.45; ctx.strokeStyle = col; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(xx, yOf(t.minPct)); ctx.lineTo(xx, yOf(t.maxPct)); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.strokeStyle = col; ctx.fillStyle = '#fff'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(xx, yy, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col; ctx.font = 'bold 10px sans-serif';
+      ctx.fillText(`${fmt(t.avgPct, 1)}%`, xx, Math.max(padT + 10, (isFinite(t.maxPct) ? Math.min(yy, yOf(t.maxPct)) : yy) - 7));
+      ctx.fillStyle = '#475569'; ctx.font = '10px sans-serif';
+      ctx.fillText(it.lbl.slice(0, 20), xx, H - 10);
     });
-  });
+  }
   return cvs.toDataURL('image/png');
 }
 
@@ -2805,6 +3257,11 @@ function renderResults() {
   // Hero Summary Card + Interactive Dissolution Curve
   const se = ar.stageEval || {};
   const badgeCls = se.pass === true ? 'ok' : (se.pass === false ? 'err' : 'warn');
+  const gResults = ar.groupResults || [];
+  const isPairedAB = gResults.length === 2
+    && gResults.some(gr => gr.tpRows.length && gr.tpRows.every(t => t.phase === 'acid'))
+    && gResults.some(gr => gr.tpRows.length && gr.tpRows.every(t => t.phase !== 'acid'));
+  const shortLabels = shortDissGroupLabels(gResults);
   box.append(
     h('div', { class: 'card review-card is-sample' },
       h('div', { class: 'p4-hero-grid' },
@@ -2815,10 +3272,21 @@ function renderResults() {
           ),
           se.nextStep ? h('div', { class: 'small', style: 'color:var(--warn);font-weight:600;margin-bottom:6px' }, `Saran USP <711>: ${se.nextStep}`) : null,
           h('div', { class: 'p4-kpi-strip' },
-            h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, 'Rata-rata Akhir'), h('div', { class: `k-val ${badgeCls}` }, isFinite(ar.overallPct) ? `${fmt(ar.overallPct, 1)}%` : '–')),
+            h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, gResults.length >= 2 && !isPairedAB ? 'Rata-rata Gabungan' : 'Rata-rata Akhir'), h('div', { class: `k-val ${badgeCls}` }, isFinite(ar.overallPct) ? `${fmt(ar.overallPct, 1)}%` : '–')),
             h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, 'Min – Max'), h('div', { class: 'k-val' }, (isFinite(ar.overallMin) && isFinite(ar.overallMax)) ? `${fmt(ar.overallMin, 1)}–${fmt(ar.overallMax, 1)}%` : '–')),
             h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, '%RSD'), h('div', { class: 'k-val' }, isFinite(ar.overallRsd) ? `${fmt(ar.overallRsd, 2)}%` : '–'))
           ),
+          (gResults.length >= 2 && !isPairedAB) ? h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px' },
+            gResults.map((gr, gi) => {
+              const gse = gr.stageEval || {};
+              const gCls = gse.pass === true ? 'ok' : (gse.pass === false ? 'err' : 'warn');
+              return h('div', { style: 'display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface);font-size:11.5px' },
+                h('b', null, shortLabels[gi] || gr.group.name),
+                h('span', { class: 'muted' }, isFinite(gse.avg) ? `${fmt(gse.avg, 1)}%` : '–'),
+                h('span', { class: `badge small ${gCls}` }, `${gse.stage || 'S1'}${gse.pass === true ? ' · MS' : (gse.pass === false ? ' · TMS' : '')}`)
+              );
+            })
+          ) : null,
           ar.pot?.displayStr ? h('div', { class: 'small muted', style: 'margin-top:8px' }, `Potensi Standar: ${ar.pot.displayStr} · L = ${fmtSmartNum(toNum((ar.profile && ar.profile.labelClaim) || p.labelClaim))} mg`) : null
         ),
         h('div', { html: buildAssaySvgChart(ar) })
@@ -2827,21 +3295,24 @@ function renderResults() {
   );
 
   // Per-Group Timepoint Matrix Tables
-  (ar.groupResults || []).forEach(gr => {
+  gResults.forEach(gr => {
     const tps = gr.tpRows || [];
     if (!tps.length) return;
     // Collect distinct sorted vessel numbers across all timepoints in this group
     const vNos = [...new Set(tps.flatMap(t => t.vesselCells.map(c => c.vesselNo)))].sort((a, b) => a - b);
     const hasCorrDiff = tps.some(t => t.vesselCells.some(c => isFinite(c.cumCorr) && c.cumCorr > 0.001));
+    const gse = gr.stageEval;
+    const gCls = gse?.pass === true ? 'ok' : (gse?.pass === false ? 'err' : 'warn');
 
     box.append(
       h('div', { class: 'card review-card is-std' },
-        h('div', { class: 'mhead' },
+        h('div', { class: 'mhead', style: 'flex-wrap:wrap;gap:6px' },
           h('div', { class: 'mhead-title' },
             h('span', { class: 'sec-chip smp' }, `*${gr.group.name.toUpperCase()}`),
             h('h3', { style: 'margin:0' }, `Tabel Profil Disolusi (% Terlarut)`),
             h('span', { class: 'small muted' }, hasCorrDiff ? `Terkoreksi Volume (${diss.replaceMode === 'replace' ? 'Ganti Media ' : 'Non-Replace '}Vs=${diss.volSampling} mL)` : 'Langsung / Single-Point')
-          )
+          ),
+          gse ? h('span', { class: `badge small ${gCls}` }, `${gse.stage || 'S1'} · ${gse.pass === true ? 'MS' : (gse.pass === false ? 'TMS' : 'Belum Lengkap')}`) : null
         ),
         h('div', { class: 'tblwrap' },
           h('table', { class: 'diss-tp-matrix' },
@@ -3224,16 +3695,21 @@ async function populateSingleDisolusiTab(spreadsheetId, targetSheetId, targetTit
     { range: `${quoteTab(targetTitle)}!F11:F15`, values: [[p.sampleName || '-'], [p.sampleBatch || '-'], [p.sampleMfgDate || '-'], [p.sampleEd || '-'], [p.sampleManufacturer || '-']] }
   );
 
+  const allBlocks = (ar.groupResults || []).flatMap(gr =>
+    gr.tpRows.map(tp => ({ groupName: gr.group.name, tp }))
+  );
+  const clearRows = Math.max(160, 32 + allBlocks.length * 16 + 30);
+
   // Clear row 21 downward cleanly before writing dynamic Std & Vessel blocks
   try {
     await call(SHEETS, 'update_spreadsheet', {
       spreadsheetId,
-      requests: [{ unmergeCells: { range: { sheetId: targetSheetId, startRowIndex: 20, endRowIndex: 180, startColumnIndex: 0, endColumnIndex: 10 } } }]
+      requests: [{ unmergeCells: { range: { sheetId: targetSheetId, startRowIndex: 20, endRowIndex: clearRows + 20, startColumnIndex: 0, endColumnIndex: 10 } } }]
     });
   } catch {}
   updates.push({
-    range: `${quoteTab(targetTitle)}!A21:I160`,
-    values: Array.from({ length: 140 }, () => ['', '', '', '', '', '', '', '', ''])
+    range: `${quoteTab(targetTitle)}!A21:I${clearRows}`,
+    values: Array.from({ length: clearRows - 20 }, () => ['', '', '', '', '', '', '', '', ''])
   });
 
   // Dynamic Standard table starting at R21
@@ -3273,10 +3749,6 @@ async function populateSingleDisolusiTab(spreadsheetId, targetSheetId, targetTit
     updates.push({ range: `${quoteTab(targetTitle)}!H${stdEndR + 1}`, values: [[fExpr(`=AVERAGE(H21:H${stdEndR})`)]] });
   }
 
-  const allBlocks = (ar.groupResults || []).flatMap(gr =>
-    gr.tpRows.map(tp => ({ groupName: gr.group.name, tp }))
-  );
-
   let curR = Math.max(28, 21 + nStd + 2);
   // IMPORTANT: Store raw UNCORRECTED expression string per (group, phase, vessel)
   // so multi-point volume correction NEVER double-counts prior cumulative terms!
@@ -3286,7 +3758,9 @@ async function populateSingleDisolusiTab(spreadsheetId, targetSheetId, targetTit
 
   allBlocks.forEach(blk => {
     const { groupName, tp } = blk;
-    const lbl = groupName && groupName !== 'Disolusi' ? `${groupName} — ${tp.pointName}` : tp.pointName;
+    const lbl = groupName && groupName !== 'Disolusi'
+      ? (tp.pointName === 'Utama' ? groupName : `${groupName} — ${tp.pointName}`)
+      : tp.pointName;
     updates.push({
       range: `${quoteTab(targetTitle)}!A${curR}:G${curR + 1}`,
       values: [
@@ -3647,6 +4121,8 @@ function saveSessionJson() {
     stdParams: S.stdParams,
     pointParams: S.pointParams,
     groupMeta: S.groupMeta,
+    groupNameOverrides: S.groupNameOverrides,
+    groupStdMap: S.groupStdMap,
     vierordtFileRole: S.vierordtFileRole,
     rowEdits: S.rowEdits,
     manualUksRows: S.manualUksRows,
@@ -3670,6 +4146,8 @@ async function loadSessionJson(fileList) {
     if (obj.stdParams) S.stdParams = obj.stdParams;
     if (obj.pointParams) S.pointParams = obj.pointParams;
     if (obj.groupMeta) S.groupMeta = obj.groupMeta;
+    if (obj.groupNameOverrides) S.groupNameOverrides = obj.groupNameOverrides;
+    if (obj.groupStdMap) S.groupStdMap = obj.groupStdMap;
     if (obj.vierordtFileRole) S.vierordtFileRole = obj.vierordtFileRole;
     if (obj.rowEdits) S.rowEdits = obj.rowEdits;
     if (obj.manualUksRows) S.manualUksRows = obj.manualUksRows;

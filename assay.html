@@ -1905,6 +1905,53 @@ function normAssayPrefix(raw){
     .toLowerCase();
 }
 
+function detectAssaySamplingPoints(rawStr){
+  const s = String(rawStr || '').replace(/\.[^.]+$/, '').replace(/[_.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return [];
+  const found = [];
+  const seen = new Set();
+  const push = label => { if (!seen.has(label)) { seen.add(label); found.push(label); } };
+
+  // 1. Check 2D / compound points first and mask matched spans so single-word scan won't double-match
+  let rest = s;
+  const twoDPatterns = [
+    [/\b(?:atas\s*[-_]?\s*kiri|top\s*[-_]?\s*left)\b/ig, 'Atas Kiri'],
+    [/\b(?:atas\s*[-_]?\s*tengah|top\s*[-_]?\s*(?:mid(?:dle)?|center))\b/ig, 'Atas Tengah'],
+    [/\b(?:atas\s*[-_]?\s*kanan|top\s*[-_]?\s*right)\b/ig, 'Atas Kanan'],
+    [/\b(?:tengah\s*[-_]?\s*kiri|mid(?:dle)?\s*[-_]?\s*left)\b/ig, 'Tengah Kiri'],
+    [/\b(?:tengah\s*[-_]?\s*tengah\s*[-_#]?\s*1|center\s*1)\b/ig, 'Tengah Tengah 1'],
+    [/\b(?:tengah\s*[-_]?\s*tengah\s*[-_#]?\s*2|center\s*2)\b/ig, 'Tengah Tengah 2'],
+    [/\b(?:tengah\s*[-_]?\s*kanan|mid(?:dle)?\s*[-_]?\s*right)\b/ig, 'Tengah Kanan'],
+    [/\b(?:bawah\s*[-_]?\s*kiri|bot(?:tom)?\s*[-_]?\s*left)\b/ig, 'Bawah Kiri'],
+    [/\b(?:bawah\s*[-_]?\s*tengah|bot(?:tom)?\s*[-_]?\s*(?:mid(?:dle)?|center))\b/ig, 'Bawah Tengah'],
+    [/\b(?:bawah\s*[-_]?\s*kanan|bot(?:tom)?\s*[-_]?\s*right)\b/ig, 'Bawah Kanan']
+  ];
+  twoDPatterns.forEach(([re, label]) => {
+    if (re.test(rest)) {
+      push(label);
+      rest = rest.replace(re, ' ');
+    }
+  });
+
+  // 2. Single-word sampling points (Indonesian + English synonyms)
+  const singlePatterns = [
+    [/\b(?:awal|start|init(?:ial)?|beginning)\b/i, 'Awal'],
+    [/\b(?:atas|top|upper)\b/i, 'Atas'],
+    [/\b(?:tengah|mid(?:dle)?|center)\b/i, 'Tengah'],
+    [/\b(?:bawah|bot(?:tom)?|lower)\b/i, 'Bawah'],
+    [/\b(?:akhir|final|end)\b/i, 'Akhir'],
+    [/\b(?:kiri|left)\b/i, 'Kiri'],
+    [/\b(?:kanan|right)\b/i, 'Kanan'],
+    [/\b(?:depan|front)\b/i, 'Depan'],
+    [/\b(?:belakang|back)\b/i, 'Belakang'],
+    [/\b(?:composite|komposit)\b/i, 'Komposit']
+  ];
+  singlePatterns.forEach(([re, label]) => {
+    if (re.test(rest)) push(label);
+  });
+  return found;
+}
+
 // Classify injection row into: ignored | uks | std | bsMid | bsEnd | sample | other
 function classifyAssayRow(rawName, fileName = '', contextHint = null){
   const n = String(rawName || '').replace(/\s+/g, ' ').trim();
@@ -1955,11 +2002,13 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null){
     }
   }
 
+  const fnNorm = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_.-]+/g, ' ');
+
   // 2. Control / Blank solutions -> Ignored
   if (/^(?:blank|blanks|blangko|blanko|pelarut|diluent|pengencer|wash|placebo|plasebo|mobile\s*phase|fase\s*gerak|system\s*blank)\b/i.test(n)){
     return { type: 'ignored', name: n };
   }
-  if (/(?:^|[\s_-])(?:pelarut|blangko|blanko)\b/i.test(fileName) && !/(?:standar|std|sampel|core|coat|uks|sst)/i.test(n)){
+  if (/(?:^|[\s_-])(?:pelarut|blangko|blanko)\b/i.test(fnNorm) && !/(?:standar|std|sampel|core|coat|uks|sst)/i.test(n)){
     return { type: 'ignored', name: n };
   }
 
@@ -1968,23 +2017,26 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null){
       /(?:^|[\s_(-])(?:uks|sys(?:tem)?\s*suit(?:ability)?|resol(?:ution)?\s*sol(?:ution)?)\b/i.test(n)){
     return { type: 'uks', name: n };
   }
-  const fnOnlyUks = /(?:^|[\s_(-])(?:uks|sys(?:tem)?\s*suit(?:ability)?)\b/i.test(fileName) && !/(?:standar|standard|std|sampel|sample|core|coat)\b/i.test(fileName);
+  const fnOnlyUks = /(?:^|[\s_(-])(?:uks|sys(?:tem)?\s*suit(?:ability)?)\b/i.test(fnNorm) && !/(?:standar|standard|std|sampel|sample|core|coat)\b/i.test(fnNorm);
   if (fnOnlyUks && !/(?:standar|standard|std|sampel|sample)/i.test(n)){
     return { type: 'uks', name: n };
   }
 
-  // 3. Bracketing / Check Standard
-  const fnBsMid = /(?:^|[\s_(-])(?:bs\s*[-_]?\s*mid|bracketing\s*[-_]?\s*mid)\b/i.test(fileName) && !/(?:standar|standard|std)\b/i.test(fileName);
-  const fnBsEnd = /(?:^|[\s_(-])(?:bs\s*[-_]?\s*end|bracketing\s*[-_]?\s*end)\b/i.test(fileName) && !/(?:standar|standard|std)\b/i.test(fileName);
-  if (/(?:^|[\s_(-])(?:bs\s*[-_]?\s*mid|bracketing\s*[-_]?\s*mid)\b/i.test(n)){
+  // 3. Bracketing / Check Standard (cek bsMid SEBELUM bsEnd agar "BS Tengah" tidak jatuh ke bsEnd)
+  const fnHasSampleWord = /\b(?:samp(?:el|le)|core|coat|mixing|kadar|assay|presisi)\b/i.test(fnNorm);
+  const fnBsMid = /(?:^|[\s_(-])(?:(?:bs|bracketing|std|standar|standard|check\s*std)\s*[-_]?\s*(?:mid|tengah)|mid\s*std)\b/i.test(fnNorm) && !fnHasSampleWord;
+  const fnBsEnd = /(?:^|[\s_(-])(?:(?:bs|bracketing|std|standar|standard)\s*[-_]?\s*(?:end|akhir)|check\s*std|std\s*check|end\s*std)\b/i.test(fnNorm) && !fnHasSampleWord;
+  const rowHasSamplePrefix = /^(?:samp(?:el|le)|core|coat|mixing|kadar|assay|presisi)\b/i.test(n);
+  if (/(?:^|[\s_(-])(?:(?:bs|bracketing|std|standar|standard|check\s*std)\s*[-_]?\s*(?:mid|tengah)|mid\s*std)\b/i.test(n)){
     return { type: 'bsMid', name: n };
   }
-  if (/(?:^|[\s_(-])(?:bs\s*[-_]?\s*end|bracketing\s*[-_]?\s*end|check\s*std|std\s*check|bs\b)/i.test(n)){
+  if (/(?:^|[\s_(-])(?:(?:bs|bracketing|std|standar|standard)\s*[-_]?\s*(?:end|akhir)|check\s*std|std\s*check|end\s*std)\b/i.test(n) ||
+      (!rowHasSamplePrefix && /(?:^|[\s_(-])bs\b/i.test(n))){
     return { type: 'bsEnd', name: n };
   }
 
   // 4. Working Standard (SST)
-  const fnOnlyStd = /(?:^|[\s_(-])(?:standar|standard|std|cal(?:ib|ibration)?|kal(?:ibrasi)?|kurva)\b/i.test(fileName) && !/(?:sampel|sample|core|coat|presisi)/i.test(fileName);
+  const fnOnlyStd = /(?:^|[\s_(-])(?:standar|standard|std|cal(?:ib|ibration)?|kal(?:ibrasi)?|kurva)\b/i.test(fnNorm) && !/(?:sampel|sample|core|coat|presisi)/i.test(fnNorm);
   if (/^(?:standar|standard|std|baku|ws|cal(?:ib|ibrasi|ibration)?|kal(?:ibrasi)?|kurva)\b/i.test(n) || /(?:^|[\s_(-])(?:standar|standard|std)\s*(?:kadar|assay)?\s*(?:#?\d+|[a-e])?$/i.test(n)){
     return { type: fnBsMid ? 'bsMid' : (fnBsEnd ? 'bsEnd' : 'std'), name: n };
   }
@@ -1996,7 +2048,6 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null){
   }
 
   // 5. Assay Sample Detection (Group + Sampling Point + Replicate)
-  // Detect replicate number at tail: "1", "2", "Rep 1", "Simplo", "Duplo", "I", "II"
   let clean = n;
   let rep = null;
   const wordRepM = clean.match(/[\s_-]+(simplo|duplo|triplo)$/i);
@@ -2005,14 +2056,39 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null){
     rep = w === 'simplo' ? 1 : (w === 'duplo' ? 2 : 3);
     clean = clean.slice(0, wordRepM.index).trim();
   } else {
-    const numRepM = clean.match(/(?:[\s_#-]+(?:rep(?:likat)?\s*)?|_)(\d{1,2})\s*$/i);
-    if (numRepM){
+    const parenRepM = clean.match(/\s*\((\d{1,2})\)\s*$/);
+    const taggedRepM = !parenRepM ? clean.match(/[\s_-]+(?:rep(?:likat)?|r)\s*[-_#]?\s*(\d{1,2})\s*$/i) : null;
+    const numRepM = (!parenRepM && !taggedRepM) ? clean.match(/(?:[\s_#-]+(?:rep(?:likat)?\s*)?|_)(\d{1,2})\s*$/i) : null;
+    const attachedRepM = (!parenRepM && !taggedRepM && !numRepM)
+      ? clean.match(/\b(awal|tengah|akhir|atas|bawah|kiri|kanan|depan|belakang|composite|komposit|top|bottom|bot|mid|middle|start|end|core|coat)(\d{1,2})\s*$/i)
+      : null;
+
+    if (parenRepM){
+      const rCand = parseInt(parenRepM[1], 10);
+      const before = clean.slice(0, parenRepM.index).trim();
+      if (rCand >= 1 && rCand <= 12 && before){
+        rep = rCand;
+        clean = before;
+      }
+    } else if (taggedRepM){
+      const rCand = parseInt(taggedRepM[1], 10);
+      const before = clean.slice(0, taggedRepM.index).trim();
+      if (rCand >= 1 && rCand <= 12 && before){
+        rep = rCand;
+        clean = before;
+      }
+    } else if (numRepM){
       const rCand = parseInt(numRepM[1], 10);
-      // Avoid stripping "25" in "Empagliflozin 25" or "16" in "WG 16" unless preceded by point/sample/batch
       const before = clean.slice(0, numRepM.index).trim();
       if (rCand >= 1 && rCand <= 12 && before && !/\b(?:mg|g|ml|mcg|hari|bulan|minggu|jam)$/i.test(before)){
         rep = rCand;
         clean = before;
+      }
+    } else if (attachedRepM){
+      const rCand = parseInt(attachedRepM[2], 10);
+      if (rCand >= 1 && rCand <= 12){
+        rep = rCand;
+        clean = (clean.slice(0, attachedRepM.index) + attachedRepM[1]).trim();
       }
     } else {
       const romanM = clean.match(/[\s_-]+(I|II|III)\s*$/);
@@ -2023,24 +2099,32 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null){
     }
   }
 
-  // Detect Sampling Point: Awal, Tengah, Akhir, Atas, Bawah, Kiri, Kanan, Depan, Belakang, Composite
-  const pointRe = /(?:^|[\s_(-])(awal|tengah|akhir|atas|bawah|kiri|kanan|depan|belakang|composite|komposit)(?:$|[\s_)-])/i;
-  const pm = clean.match(pointRe);
-  let point = pm ? (pm[1].charAt(0).toUpperCase() + pm[1].slice(1).toLowerCase()) : '';
+  // Detect Sampling Point: 2D / compound first, then single-word (+ English synonyms), then unambiguous filename fallback
+  const rowPts = detectAssaySamplingPoints(clean);
+  let point = rowPts.length ? rowPts[0] : '';
+  if (!point){
+    const fnPts = detectAssaySamplingPoints(fnNorm);
+    if (fnPts.length === 1) point = fnPts[0];
+  }
 
-  // Detect Group: Core vs Coat vs Mixing vs Batch/Sample
-  const hasCore = /(?:^|[\s_(-])(?:core|inti(?:\s*tablet)?)(?:$|[\s_)-])/i.test(clean) || /(?:^|[\s_(-])core(?:$|[\s_.-])/i.test(fileName);
-  const hasCoat = /(?:^|[\s_(-])(?:coat(?:ed|ing)?|salut)(?:$|[\s_)-])/i.test(clean) || /(?:^|[\s_(-])coat(?:$|[\s_.-])/i.test(fileName);
-  const hasMix  = /(?:^|[\s_(-])(?:mixing|granul|massa|campuran)(?:$|[\s_)-])/i.test(clean);
+  // Detect Group: row-first + ambiguous combined filename guard
+  const rowHasCore = /\b(?:core|inti(?:\s*tablet)?)\b/i.test(clean);
+  const rowHasCoat = /\b(?:coat(?:ed|ing)?|salut)\b/i.test(clean);
+  const rowHasMix  = /\b(?:mixing|granul|massa|campuran)\b/i.test(clean);
+  const fnHasCore = /\b(?:core|inti(?:\s*tablet)?)\b/i.test(fnNorm);
+  const fnHasCoat = /\b(?:coat(?:ed|ing)?|salut)\b/i.test(fnNorm);
+  const fnOnlyCore = fnHasCore && !fnHasCoat;
+  const fnOnlyCoat = fnHasCoat && !fnHasCore;
 
   let group = '';
-  if (hasCore) group = 'Sampel Core';
-  else if (hasCoat) group = 'Sampel Coat';
-  else if (hasMix) group = 'Sampel Mixing';
+  if (rowHasCore && !rowHasCoat) group = 'Sampel Core';
+  else if (rowHasCoat && !rowHasCore) group = 'Sampel Coat';
+  else if (rowHasMix) group = 'Sampel Mixing';
+  else if (!rowHasCore && !rowHasCoat && fnOnlyCore) group = 'Sampel Core';
+  else if (!rowHasCore && !rowHasCoat && fnOnlyCoat) group = 'Sampel Coat';
   else if (point === 'Awal' || point === 'Akhir') group = 'Sampel Core';
   else if (point === 'Atas' || point === 'Bawah') group = 'Sampel Coat';
   else if (point === 'Tengah'){
-    // Contextual disambiguation: check neighboring samples in the sequence
     if (contextHint === 'coat') group = 'Sampel Coat';
     else if (contextHint === 'core') group = 'Sampel Core';
     else group = 'Sampel Core';
@@ -2048,15 +2132,24 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null){
 
   const batch = extractBatchFromString(clean) || extractBatchFromString(fileName);
 
-  // If no explicit Core/Coat, check if clean has batch/stability condition or generic "Sampel / Kadar / Presisi"
+  // If no explicit Core/Coat, derive clean group name (including non-Core/Coat points like Kiri/Kanan/Komposit/2D)
   if (!group){
     let stripped = clean
       .replace(/^(?:sampel|sample|kadar|assay|uji|presisi)\s*/i, '')
       .replace(/\bkadar\b/ig, '')
       .replace(/\s+/g, ' ')
       .trim();
+    const strippedNoPoint = point
+      ? stripped
+          .replace(new RegExp(`\\b${point.replace(/\s+/g, '\\s+')}\\b`, 'ig'), '')
+          .replace(/\b(?:start|init(?:ial)?|beginning|final|end|top|upper|bot(?:tom)?|lower|mid(?:dle)?|center|left|right|front|back|composite|komposit)\b/ig, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+      : stripped;
     if (stripped && !point){
       group = stripped.length <= 42 ? `Sampel ${stripped}`.replace(/^Sampel\s+Sampel\s+/i, 'Sampel ') : 'Sampel Uji';
+    } else if (point){
+      group = batch ? `Sampel ${batch}` : (strippedNoPoint && strippedNoPoint.length <= 42 ? `Sampel ${strippedNoPoint}`.replace(/^Sampel\s+Sampel\s+/i, 'Sampel ') : 'Sampel Uji');
     } else if (/^(?:sampel|sample|kadar|assay|uji|presisi)\b/i.test(clean) || batch || rep !== null){
       group = batch ? `Sampel ${batch}` : 'Sampel Uji';
     }
@@ -2462,10 +2555,31 @@ function toggleIgnoreFile(fileName, ignore){
 }
 
 function pointOrderRank(ptName){
-  const k = String(ptName || '').trim().toLowerCase();
-  const order = { awal: 1, tengah: 2, akhir: 3, atas: 4, bawah: 6, kiri: 7, kanan: 8, utama: 0 };
-  if (k === 'tengah') return 5; // works cleanly for both Awal-Tengah-Akhir (1,5,9) and Atas-Tengah-Bawah (4,5,6)
-  if (k === 'akhir') return 9;
+  const k = String(ptName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const order = {
+    utama: 0,
+    awal: 1,
+    atas: 4,
+    tengah: 5,
+    bawah: 6,
+    akhir: 9,
+    kiri: 10,
+    kanan: 11,
+    depan: 12,
+    belakang: 13,
+    komposit: 14,
+    composite: 14,
+    'atas kiri': 20,
+    'atas tengah': 21,
+    'atas kanan': 22,
+    'tengah kiri': 23,
+    'tengah tengah 1': 24,
+    'tengah tengah 2': 25,
+    'tengah kanan': 26,
+    'bawah kiri': 27,
+    'bawah tengah': 28,
+    'bawah kanan': 29
+  };
   return order[k] !== undefined ? order[k] : 50;
 }
 
@@ -2668,17 +2782,31 @@ function buildAssayModel(){
     }
   }
 
-  // Contextual sequence scan for "Tengah" (Core vs Coat), isolated per file
+  // Contextual sequence scan for "Tengah" (Core vs Coat), isolated per file + cross-file pass
+  const normFileCtx = fn => String(fn || '').replace(/\.[^.]+$/, '').replace(/[_.-]+/g, ' ');
+  const fileStageHint = fn => {
+    const f = normFileCtx(fn);
+    const hasCoreF = /\b(?:core|inti|awal|akhir)\b/i.test(f);
+    const hasCoatF = /\b(?:coat(?:ed|ing)?|salut|atas|bawah)\b/i.test(f);
+    if (hasCoreF && !hasCoatF) return 'core';
+    if (hasCoatF && !hasCoreF) return 'coat';
+    return null;
+  };
   const contextHints = new Array(allRaw.length).fill(null);
   let lastStage = null, prevFile = '';
   for (let i = 0; i < allRaw.length; i++){
     if (allRaw[i].file !== prevFile){
       prevFile = allRaw[i].file;
-      lastStage = /\b(?:core|inti)\b/i.test(prevFile) ? 'core' : (/\b(?:coat|salut)\b/i.test(prevFile) ? 'coat' : null);
+      lastStage = fileStageHint(prevFile);
     }
     const nm = String(allRaw[i].name || '');
-    if (/\b(?:core|inti|awal|akhir)\b/i.test(nm)) lastStage = 'core';
-    else if (/\b(?:coat|salut|atas|bawah)\b/i.test(nm)) lastStage = 'coat';
+    const isCtrl = /\b(?:bs|bracketing|std|standar|standard|blank|blangko|pelarut|uks|sst)\b/i.test(nm);
+    if (!isCtrl){
+      const rowCore = /\b(?:core|inti|awal|akhir)(?:\d{1,2})?\b/i.test(nm);
+      const rowCoat = /\b(?:coat(?:ed|ing)?|salut|atas|bawah)(?:\d{1,2})?\b/i.test(nm);
+      if (rowCore && !rowCoat) lastStage = 'core';
+      else if (rowCoat && !rowCore) lastStage = 'coat';
+    }
     contextHints[i] = lastStage;
   }
   let nextStage = null; prevFile = '';
@@ -2688,9 +2816,45 @@ function buildAssayModel(){
       nextStage = null;
     }
     const nm = String(allRaw[i].name || '');
-    if (/\b(?:core|inti|awal|akhir)\b/i.test(nm)) nextStage = 'core';
-    else if (/\b(?:coat|salut|atas|bawah)\b/i.test(nm)) nextStage = 'coat';
+    const isCtrl = /\b(?:bs|bracketing|std|standar|standard|blank|blangko|pelarut|uks|sst)\b/i.test(nm);
+    if (!isCtrl){
+      const rowCore = /\b(?:core|inti|awal|akhir)(?:\d{1,2})?\b/i.test(nm);
+      const rowCoat = /\b(?:coat(?:ed|ing)?|salut|atas|bawah)(?:\d{1,2})?\b/i.test(nm);
+      if (rowCore && !rowCoat) nextStage = 'core';
+      else if (rowCoat && !rowCore) nextStage = 'coat';
+    }
     if (!contextHints[i] && nextStage) contextHints[i] = nextStage;
+  }
+  // Pass 3: Cross-file resolution (per batch first, then session global) for separate files like Atas.pdf, Tengah.pdf, Bawah.pdf
+  const evByBatch = new Map();
+  const evGlobal = { core: false, coat: false };
+  for (let i = 0; i < allRaw.length; i++){
+    const nm = String(allRaw[i].name || '');
+    if (/\b(?:bs|bracketing|std|standar|standard|blank|blangko|pelarut|uks|sst)\b/i.test(nm)) continue;
+    const fHint = fileStageHint(allRaw[i].file);
+    const rowCore = /\b(?:core|inti|awal|akhir|start|final|end)(?:\d{1,2})?\b/i.test(nm);
+    const rowCoat = /\b(?:coat(?:ed|ing)?|salut|atas|bawah|top|bot(?:tom)?)(?:\d{1,2})?\b/i.test(nm);
+    const isCoreEv = (rowCore && !rowCoat) || (!rowCore && !rowCoat && fHint === 'core');
+    const isCoatEv = (rowCoat && !rowCore) || (!rowCore && !rowCoat && fHint === 'coat');
+    if (!isCoreEv && !isCoatEv) continue;
+    if (isCoreEv) evGlobal.core = true;
+    if (isCoatEv) evGlobal.coat = true;
+    const bKey = extractBatchFromString(nm) || extractBatchFromString(allRaw[i].file) || '';
+    if (bKey){
+      if (!evByBatch.has(bKey)) evByBatch.set(bKey, { core: false, coat: false });
+      const be = evByBatch.get(bKey);
+      if (isCoreEv) be.core = true;
+      if (isCoatEv) be.coat = true;
+    }
+  }
+  for (let i = 0; i < allRaw.length; i++){
+    if (contextHints[i]) continue;
+    const bKey = extractBatchFromString(allRaw[i].name || '') || extractBatchFromString(allRaw[i].file || '') || '';
+    const be = bKey ? evByBatch.get(bKey) : null;
+    if (be && be.coat && !be.core) contextHints[i] = 'coat';
+    else if (be && be.core && !be.coat) contextHints[i] = 'core';
+    else if (evGlobal.coat && !evGlobal.core) contextHints[i] = 'coat';
+    else if (evGlobal.core && !evGlobal.coat) contextHints[i] = 'core';
   }
 
   // Classify rows first so we know UKS vs non-UKS compounds accurately
@@ -2928,6 +3092,14 @@ function buildAssayModel(){
       }
     }
 
+    const batchesByGroup = new Map();
+    entries.forEach(({ cls }) => {
+      if (cls.type === 'sample' && cls.batch && /^(?:Sampel Core|Sampel Coat|Sampel Mixing)$/.test(cls.group || '')){
+        if (!batchesByGroup.has(cls.group)) batchesByGroup.set(cls.group, new Set());
+        batchesByGroup.get(cls.group).add(cls.batch);
+      }
+    });
+
     entries.forEach(({ inj, cls }) => {
       if (cls.type === 'std' || cls.type === 'bsMid' || cls.type === 'bsEnd'){
         const fg = rawStdByFile[inj.file] || (rawStdByFile[inj.file] = {
@@ -2941,7 +3113,11 @@ function buildAssayModel(){
       }
       if (cls.type === 'sample'){
         if (cls.batch) detectedBatches.add(cls.batch);
-        const gName = cls.group || 'Sampel Uji';
+        const baseGName = cls.group || 'Sampel Uji';
+        const multiBatchSet = batchesByGroup.get(baseGName);
+        const gName = (multiBatchSet && multiBatchSet.size >= 2 && cls.batch)
+          ? `${baseGName} (${cls.batch})`
+          : baseGName;
         let gObj = groupMap.get(gName);
         if (!gObj){
           gObj = {
@@ -2964,7 +3140,7 @@ function buildAssayModel(){
         }
         const nextRep = cls.rep !== null && !ptObj.reps.some(x => x.rep === cls.rep)
           ? cls.rep
-          : (ptObj.reps.length + 1);
+          : (Math.max(0, ...ptObj.reps.map(x => x.rep || 0)) + 1);
         ptObj.reps.push({
           rowKey: inj.rowKey,
           prepKey: `${gObj.id}::${ptObj.id}::rep${nextRep}`,
@@ -11241,8 +11417,8 @@ async function refreshBackendStatus(quiet = false){
     return null;
   } finally {
     S._backendChecking = false;
-    if (S.backendUrl === targetUrl){
-      S._backendCheckedFor = targetUrl;
+    if (S.backendUrl === initialTarget){
+      S._backendCheckedFor = initialTarget;
       renderConnStatus();
       if (S.step === 5) renderSend();
     }

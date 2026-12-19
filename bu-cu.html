@@ -2130,6 +2130,53 @@ function normAssayPrefix(raw){
     .toLowerCase();
 }
 
+function detectAssaySamplingPoints(rawStr){
+  const s = String(rawStr || '').replace(/\.[^.]+$/, '').replace(/[_.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return [];
+  const found = [];
+  const seen = new Set();
+  const push = label => { if (!seen.has(label)) { seen.add(label); found.push(label); } };
+
+  // 1. Check 2D / compound points first and mask matched spans so single-word scan won't double-match
+  let rest = s;
+  const twoDPatterns = [
+    [/\b(?:atas\s*[-_]?\s*kiri|top\s*[-_]?\s*left)\b/ig, 'Atas Kiri'],
+    [/\b(?:atas\s*[-_]?\s*tengah|top\s*[-_]?\s*(?:mid(?:dle)?|center))\b/ig, 'Atas Tengah'],
+    [/\b(?:atas\s*[-_]?\s*kanan|top\s*[-_]?\s*right)\b/ig, 'Atas Kanan'],
+    [/\b(?:tengah\s*[-_]?\s*kiri|mid(?:dle)?\s*[-_]?\s*left)\b/ig, 'Tengah Kiri'],
+    [/\b(?:tengah\s*[-_]?\s*tengah\s*[-_#]?\s*1|center\s*1)\b/ig, 'Tengah Tengah 1'],
+    [/\b(?:tengah\s*[-_]?\s*tengah\s*[-_#]?\s*2|center\s*2)\b/ig, 'Tengah Tengah 2'],
+    [/\b(?:tengah\s*[-_]?\s*kanan|mid(?:dle)?\s*[-_]?\s*right)\b/ig, 'Tengah Kanan'],
+    [/\b(?:bawah\s*[-_]?\s*kiri|bot(?:tom)?\s*[-_]?\s*left)\b/ig, 'Bawah Kiri'],
+    [/\b(?:bawah\s*[-_]?\s*tengah|bot(?:tom)?\s*[-_]?\s*(?:mid(?:dle)?|center))\b/ig, 'Bawah Tengah'],
+    [/\b(?:bawah\s*[-_]?\s*kanan|bot(?:tom)?\s*[-_]?\s*right)\b/ig, 'Bawah Kanan']
+  ];
+  twoDPatterns.forEach(([re, label]) => {
+    if (re.test(rest)) {
+      push(label);
+      rest = rest.replace(re, ' ');
+    }
+  });
+
+  // 2. Single-word sampling points (Indonesian + English synonyms)
+  const singlePatterns = [
+    [/\b(?:awal|start|init(?:ial)?|beginning)\b/i, 'Awal'],
+    [/\b(?:atas|top|upper)\b/i, 'Atas'],
+    [/\b(?:tengah|mid(?:dle)?|center)\b/i, 'Tengah'],
+    [/\b(?:bawah|bot(?:tom)?|lower)\b/i, 'Bawah'],
+    [/\b(?:akhir|final|end)\b/i, 'Akhir'],
+    [/\b(?:kiri|left)\b/i, 'Kiri'],
+    [/\b(?:kanan|right)\b/i, 'Kanan'],
+    [/\b(?:depan|front)\b/i, 'Depan'],
+    [/\b(?:belakang|back)\b/i, 'Belakang'],
+    [/\b(?:composite|komposit)\b/i, 'Komposit']
+  ];
+  singlePatterns.forEach(([re, label]) => {
+    if (re.test(rest)) push(label);
+  });
+  return found;
+}
+
 // Classify injection row into: ignored | uks | std | bsMid | bsEnd | sample | other
 /* [Overridden by module: classifyAssayRow] */
 
@@ -2426,10 +2473,31 @@ function toggleIgnoreFile(fileName, ignore){
 }
 
 function pointOrderRank(ptName){
-  const k = String(ptName || '').trim().toLowerCase();
-  const order = { awal: 1, tengah: 2, akhir: 3, atas: 4, bawah: 6, kiri: 7, kanan: 8, utama: 0 };
-  if (k === 'tengah') return 5; // works cleanly for both Awal-Tengah-Akhir (1,5,9) and Atas-Tengah-Bawah (4,5,6)
-  if (k === 'akhir') return 9;
+  const k = String(ptName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const order = {
+    utama: 0,
+    awal: 1,
+    atas: 4,
+    tengah: 5,
+    bawah: 6,
+    akhir: 9,
+    kiri: 10,
+    kanan: 11,
+    depan: 12,
+    belakang: 13,
+    komposit: 14,
+    composite: 14,
+    'atas kiri': 20,
+    'atas tengah': 21,
+    'atas kanan': 22,
+    'tengah kiri': 23,
+    'tengah tengah 1': 24,
+    'tengah tengah 2': 25,
+    'tengah kanan': 26,
+    'bawah kiri': 27,
+    'bawah tengah': 28,
+    'bawah kanan': 29
+  };
   return order[k] !== undefined ? order[k] : 50;
 }
 
@@ -6196,20 +6264,65 @@ function detectBuPosition(nameStr) {
   return null;
 }
 
+function detectCubuRowType(rawName, fileName = '', fallbackMode = 'BU') {
+  const n = String(rawName || '').trim();
+  const fnNorm = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_.-]+/g, ' ');
+  const rowExplicitBu = /\b(?:bu|blend(?:\s*unif(?:ormity)?)?|mixing|granul|bin\s*blender|hopper)\b/i.test(n);
+  const rowExplicitCu = /\b(?:cu|content\s*unif(?:ormity)?|core|inti|coat(?:ed|ing)?|salut|tablet|kaplet|kapsul)\b/i.test(n) || /\b(?:unit|u)\s*[-_#]?\s*\d{1,2}\b/i.test(n);
+  if (rowExplicitBu && !rowExplicitCu) return 'BU';
+  if (rowExplicitCu && !rowExplicitBu) return 'CU';
+  if (detectBuPosition(n)) return 'BU';
+  const fnBu = /\b(?:bu|blend(?:\s*unif(?:ormity)?)?|mixing|granul)\b/i.test(fnNorm);
+  const fnCu = /\b(?:cu|content\s*unif(?:ormity)?|core|inti|coat(?:ed|ing)?|salut)\b/i.test(fnNorm);
+  if (fnBu && !fnCu) return 'BU';
+  if (fnCu && !fnBu) return 'CU';
+  return fallbackMode === 'CU' ? 'CU' : 'BU';
+}
+
+function getGroupType(g, cubu) {
+  if (g && S.groupTypeOverrides && (S.groupTypeOverrides[g.id] === 'BU' || S.groupTypeOverrides[g.id] === 'CU')) {
+    return S.groupTypeOverrides[g.id];
+  }
+  if (g && (g.groupType === 'BU' || g.groupType === 'CU')) return g.groupType;
+  return (cubu && cubu.mode === 'CU') ? 'CU' : 'BU';
+}
+
+function hasMixedBuCu(groups) {
+  if (!Array.isArray(groups) || groups.length < 2) return false;
+  const types = new Set(groups.map(g => g.groupType || 'BU'));
+  return types.has('BU') && types.has('CU');
+}
+
+function detectCuZone(str) {
+  const s = String(str || '').trim();
+  if (/\b(?:awal|start|init(?:ial)?)\b/i.test(s)) return 'Awal';
+  if (/\b(?:atas|top|upper)\b/i.test(s)) return 'Atas';
+  if (/\b(?:tengah|mid(?:dle)?|center)\b/i.test(s)) return 'Tengah';
+  if (/\b(?:bawah|bot(?:tom)?|lower)\b/i.test(s)) return 'Bawah';
+  if (/\b(?:akhir|final|end)\b/i.test(s)) return 'Akhir';
+  return '';
+}
+
 function classifyAssayRow(rawName, fileName = '', contextHint = null) {
   const n = String(rawName || '').trim();
   const low = n.toLowerCase();
-  const fLow = String(fileName || '').toLowerCase();
+  const fnNorm = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_.-]+/g, ' ');
+  const fLow = fnNorm.toLowerCase();
   const cubu = ensureCubuCfg(S.params || createBlankParams());
-  const mode = cubu.mode || 'BU';
+  const defaultMode = cubu.mode || 'BU';
+  const rowType = detectCubuRowType(n, fileName, defaultMode);
 
   const mapToSample = (ovObj) => {
-    const gName = ovObj.groupName || ovObj.group || (mode === 'BU' ? 'Mixing Awal' : 'Content Uniformity');
+    const gType = (ovObj.groupType === 'BU' || ovObj.groupType === 'CU')
+      ? ovObj.groupType
+      : (/^cu\b|content\s*unif|core|coat|unit/i.test(ovObj.groupName || ovObj.group || '') ? 'CU'
+        : (/^bu\b|mixing|blend|granul/i.test(ovObj.groupName || ovObj.group || '') ? 'BU' : rowType));
+    const gName = ovObj.groupName || ovObj.group || (gType === 'BU' ? 'Mixing Awal' : 'Content Uniformity');
     const ptName = ovObj.pointName || ovObj.point || 'Utama';
-    const pos = mode === 'BU' ? (detectBuPosition(ovObj.posKey || ptName || n) || null) : null;
+    const pos = gType === 'BU' ? (detectBuPosition(ovObj.posKey || ptName || n) || null) : null;
     const rNo = ovObj.repNo || ovObj.rep || (pos ? pos.rank : 1);
     const lbl = ovObj.repLabel || (pos ? pos.key : `Unit ${rNo}`);
-    return { kind: 'sample', groupName: gName, pointName: ptName, posKey: ovObj.posKey || lbl, posMeta: pos, repNo: rNo, repLabel: lbl };
+    return { kind: 'sample', groupType: gType, groupName: gName, pointName: ptName, posKey: ovObj.posKey || lbl, posMeta: pos, repNo: rNo, repLabel: lbl, cuZone: '' };
   };
 
   const ov = (S.sessionAiNameMap && (S.sessionAiNameMap[`${fileName}::${rawName}`] || S.sessionAiNameMap[rawName])) || null;
@@ -6217,8 +6330,8 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null) {
     const t = ov.type || ov.action;
     if (t === 'ignore') return { kind: 'ignore', groupName: '', pointName: '', repNo: 1, repLabel: '' };
     if (t === 'uks') return { kind: 'uks', setName: ov.setName || 'UKS', groupName: '', pointName: '', repNo: 1, repLabel: '' };
-    if (t === 'std') return { kind: 'std', stdName: ov.stdName || 'Standar', groupName: '', pointName: '', repNo: 1, repLabel: '' };
-    if (t === 'bsMid' || t === 'bsEnd') return { kind: t, stdName: ov.stdName || '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
+    if (t === 'std') return { kind: 'std', stdName: ov.stdName || 'Standar', stdScope: ov.stdScope || '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
+    if (t === 'bsMid' || t === 'bsEnd') return { kind: t, stdName: ov.stdName || '', stdScope: ov.stdScope || '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
     if (t === 'sample') return mapToSample(ov);
   }
 
@@ -6228,8 +6341,8 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null) {
     const t = prefOv.action || prefOv.type;
     if (t === 'ignore') return { kind: 'ignore', groupName: '', pointName: '', repNo: 1, repLabel: '' };
     if (t === 'uks') return { kind: 'uks', setName: prefOv.setName || 'UKS', groupName: '', pointName: '', repNo: 1, repLabel: '' };
-    if (t === 'std') return { kind: 'std', stdName: prefOv.stdName || 'Standar', groupName: '', pointName: '', repNo: 1, repLabel: '' };
-    if (t === 'bsMid' || t === 'bsEnd') return { kind: t, stdName: prefOv.stdName || '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
+    if (t === 'std') return { kind: 'std', stdName: prefOv.stdName || 'Standar', stdScope: prefOv.stdScope || '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
+    if (t === 'bsMid' || t === 'bsEnd') return { kind: t, stdName: prefOv.stdName || '', stdScope: prefOv.stdScope || '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
     if (t === 'sample') return mapToSample(prefOv);
   }
 
@@ -6241,41 +6354,57 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null) {
   if (/\b(?:uks|sst|system\s*suit|suitability|kesesuaian|sensitivity|loq)\b/i.test(low)) {
     return { kind: 'uks', setName: /\bsst\b|suitability/i.test(low) ? 'SST' : 'UKS', groupName: '', pointName: '', repNo: 1, repLabel: '' };
   }
-  if (/\b(?:bs\s*(?:mid|tengah)|bracketing\s*(?:mid|tengah)|std\s*(?:mid|tengah)|mid\s*std)\b/i.test(low)) {
-    return { kind: 'bsMid', stdName: '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
+  if (/\b(?:(?:bs|bracketing|std|standar|standard|check\s*std)\s*[-_]?\s*(?:mid|tengah)|mid\s*std)\b/i.test(low)) {
+    return { kind: 'bsMid', stdName: '', stdScope: '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
   }
-  if (/\b(?:bs\s*(?:end|akhir)|bracketing\s*(?:end|akhir)|std\s*(?:end|akhir)|end\s*std|check\s*std)\b/i.test(low)) {
-    return { kind: 'bsEnd', stdName: '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
+  if (/\b(?:(?:bs|bracketing|std|standar|standard)\s*[-_]?\s*(?:end|akhir)|check\s*std|std\s*check|end\s*std)\b/i.test(low)) {
+    return { kind: 'bsEnd', stdName: '', stdScope: '', groupName: '', pointName: '', repNo: 1, repLabel: '' };
   }
+
+  const rowHasExplicitBuWord = /\b(?:bu|blend(?:\s*unif(?:ormity)?)?|mixing|granul)\b/i.test(low);
+  const rowHasExplicitCuWord = /\b(?:cu|content\s*unif(?:ormity)?|core|inti|coat(?:ed|ing)?|salut)\b/i.test(low);
+  const fnHasExplicitBu = /\b(?:bu|blend(?:\s*unif(?:ormity)?)?|mixing|granul)\b/i.test(fLow);
+  const fnHasExplicitCu = /\b(?:cu|content\s*unif(?:ormity)?|core|inti|coat(?:ed|ing)?|salut)\b/i.test(fLow);
+  const stdScope = (rowHasExplicitBuWord && !rowHasExplicitCuWord) ? 'BU'
+    : ((rowHasExplicitCuWord && !rowHasExplicitBuWord) ? 'CU'
+      : ((fnHasExplicitBu && !fnHasExplicitCu) ? 'BU'
+        : ((fnHasExplicitCu && !fnHasExplicitBu) ? 'CU' : '')));
 
   const explicitStdWord = /\b(?:std|standard|standar|baku|cal|kalibrasi|kurva|level|lvl|stock|ws|rs)\b/i.test(low);
-  const explicitSampleWord = /\b(?:samp(?:el|le)|mixing|atas|tengah|bawah|dead\s*spot|core|coat|unit\s*\d+)\b/i.test(low);
+  const explicitSampleWord = /\b(?:samp(?:el|le)|mixing|atas|tengah|bawah|dead\s*spot|core|coat|unit\s*\d+|bu|cu)\b/i.test(low);
   const isStdRow = explicitStdWord
     ? !/\b(?:samp(?:el|le)|mixing|atas|bawah|dead\s*spot)\b/i.test(low)
-    : (/\b(?:std|standar|standard|cal|kurva)\b/i.test(fLow) && !explicitSampleWord && !/\b(?:cu\s*\d+|u\d+)\b/i.test(low));
+    : (/\b(?:std|standar|standard|cal|kurva)\b/i.test(fLow) && !explicitSampleWord && !/\b(?:cu\s*\d+|bu\s*\d+|u\d+)\b/i.test(low));
   if (isStdRow) {
     const compTag = contextHint?.compound || '';
-    const stdNm = compTag ? `Standar ${compTag}` : `Standar ${mode}`;
-    return { kind: 'std', stdName: stdNm, groupName: '', pointName: '', repNo: 1, repLabel: '' };
+    const scopeLabel = stdScope || defaultMode;
+    const stdNm = compTag ? `Standar ${compTag}` : `Standar ${scopeLabel}`;
+    return { kind: 'std', stdName: stdNm, stdScope, groupName: '', pointName: '', repNo: 1, repLabel: '' };
   }
 
-  if (mode === 'BU') {
+  const bNo = extractBatchFromString(n) || extractBatchFromString(fileName);
+
+  if (rowType === 'BU') {
+    const rowAkhir = /\b(?:akhir|final|end\s*mix)\b/i.test(n);
+    const rowAwal = /\b(?:awal|init(?:ial)?|start\s*mix)\b/i.test(n);
+    const fnAkhir = /\b(?:mixing\s*akhir|akhir|final)\b/i.test(fLow);
+    const fnAwal = /\b(?:mixing\s*awal|awal|init(?:ial)?)\b/i.test(fLow);
     let groupName = 'Mixing Awal';
-    if (/\b(?:akhir|final|end\s*mix)\b/i.test(n) || /\b(?:mixing\s*akhir)\b/i.test(fLow)) {
-      groupName = 'Mixing Akhir';
-    } else if (/\b(?:awal|init(?:ial)?|start\s*mix)\b/i.test(n) || /\b(?:mixing\s*awal)\b/i.test(fLow)) {
-      groupName = 'Mixing Awal';
-    } else {
-      const bNo = extractBatchFromString(n) || extractBatchFromString(fileName);
-      if (bNo) groupName = `Mixing ${bNo}`;
-    }
+    if (rowAkhir && !rowAwal) groupName = 'Mixing Akhir';
+    else if (rowAwal && !rowAkhir) groupName = 'Mixing Awal';
+    else if (!rowAwal && !rowAkhir && fnAkhir && !fnAwal) groupName = 'Mixing Akhir';
+    else if (!rowAwal && !rowAkhir && fnAwal && !fnAkhir) groupName = 'Mixing Awal';
+    else if (bNo) groupName = `BU ${bNo}`;
 
     const pos = detectBuPosition(n);
     let repNo = pos ? pos.rank : 1;
     let repLabel = pos ? pos.key : n;
     let posMeta = pos;
     if (!pos) {
-      const mNum = n.match(/(?:^|[\s_\-#])(\d{1,2})\b/);
+      const cleanedNoStage = n.replace(/\b(?:awal|akhir|final|mixing|init(?:ial)?|rep(?:likat)?\s*\d+)\b/ig, ' ').replace(/\s+/g, ' ').trim();
+      const trailM = cleanedNoStage.match(/(?:^|[\s_\-#])(\d{1,2})(?:\s*(?:rep\d*|r\d*))?$/i);
+      const midM = !trailM ? cleanedNoStage.match(/(?:^|[\s_\-#])(\d{1,2})(?=\s|$)(?!\s*(?:mg|g|ml|mcg|%|jam|mnt|min))/i) : null;
+      const mNum = trailM || midM;
       if (mNum) {
         const idx = parseInt(mNum[1], 10);
         if (idx >= 1 && idx <= BU_POSITIONS.length) {
@@ -6285,20 +6414,25 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null) {
         }
       }
     }
-    return { kind: 'sample', groupName, pointName: 'Utama', posKey: repLabel, posMeta, repNo, repLabel };
+    return { kind: 'sample', groupType: 'BU', groupName, pointName: 'Utama', posKey: repLabel, posMeta, repNo, repLabel, batch: bNo };
   }
 
-  // CU Mode: Core vs Coat vs Content Uniformity + Unit Index 1..30
+  // CU Mode: Core vs Coat vs CU <Batch> vs Content Uniformity + Unit Index 1..30
+  const rowCore = /\b(?:core|inti)\b/i.test(n);
+  const rowCoat = /\b(?:coat(?:ed|ing)?|salut)\b/i.test(n);
+  const fnCore = /\b(?:core|inti)\b/i.test(fLow);
+  const fnCoat = /\b(?:coat(?:ed|ing)?|salut)\b/i.test(fLow);
   let groupName = 'Content Uniformity';
-  if (/\b(?:core|inti)\b/i.test(n) || /\b(?:core|inti)\b/i.test(fLow)) groupName = 'Sampel Core';
-  else if (/\b(?:coat|salut)\b/i.test(n) || /\b(?:coat|salut)\b/i.test(fLow)) groupName = 'Sampel Coat';
-  else {
-    const bNo = extractBatchFromString(n) || extractBatchFromString(fileName);
-    if (bNo) groupName = `Batch ${bNo}`;
-  }
+  if (rowCore && !rowCoat) groupName = 'Sampel Core';
+  else if (rowCoat && !rowCore) groupName = 'Sampel Coat';
+  else if (!rowCore && !rowCoat && fnCore && !fnCoat) groupName = 'Sampel Core';
+  else if (!rowCore && !rowCoat && fnCoat && !fnCore) groupName = 'Sampel Coat';
+  else if (bNo) groupName = `CU ${bNo}`;
+
+  const cuZone = detectCuZone(n);
 
   let repNo = 0;
-  const uM = n.match(/\b(?:unit|cu|u|tab(?:let)?|kap(?:let|sul)?|samp(?:el|le)?)\s*[-_#]?\s*(\d{1,2})\b/i)
+  const uM = n.match(/\b(?:unit|cu|u|tab(?:let)?|kap(?:let|sul)?|samp(?:el|le)?|awal|tengah|akhir|atas|bawah)\s*[-_#]?\s*(\d{1,2})\b/i)
     || n.match(/\((\d{1,2})\)/)
     || n.match(/(?:^|[\s_\-#])(\d{1,2})(?:\s*(?:rep\d*|r\d*))?$/i);
   if (uM) {
@@ -6306,7 +6440,7 @@ function classifyAssayRow(rawName, fileName = '', contextHint = null) {
     if (cand >= 1 && cand <= 30) repNo = cand;
   }
   if (!repNo) repNo = 1;
-  return { kind: 'sample', groupName, pointName: 'Utama', repNo, repLabel: `Unit ${repNo}` };
+  return { kind: 'sample', groupType: 'CU', groupName, pointName: 'Utama', repNo, repLabel: `Unit ${repNo}`, cuZone, batch: bNo };
 }
 
 function buildAssayModel() {
@@ -6419,7 +6553,8 @@ function buildAssayModel() {
 
   function assemblePartition(rowsList, stdFallbackLabel = `Standar ${cubu.mode}`, contextHint = null) {
     const uksMap = new Map();
-    const stdMap = new Map();
+    const rawStdByFile = new Map();
+    const classifiedSamples = [];
     const groupMap = new Map();
     const unassigned = [];
 
@@ -6442,7 +6577,6 @@ function buildAssayModel() {
     });
 
     if (Array.isArray(S.manualStdRows) && S.manualStdRows.length) {
-      const sName = stdFallbackLabel;
       const msRows = S.manualStdRows.map((mr, mi) => {
         const rk = mr.rowKey || `manual_std_${mi}`;
         const ed = (S.rowEdits && S.rowEdits[rk]) || {};
@@ -6456,7 +6590,7 @@ function buildAssayModel() {
           plates: ed.plates !== undefined ? toNum(ed.plates) : toNum(mr.plates)
         };
       });
-      stdMap.set(sName, { id: `std_${sName.replace(/[^A-Za-z0-9]+/g, '_')}`, name: sName, file: 'Manual', sourceFiles: [], stdRows: msRows, bsMidRows: [], bsEndRows: [] });
+      rawStdByFile.set('Manual', { file: 'Manual', stdName: stdFallbackLabel, stdScope: '', sourceFiles: ['Manual'], stdRows: msRows, bsMidRows: [], bsEndRows: [] });
     }
 
     rowsList.forEach(r => {
@@ -6471,57 +6605,162 @@ function buildAssayModel() {
         return;
       }
       if (cls.kind === 'std' || cls.kind === 'bsMid' || cls.kind === 'bsEnd') {
-        const sName = cls.stdName || stdFallbackLabel;
-        if (!stdMap.has(sName)) {
-          stdMap.set(sName, { id: `std_${sName.replace(/[^A-Za-z0-9]+/g, '_')}`, name: sName, file: r.file, sourceFiles: [], stdRows: [], bsMidRows: [], bsEndRows: [] });
+        const fKey = r.file || 'Manual';
+        if (!rawStdByFile.has(fKey)) {
+          rawStdByFile.set(fKey, {
+            file: fKey,
+            stdName: cls.stdName || stdFallbackLabel,
+            stdScope: cls.stdScope || '',
+            sourceFiles: r.file ? [r.file] : [],
+            stdRows: [], bsMidRows: [], bsEndRows: []
+          });
         }
-        const st = stdMap.get(sName);
-        if (r.file && !st.sourceFiles.includes(r.file)) st.sourceFiles.push(r.file);
-        if (cls.kind === 'bsMid' && !(S.omittedBracketing && S.omittedBracketing[`${st.id}|mid`])) st.bsMidRows.push(r);
-        else if (cls.kind === 'bsEnd' && !(S.omittedBracketing && S.omittedBracketing[`${st.id}|end`])) st.bsEndRows.push(r);
-        else if (cls.kind === 'std') st.stdRows.push(r);
+        const fg = rawStdByFile.get(fKey);
+        if (cls.stdScope && !fg.stdScope) fg.stdScope = cls.stdScope;
+        if (cls.kind === 'std') fg.stdRows.push(r);
+        else if (cls.kind === 'bsMid') fg.bsMidRows.push(r);
+        else fg.bsEndRows.push(r);
         return;
       }
       if (cls.kind === 'sample') {
-        const gKey = cls.groupName || (cubu.mode === 'BU' ? 'Mixing Awal' : 'Content Uniformity');
-        if (!groupMap.has(gKey)) {
-          const gid = `grp_${gKey.replace(/[^A-Za-z0-9]+/g, '_')}`;
-          groupMap.set(gKey, { id: gid, name: gKey, origName: gKey, stdId: '', pointsMap: new Map(), file: r.file, sourceFiles: [], isManual: false });
-        }
-        const g = groupMap.get(gKey);
-        if (r.file && !g.sourceFiles.includes(r.file)) g.sourceFiles.push(r.file);
-        const ptKey = cls.pointName || 'Utama';
-        if (!g.pointsMap.has(ptKey)) {
-          g.pointsMap.set(ptKey, { id: `${g.id}::${ptKey}`, name: ptKey, reps: [] });
-        }
-        const edPos = (S.rowEdits && S.rowEdits[r.rowKey]) || {};
-        const ovPos = edPos.posKey ? (detectBuPosition(edPos.posKey) || null) : null;
-        g.pointsMap.get(ptKey).reps.push({
-          ...r,
-          repNo: edPos.repNo || ovPos?.rank || cls.repNo || 1,
-          repLabel: edPos.posKey || cls.repLabel || `Unit ${cls.repNo || 1}`,
-          posKey: edPos.posKey || cls.posKey || cls.repLabel || `Pos ${cls.repNo || 1}`,
-          posMeta: ovPos || cls.posMeta || null
-        });
+        classifiedSamples.push({ r, cls });
         return;
       }
       unassigned.push(r);
     });
 
-    (S.customGroups || []).forEach(cg => {
-      const gKey = cg.name || (cubu.mode === 'BU' ? 'Mixing Awal' : 'Content Uniformity');
-      const gId = cg.id || `grp_${gKey.replace(/[^A-Za-z0-9]+/g, '_')}`;
-      if (!groupMap.has(gKey)) {
-        groupMap.set(gKey, { id: gId, name: gKey, origName: gKey, stdId: '', pointsMap: new Map(), file: 'Manual', sourceFiles: [], isManual: true });
+    // Multi-file standard assembly (separate per BU/CU file when distinct scopes or >=3 std rows each)
+    let anchorStds = [];
+    const orphanStds = [];
+    for (const fg of rawStdByFile.values()) {
+      if (fg.stdRows.length > 0) anchorStds.push(fg);
+      else orphanStds.push(fg);
+    }
+    const distinctScopes = new Set(anchorStds.map(a => a.stdScope).filter(Boolean));
+    const hasBothBuCuStd = distinctScopes.has('BU') && distinctScopes.has('CU');
+    if (anchorStds.length > 1 && !hasBothBuCuStd && anchorStds.every(a => a.stdRows.length <= 2)) {
+      const base = anchorStds[0];
+      for (let k = 1; k < anchorStds.length; k++) {
+        const extra = anchorStds[k];
+        base.stdRows.push(...extra.stdRows);
+        base.bsMidRows.push(...extra.bsMidRows);
+        base.bsEndRows.push(...extra.bsEndRows);
+        (extra.sourceFiles || []).forEach(fn => { if (fn && !base.sourceFiles.includes(fn)) base.sourceFiles.push(fn); });
       }
-      const g = groupMap.get(gKey);
+      anchorStds = [base];
+    }
+    if (!anchorStds.length && orphanStds.length) anchorStds.push(orphanStds.shift());
+    orphanStds.forEach(orp => {
+      const target = (orp.stdScope && anchorStds.find(a => a.stdScope === orp.stdScope)) || anchorStds[0];
+      if (target) {
+        target.bsMidRows.push(...orp.bsMidRows);
+        target.bsEndRows.push(...orp.bsEndRows);
+        (orp.sourceFiles || []).forEach(fn => { if (fn && !target.sourceFiles.includes(fn)) target.sourceFiles.push(fn); });
+      }
+    });
+    const stdSets = anchorStds.map((a, idx) => {
+      const compSlug = contextHint?.compound ? `${String(contextHint.compound).replace(/[^A-Za-z0-9]+/g, '_').slice(0, 18)}_` : '';
+      const baseNm = a.stdScope ? `Standar ${a.stdScope}` : (a.stdName || stdFallbackLabel);
+      const dispName = anchorStds.length > 1 ? `${baseNm} (${a.file})` : (a.stdName || baseNm);
+      const stdId = `std_${compSlug}${idx + 1}_${(a.stdScope || 'gen')}_${String(a.file || idx).replace(/[^A-Za-z0-9]+/g, '_').slice(0, 24)}`;
+      const omitMid = Boolean(S.omittedBracketing && S.omittedBracketing[`${stdId}|mid`]);
+      const omitEnd = Boolean(S.omittedBracketing && S.omittedBracketing[`${stdId}|end`]);
+      return {
+        id: stdId,
+        name: dispName,
+        stdScope: a.stdScope || '',
+        file: a.sourceFiles.length ? a.sourceFiles.join(' + ') : a.file,
+        sourceFiles: [...a.sourceFiles],
+        stdRows: a.stdRows,
+        bsMidRows: omitMid ? [] : a.bsMidRows,
+        bsEndRows: omitEnd ? [] : a.bsEndRows
+      };
+    });
+
+    // Check if any CU group has >=2 distinct zones with overlapping unit numbers (e.g., Awal 1..10 & Akhir 1..10)
+    const cuZoneByGroup = new Map();
+    classifiedSamples.forEach(({ cls }) => {
+      if (cls.groupType !== 'CU' || !cls.cuZone) return;
+      const gKeyRaw = `CU::${cls.groupName || 'Content Uniformity'}`;
+      if (!cuZoneByGroup.has(gKeyRaw)) cuZoneByGroup.set(gKeyRaw, new Map());
+      const zm = cuZoneByGroup.get(gKeyRaw);
+      if (!zm.has(cls.cuZone)) zm.set(cls.cuZone, new Set());
+      zm.get(cls.cuZone).add(cls.repNo || 1);
+    });
+    const splitCuGroups = new Set();
+    for (const [gk, zm] of cuZoneByGroup.entries()) {
+      if (zm.size < 2) continue;
+      const seenUnits = new Set();
+      let overlap = false;
+      for (const uSet of zm.values()) {
+        for (const u of uSet) {
+          if (seenUnits.has(u)) { overlap = true; break; }
+          seenUnits.add(u);
+        }
+        if (overlap) break;
+      }
+      if (overlap) splitCuGroups.add(gk);
+    }
+
+    // Check multi-batch separation inside generic BU/CU stage names
+    const batchesByBuStage = new Map();
+    classifiedSamples.forEach(({ cls }) => {
+      if (cls.batch && /^(?:Mixing Awal|Mixing Akhir|Sampel Core|Sampel Coat)$/.test(cls.groupName || '')) {
+        const k = `${cls.groupType}::${cls.groupName}`;
+        if (!batchesByBuStage.has(k)) batchesByBuStage.set(k, new Set());
+        batchesByBuStage.get(k).add(cls.batch);
+      }
+    });
+
+    classifiedSamples.forEach(({ r, cls }) => {
+      const gType = cls.groupType === 'CU' ? 'CU' : 'BU';
+      let gName = cls.groupName || (gType === 'BU' ? 'Mixing Awal' : 'Content Uniformity');
+      const rawKey = `${gType}::${gName}`;
+      const batchSet = batchesByBuStage.get(rawKey);
+      if (batchSet && batchSet.size >= 2 && cls.batch) {
+        gName = `${gName} (${cls.batch})`;
+      }
+      if (gType === 'CU' && splitCuGroups.has(rawKey) && cls.cuZone) {
+        gName = `${gName} — ${cls.cuZone}`;
+      }
+      const gMapKey = `${gType}::${gName}`;
+      if (!groupMap.has(gMapKey)) {
+        const gid = `grp_${gType.toLowerCase()}_${gName.replace(/[^A-Za-z0-9]+/g, '_')}`;
+        groupMap.set(gMapKey, { id: gid, name: gName, origName: gName, groupType: gType, stdId: '', pointsMap: new Map(), file: r.file, sourceFiles: [], isManual: false });
+      }
+      const g = groupMap.get(gMapKey);
+      if (r.file && !g.sourceFiles.includes(r.file)) g.sourceFiles.push(r.file);
+      const ptKey = cls.pointName || 'Utama';
+      if (!g.pointsMap.has(ptKey)) {
+        g.pointsMap.set(ptKey, { id: `${g.id}::${ptKey}`, name: ptKey, reps: [] });
+      }
+      const edPos = (S.rowEdits && S.rowEdits[r.rowKey]) || {};
+      const ovPos = edPos.posKey ? (detectBuPosition(edPos.posKey) || null) : null;
+      g.pointsMap.get(ptKey).reps.push({
+        ...r,
+        repNo: edPos.repNo || ovPos?.rank || cls.repNo || 1,
+        repLabel: edPos.posKey || cls.repLabel || `Unit ${cls.repNo || 1}`,
+        posKey: edPos.posKey || cls.posKey || cls.repLabel || `Pos ${cls.repNo || 1}`,
+        posMeta: ovPos || cls.posMeta || null
+      });
+    });
+
+    (S.customGroups || []).forEach(cg => {
+      const gType = (cg.groupType === 'BU' || cg.groupType === 'CU') ? cg.groupType : detectCubuRowType(cg.name || '', '', cubu.mode || 'BU');
+      const gKey = cg.name || (gType === 'BU' ? 'Mixing Awal' : 'Content Uniformity');
+      const gMapKey = `${gType}::${gKey}`;
+      const gId = cg.id || `grp_${gType.toLowerCase()}_${gKey.replace(/[^A-Za-z0-9]+/g, '_')}`;
+      if (!groupMap.has(gMapKey)) {
+        groupMap.set(gMapKey, { id: gId, name: gKey, origName: gKey, groupType: gType, stdId: '', pointsMap: new Map(), file: 'Manual', sourceFiles: [], isManual: true });
+      }
+      const g = groupMap.get(gMapKey);
       g.isManual = true;
       (cg.points || []).forEach(cp => {
         const ptKey = cp.name || 'Utama';
         if (!g.pointsMap.has(ptKey)) g.pointsMap.set(ptKey, { id: cp.id || `${g.id}::${ptKey}`, name: ptKey, reps: [] });
         const pt = g.pointsMap.get(ptKey);
         if (!pt.reps.length) {
-          const isBu = cubu.mode === 'BU';
+          const isBu = gType === 'BU';
           if (Array.isArray(cp.reps) && cp.reps.length) {
             cp.reps.forEach((mr, i) => {
               const rk = mr.rowKey || `manual::${g.id}::${ptKey}::${i + 1}`;
@@ -6563,15 +6802,53 @@ function buildAssayModel() {
       });
     });
 
-    const stdSets = [...stdMap.values()];
     const firstStdId = stdSets[0] ? stdSets[0].id : '';
+    const buCuSortRank = (g) => {
+      const tRank = g.groupType === 'BU' ? 0 : 100;
+      const nm = String(g.name || '').toLowerCase();
+      if (g.groupType === 'BU') return tRank + (/awal/.test(nm) ? 1 : (/akhir|final/.test(nm) ? 2 : 5));
+      return tRank + (/core|inti/.test(nm) ? 1 : (/coat|salut/.test(nm) ? 2 : 5));
+    };
+
     const groups = [...groupMap.values()].map(g => {
+      const effType = getGroupType(g, cubu);
       const ovName = (S.groupNameOverrides && S.groupNameOverrides[g.id]) ? S.groupNameOverrides[g.id] : g.name;
-      const chosenStd = (S.groupStdMap && S.groupStdMap[g.id] && stdSets.find(s => s.id === S.groupStdMap[g.id]))
-        ? S.groupStdMap[g.id] : firstStdId;
+      // Auto-link std: manual override -> same source file -> matching BU/CU scope -> firstStdId
+      let chosenStd = firstStdId;
+      if (S.groupStdMap && S.groupStdMap[g.id] && stdSets.find(s => s.id === S.groupStdMap[g.id])) {
+        chosenStd = S.groupStdMap[g.id];
+      } else if (stdSets.length > 1) {
+        const sameFileStd = stdSets.find(s => (s.sourceFiles || []).some(fn => (g.sourceFiles || []).includes(fn)));
+        const sameScopeStd = stdSets.find(s => s.stdScope === effType);
+        chosenStd = (sameFileStd || sameScopeStd || stdSets[0]).id;
+      }
+
       const points = [...g.pointsMap.values()];
-      points.forEach(pt => pt.reps.sort((a, b) => (a.repNo || 0) - (b.repNo || 0)));
-      return { id: g.id, name: ovName, origName: g.origName, file: g.file, sourceFiles: g.sourceFiles || [], stdId: chosenStd, points, isManual: g.isManual };
+      points.forEach(pt => {
+        pt.reps.sort((a, b) => (a.repNo || 0) - (b.repNo || 0));
+        if (effType !== g.groupType) {
+          pt.reps.forEach((rp, idx) => {
+            const edPos = (S.rowEdits && S.rowEdits[rp.rowKey]) || {};
+            if (effType === 'BU') {
+              const pm = (edPos.posKey && detectBuPosition(edPos.posKey)) || detectBuPosition(rp.name) || BU_POSITIONS[idx] || BU_POSITIONS[BU_POSITIONS.length - 1];
+              rp.posMeta = pm;
+              rp.posKey = edPos.posKey || (pm ? pm.key : `Pos ${idx + 1}`);
+              rp.repLabel = rp.posKey;
+              rp.repNo = edPos.repNo || (pm ? pm.rank : idx + 1);
+            } else {
+              const uNo = rp.repNo || (idx + 1);
+              rp.posMeta = null;
+              rp.repLabel = `Unit ${uNo}`;
+              rp.posKey = `Unit ${uNo}`;
+            }
+          });
+        }
+      });
+      return { id: g.id, name: ovName, origName: g.origName, groupType: effType, file: g.file, sourceFiles: g.sourceFiles || [], stdId: chosenStd, points, isManual: g.isManual };
+    }).sort((a, b) => {
+      const ra = buCuSortRank(a), rb = buCuSortRank(b);
+      if (ra !== rb) return ra - rb;
+      return String(a.name).localeCompare(String(b.name));
     });
     return { uksSets: [...uksMap.values()], stdSets, groups, unassigned };
   }
@@ -6646,11 +6923,15 @@ function buildAssayModel() {
     }
   }
 
+  const hasBu = mainPart.groups.some(g => g.groupType === 'BU');
+  const hasCu = mainPart.groups.some(g => g.groupType === 'CU');
+  const isMixed = hasBu && hasCu;
+
   return {
     uksSets: mainPart.uksSets, stdSets: mainPart.stdSets, groups: mainPart.groups, sharedGroups: mainPart.groups,
     unassigned: mainPart.unassigned, isFdc, analyteModels, analyteNames,
     detectedCompounds, sumCompounds: sumCmps, effectivePeakMode, isActive, sumActive, isCompoundName,
-    calibSuggestion, conflicts: []
+    calibSuggestion, conflicts: [], hasBu, hasCu, isMixedBuCu: isMixed
   };
 }
 
@@ -6877,15 +7158,20 @@ function computeVierordtResults(model, p, uksStatsMap) {
     const compMissing = [...missingParams];
     if (!isFinite(L) || L <= 0) compMissing.push(`[${sub.name || (idx === 0 ? 'X' : 'Y')}] Klaim Label L`);
     if (!isFinite(du) || du <= 0) compMissing.push('Pengenceran Sampel Du');
-    if (cubu.mode === 'BU' && (!isFinite(avgWt) || avgWt <= 0)) compMissing.push('Avg. Wt Teoritis (mg)');
+    const hasAnyBuGrp = (model.groups || []).length
+      ? (model.groups || []).some(g => (g.groupType || cubu.mode) === 'BU')
+      : (cubu.mode === 'BU');
+    if (hasAnyBuGrp && (!isFinite(avgWt) || avgWt <= 0)) compMissing.push('Avg. Wt Teoritis (mg)');
 
     const groupResults = (model.groups || []).map(g => {
+      const gType = g.groupType || cubu.mode || 'BU';
+      const gIsBu = gType === 'BU';
       const unitCells = [];
       (g.points || []).forEach(pt => {
         pt.reps.forEach((r, ri) => {
           const A1 = (toNum(r.area) - bl1) / bLen, A2 = (toNum(r.area2) - bl2) / bLen;
           let pctKadar = NaN, wu = NaN, gross = NaN, tare = NaN, calcConc = NaN;
-          if (cubu.mode === 'BU') {
+          if (gIsBu) {
             const vw = getBuVialObj(r.rowKey);
             gross = toNum(vw.gross); tare = toNum(vw.tare);
             wu = cubu.buWeighMode === 'vial_tare' ? ((isFinite(gross) && isFinite(tare) && gross > tare) ? (gross - tare) : toNum(S.repWeights[r.rowKey])) : (isFinite(toNum(vw.wu)) ? toNum(vw.wu) : toNum(S.repWeights[r.rowKey]));
@@ -6901,7 +7187,7 @@ function computeVierordtResults(model, p, uksStatsMap) {
           }
           if (isFinite(calcConc) && isFinite(du) && du > 0 && isFinite(L) && L > 0) {
             const mrM = v.absSource === 'manual_a1pct' ? pot.mrFactor : 1;
-            if (cubu.mode === 'BU') {
+            if (gIsBu) {
               if (isFinite(wu) && wu > 0 && isFinite(avgWt) && avgWt > 0) {
                 pctKadar = (calcConc * du / wu) * (avgWt / L) * mrM * 100;
               }
@@ -6913,10 +7199,10 @@ function computeVierordtResults(model, p, uksStatsMap) {
         });
       });
       const vals = fin(unitCells.map(c => c.pctKadar));
-      const avRes = cubu.mode === 'CU' ? computeUsp905Av(vals, { T: toNum(cubu.cuTargetT) || 100, L1: toNum(cubu.cuL1) || 15, L2: toNum(cubu.cuL2) || 25 }) : null;
-      const buRes = cubu.mode === 'BU' ? evaluateBuAcceptance(vals, cubu.buCrit) : null;
+      const avRes = !gIsBu ? computeUsp905Av(vals, { T: toNum(cubu.cuTargetT) || 100, L1: toNum(cubu.cuL1) || 15, L2: toNum(cubu.cuL2) || 25 }) : null;
+      const buRes = gIsBu ? evaluateBuAcceptance(vals, cubu.buCrit) : null;
       return {
-        group: g, stdSt: null, groupMeta: getEffectiveGroupMeta(g), unitCells,
+        group: g, groupType: gType, stdSt: null, groupMeta: getEffectiveGroupMeta(g), unitCells,
         pointResults: [{ point: { id: `${g.id}::Utama`, name: 'Utama' }, repResults: unitCells }],
         avRes, buRes, du, avgWt, L
       };
@@ -6926,8 +7212,9 @@ function computeVierordtResults(model, p, uksStatsMap) {
     const criteriaRows = [];
     const compTag = sub.name || `Komponen ${idx + 1}`;
     groupResults.forEach(gr => {
+      const gIsBu = gr.groupType === 'BU';
       const gLabel = groupResults.length > 1 ? ` (${gr.group.name})` : '';
-      if (cubu.mode === 'BU' && gr.buRes) {
+      if (gIsBu && gr.buRes) {
         gr.buRes.checks.forEach((ck, ci) => {
           criteriaRows.push({
             component: ci === 0 ? `${compTag} · BU${gLabel}` : '',
@@ -6949,9 +7236,13 @@ function computeVierordtResults(model, p, uksStatsMap) {
     });
     const anyFailV = criteriaRows.some(c => c.pass === false);
     const anyNullV = !criteriaRows.length || criteriaRows.some(c => c.pass === null);
+    const gHasBu = groupResults.some(gr => gr.groupType === 'BU');
+    const gHasCu = groupResults.some(gr => gr.groupType === 'CU');
     return {
       analyteName: compTag, profile: { ...sub, labelClaim: L }, quantMode: 'vierordt',
-      cubuMode: cubu.mode, cuMethod: cubu.cuMethod, pot, stdStatsMap: {}, uksStatsMap, groupResults,
+      cubuMode: firstG ? firstG.groupType : cubu.mode, cuMethod: cubu.cuMethod,
+      hasBu: gHasBu, hasCu: gHasCu, isMixedBuCu: gHasBu && gHasCu,
+      pot, stdStatsMap: {}, uksStatsMap, groupResults,
       avRes: firstG?.avRes || null, buRes: firstG?.buRes || null, criteriaRows,
       missingParams: [...new Set(compMissing)],
       overallStatus: anyFailV ? 'fail' : (anyNullV ? 'incomplete' : 'pass'),
@@ -6979,7 +7270,9 @@ function computeVierordtResults(model, p, uksStatsMap) {
 
 function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quantMode, useIs, isCompoundName, sumActive }) {
   const cubu = ensureCubuCfg(p);
-  if (cubu.mode === 'CU' && cubu.cuMethod === 'wv') return solveWvStandalone(p, cubu);
+  if (cubu.mode === 'CU' && cubu.cuMethod === 'wv' && !(part.groups || []).some(g => g.groupType === 'BU')) {
+    return solveWvStandalone(p, cubu);
+  }
 
   const srcObj = profile || p;
   const pot = computeEffectivePotency(srcObj);
@@ -7013,12 +7306,21 @@ function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quan
   const L1 = toNum((profile && profile.cuL1) || cubu.cuL1) || 15.0;
   const L2 = toNum((profile && profile.cuL2) || cubu.cuL2) || 25.0;
 
+  const hasAnyBuGrp = (part.groups || []).length
+    ? (part.groups || []).some(g => (g.groupType || cubu.mode) === 'BU')
+    : (cubu.mode === 'BU');
+  const hasAnyCuGrp = (part.groups || []).length
+    ? (part.groups || []).some(g => (g.groupType || cubu.mode) === 'CU')
+    : (cubu.mode === 'CU');
+
   if (!isFinite(L_global) || L_global <= 0) missingParams.push('Klaim Label L (mg)');
   if (!duDefaultParsed.valid || duDefaultParsed.value <= 0) missingParams.push('Pengenceran Sampel Du');
-  if (cubu.mode === 'BU' && (!isFinite(avgWtGlobal) || avgWtGlobal <= 0)) missingParams.push('Avg. Wt Teoritis (mg)');
+  if (hasAnyBuGrp && (!isFinite(avgWtGlobal) || avgWtGlobal <= 0)) missingParams.push('Avg. Wt Teoritis (mg)');
 
   const groupResults = [];
   (part.groups || []).forEach(g => {
+    const gType = g.groupType || cubu.mode || 'BU';
+    const gIsBu = gType === 'BU';
     const stdSet = (part.stdSets || []).find(s => s.id === g.stdId) || part.stdSets[0];
     const stdSt = stdSet ? stdStatsMap[stdSet.id] : null;
     const gMeta = getEffectiveGroupMeta(g);
@@ -7044,7 +7346,7 @@ function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quan
         let calcConc = NaN;
         let wu = NaN, gross = NaN, tare = NaN;
 
-        if (cubu.mode === 'BU') {
+        if (gIsBu) {
           const vw = getBuVialObj(r.rowKey);
           gross = toNum(vw.gross);
           tare = toNum(vw.tare);
@@ -7089,10 +7391,10 @@ function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quan
     });
 
     const vals = fin(unitCells.map(c => c.pctKadar));
-    const avRes = cubu.mode === 'CU' ? computeUsp905Av(vals, { T, L1, L2 }) : null;
-    const buRes = cubu.mode === 'BU' ? evaluateBuAcceptance(vals, cubu.buCrit) : null;
+    const avRes = !gIsBu ? computeUsp905Av(vals, { T, L1, L2 }) : null;
+    const buRes = gIsBu ? evaluateBuAcceptance(vals, cubu.buCrit) : null;
     groupResults.push({
-      group: g, stdSt, groupMeta: gMeta, unitCells,
+      group: g, groupType: gType, stdSt, groupMeta: gMeta, unitCells,
       pointResults: [{ point: { id: `${g.id}::Utama`, name: 'Utama' }, repResults: unitCells }],
       avRes, buRes, du: grDu, avgWt: grAvgWt, L: grL
     });
@@ -7105,9 +7407,10 @@ function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quan
   const criteriaRows = [...(baseEval.criteriaRows || [])];
 
   groupResults.forEach(gr => {
+    const gIsBu = gr.groupType === 'BU';
     const gLabel = groupResults.length > 1 ? ` (${gr.group.name})` : '';
     const prefix = profile ? `${profile.name} · ` : '';
-    if (cubu.mode === 'BU' && gr.buRes) {
+    if (gIsBu && gr.buRes) {
       gr.buRes.checks.forEach((ck, ci) => {
         criteriaRows.push({
           component: ci === 0 ? `${prefix}BU${gLabel}` : '',
@@ -7140,7 +7443,8 @@ function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quan
   return {
     analyteName: profile ? profile.name : (p.stdName || cubu.mode),
     profile: profile || p,
-    cubuMode: cubu.mode, cuMethod: cubu.cuMethod,
+    cubuMode: primary ? primary.groupType : cubu.mode, cuMethod: cubu.cuMethod,
+    hasBu: hasAnyBuGrp, hasCu: hasAnyCuGrp, isMixedBuCu: hasAnyBuGrp && hasAnyCuGrp,
     quantMode, useIs, sumActive, isCompoundName,
     pot, stdStatsMap, uksStatsMap, calibResult: calibRes,
     groupResults,
@@ -7160,7 +7464,7 @@ function computeAssayResults() {
   const uksStatsMap = {};
   (model.uksSets || []).forEach(u => { uksStatsMap[u.id] = computeUksStats(u); });
 
-  if (cubu.mode === 'CU' && cubu.cuMethod === 'wv') {
+  if (cubu.mode === 'CU' && cubu.cuMethod === 'wv' && !(model.groups || []).some(g => g.groupType === 'BU')) {
     const wvRes = solveWvStandalone(p, cubu);
     return { ...wvRes, analyteResults: [wvRes], isFdc: false, uksStatsMap };
   }
@@ -7234,7 +7538,7 @@ function renderScenarioBarStep1() {
             h('button', { type: 'button', class: cubu.cuMethod === 'wv' ? 'on' : '', onclick: () => { cubu.cuMethod = 'wv'; rebuild(); } }, 'Weight Variation (WV)')
           ),
           cubu.cuMethod === 'wv' ? h('button', { type: 'button', class: 'btn primary small', onclick: () => go(3) }, 'Isi Bobot WV Langsung →') : null
-        ) : h('span', { class: 'small muted' }, 'Otomatis memetakan 10 posisi Bin Blender (Mixing Awal & Akhir)')
+        ) : h('span', { class: 'small muted' }, 'File/baris BU dan CU yang diunggah bersamaan otomatis dipisahkan menjadi kelompok BU & CU tersendiri.')
       ),
       cubu.cuMethod !== 'wv' ? h('div', { style: 'width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap' },
         h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
@@ -7528,15 +7832,22 @@ function renderCheck() {
     checks.push({ lvl: 'err', msg: `Belum ada kelompok ${isBu ? 'Mixing BU' : 'Unit CU'} yang terpetakan.` });
   } else {
     viewGroups.forEach(g => {
+      const gIsBu = (g.groupType || cubu.mode) === 'BU';
       const reps = (g.points || []).flatMap(pt => pt.reps);
       const filled = reps.filter(r => isFinite(toNum(r.area))).length;
       const lvl = filled === reps.length && reps.length > 0 ? 'ok' : (filled > 0 ? 'warn' : 'err');
-      checks.push({ lvl, msg: `${g.name}: ${filled}/${reps.length} ${isBu ? 'posisi mixer' : 'unit'} terisi` });
+      checks.push({ lvl, msg: `[${gIsBu ? 'BU' : 'CU'}] ${g.name}: ${filled}/${reps.length} ${gIsBu ? 'posisi mixer' : 'unit'} terisi` });
     });
   }
   if (model.unassigned.length) {
     checks.push({ lvl: 'warn', msg: `${model.unassigned.length} baris injeksi belum terpetakan (periksa kotak paling bawah atau klik Kamus & AI).` });
   }
+
+  const buGrpCnt = viewGroups.filter(g => (g.groupType || cubu.mode) === 'BU').length;
+  const cuGrpCnt = viewGroups.filter(g => (g.groupType || cubu.mode) === 'CU').length;
+  const grpSummaryBadge = (buGrpCnt > 0 && cuGrpCnt > 0)
+    ? `${viewStdSets.length} Standar · ${buGrpCnt} BU · ${cuGrpCnt} CU`
+    : `${viewStdSets.length} Standar · ${viewGroups.length} Kelompok`;
 
   box.append(
     h('div', { class: 'cubu-mode-banner' },
@@ -7545,7 +7856,7 @@ function renderCheck() {
           h('button', { type: 'button', class: isBu ? 'on' : '', onclick: () => { cubu.mode = 'BU'; cubu.cuMethod = 'cu_assay'; rebuild(); } }, 'Blend Uniformity (BU)'),
           h('button', { type: 'button', class: !isBu ? 'on' : '', onclick: () => { cubu.mode = 'CU'; cubu.cuMethod = 'cu_assay'; rebuild(); } }, 'Content Uniformity (CU)')
         ),
-        h('span', { class: 'badge info small' }, `${viewStdSets.length} Standar · ${viewGroups.length} Kelompok`)
+        h('span', { class: 'badge ' + (buGrpCnt && cuGrpCnt ? 'ok' : 'info') + ' small' }, grpSummaryBadge)
       ),
       h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
         h('button', { type: 'button', class: 'btn small', onclick: () => openEmptyStructureModal() }, '+ Kerangka Kosong'),
@@ -7831,23 +8142,39 @@ function renderCheck() {
     ));
   });
 
-  // Kartu Kelompok Sampel (*MIXING AWAL, *MIXING AKHIR, *SAMPEL CORE, *SAMPEL COAT)
+  // Kartu Kelompok Sampel (*MIXING AWAL, *MIXING AKHIR, *BU ..., *CU ..., *SAMPEL CORE, *SAMPEL COAT)
   (viewGroups || []).forEach(g => {
+    const gType = g.groupType || cubu.mode || 'BU';
+    const gIsBu = gType === 'BU';
     const reps = (g.points || []).flatMap(pt => pt.reps);
     const isAwalOrCore = /awal|core|inti/i.test(g.name);
     const isAkhirOrCoat = /akhir|final|coat|salut/i.test(g.name);
-    const grpCard = h('div', { class: 'assay-group-card' + (isAwalOrCore ? ' is-core' : (isAkhirOrCoat ? ' is-coat' : '')) });
+    const grpCard = h('div', { class: 'assay-group-card' + (isAwalOrCore ? ' is-core' : (isAkhirOrCoat ? ' is-coat' : (gIsBu ? ' is-core' : ' is-coat'))) });
 
     const stdSel = viewStdSets.length > 1 ? h('select', {
       style: 'width:auto;padding:4px 8px;font-size:12px',
       onchange: e => { S.groupStdMap = S.groupStdMap || {}; S.groupStdMap[g.id] = e.target.value; rebuild(); }
     }, viewStdSets.map(st => h('option', { value: st.id, selected: g.stdId === st.id }, `Acuan: ${st.name}`))) : null;
 
+    const typeToggle = h('div', { class: 'cubu-seg', style: 'transform:scale(0.92);transform-origin:left center' },
+      h('button', {
+        type: 'button', class: gIsBu ? 'on' : '',
+        title: 'Ubah tipe kelompok ini ke Blend Uniformity (BU)',
+        onclick: () => { if (!gIsBu) { S.groupTypeOverrides = S.groupTypeOverrides || {}; S.groupTypeOverrides[g.id] = 'BU'; rebuild(); } }
+      }, 'BU'),
+      h('button', {
+        type: 'button', class: !gIsBu ? 'on' : '',
+        title: 'Ubah tipe kelompok ini ke Content Uniformity (CU)',
+        onclick: () => { if (gIsBu) { S.groupTypeOverrides = S.groupTypeOverrides || {}; S.groupTypeOverrides[g.id] = 'CU'; rebuild(); } }
+      }, 'CU')
+    );
+
     grpCard.append(h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
-      h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+      h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;align-items:center' },
+        h('span', { class: 'badge ' + (gIsBu ? 'test' : 'ref') }, gType),
         h('span', { class: 'badge ' + (isAwalOrCore ? 'test' : (isAkhirOrCoat ? 'ref' : 'info')) }, `*${g.name.toUpperCase()}`),
         h('input', {
-          type: 'text', value: g.name, style: 'width:210px;font-weight:700;padding:4px 8px;font-size:13px',
+          type: 'text', value: g.name, style: 'width:200px;font-weight:700;padding:4px 8px;font-size:13px',
           onchange: e => {
             const v = e.target.value.trim(); if (!v) return;
             if (g.isManual) { const cg = (S.customGroups || []).find(x => x.id === g.id); if (cg) cg.name = v; }
@@ -7855,8 +8182,9 @@ function renderCheck() {
             rebuild();
           }
         }),
+        typeToggle,
         stdSel,
-        h('span', { class: 'small muted' }, `${reps.length} ${isBu ? 'posisi' : 'unit'}`),
+        h('span', { class: 'small muted' }, `${reps.length} ${gIsBu ? 'posisi' : 'unit'}`),
         ...pdfBtnsFor(g.sourceFiles)
       ),
       h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
@@ -7865,15 +8193,15 @@ function renderCheck() {
           type: 'button', class: 'btn small',
           onclick: () => {
             const nextNo = reps.length + 1;
-            const posM = isBu ? (BU_POSITIONS[nextNo - 1] || BU_POSITIONS[BU_POSITIONS.length - 1]) : null;
-            const nm = isBu ? `${g.origName} ${posM ? posM.key : nextNo}` : `${g.origName} Unit ${nextNo}`;
+            const posM = gIsBu ? (BU_POSITIONS[nextNo - 1] || BU_POSITIONS[BU_POSITIONS.length - 1]) : null;
+            const nm = gIsBu ? `${g.origName} ${posM ? posM.key : nextNo}` : `${g.origName} Unit ${nextNo}`;
             let mf = S.files.find(x => x && x.name === 'Input Manual');
             if (!mf) { mf = { id: 'manual_f', kind: 'text', name: 'Input Manual', rows: [], meta: {} }; S.files.push(mf); }
-            S.sessionAiNameMap[`Input Manual::${nm}`] = { type: 'sample', groupName: g.origName, pointName: 'Utama', posKey: posM ? posM.key : undefined, repNo: nextNo };
+            S.sessionAiNameMap[`Input Manual::${nm}`] = { type: 'sample', groupType: gType, groupName: g.origName, pointName: 'Utama', posKey: posM ? posM.key : undefined, repNo: nextNo };
             mf.rows.push({ name: nm, rt: NaN, area: NaN });
             rebuild();
           }
-        }, isBu ? '+ Posisi' : '+ Unit'),
+        }, gIsBu ? '+ Posisi' : '+ Unit'),
         g.isManual ? h('button', {
           type: 'button', class: 'btn small danger-outline',
           onclick: async () => {
@@ -7888,7 +8216,7 @@ function renderCheck() {
     grpCard.append(h('div', { class: 'tblwrap', style: 'margin:0' },
       h('table', { class: 'tbl tbl-compact' },
         h('thead', null, h('tr', null,
-          h('th', { class: isBu ? 'lft' : 'ctr' }, isBu ? 'Posisi Mixer' : 'Unit'),
+          h('th', { class: gIsBu ? 'lft' : 'ctr' }, gIsBu ? 'Posisi Mixer' : 'Unit'),
           h('th', { class: 'lft' }, 'Nama di Instrumen'),
           !isVierordt ? h('th', null, 'RT (mnt)') : null,
           h('th', null, isVierordt ? `Abs λ1 (${vCfg.lambda1 || '243'})` : (isSum ? 'Total Area' : 'Area Sampel')),
@@ -7899,7 +8227,7 @@ function renderCheck() {
           h('th', { class: 'ctr' }, 'Aksi')
         )),
         h('tbody', null, reps.map((r, ri) => {
-          const posCell = isBu ? h('td', { class: 'lft' },
+          const posCell = gIsBu ? h('td', { class: 'lft' },
             h('select', {
               style: 'width:155px;padding:4px 7px;font-size:12px;font-weight:600',
               onchange: e => {
@@ -8425,8 +8753,8 @@ async function resetAllParams() {
 function openPasteWeightsModal() {
   const root = $('#resModalRoot');
   const cubu = ensureCubuCfg(S.params);
-  const isBu = cubu.mode === 'BU';
-  const isWv = cubu.mode === 'CU' && cubu.cuMethod === 'wv';
+  const isBu = (S.model?.groups || []).some(g => (g.groupType || cubu.mode) === 'BU') || (!(S.model?.groups || []).length && cubu.mode === 'BU');
+  const isWv = cubu.mode === 'CU' && cubu.cuMethod === 'wv' && !(S.model?.groups || []).some(g => g.groupType === 'BU');
   const ta = h('textarea', {
     style: 'min-height:150px;font-family:monospace',
     placeholder: isWv
@@ -8445,7 +8773,7 @@ function openPasteWeightsModal() {
       ),
       h('div', { class: 'udt-modal-body' }, ta),
       h('div', { class: 'udt-modal-foot' },
-        h('span', { class: 'small muted' }, isWv ? `${cubu.wvWeights.length} slot unit` : 'Diterapkan sesuai urutan posisi'),
+        h('span', { class: 'small muted' }, isWv ? `${cubu.wvWeights.length} slot unit` : 'Diterapkan ke kelompok BU sesuai urutan posisi'),
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn', onclick: () => closeFn(backdrop) }, 'Batal'),
           h('button', { type: 'button', class: 'btn primary', onclick: () => {
@@ -8458,7 +8786,7 @@ function openPasteWeightsModal() {
                 else { cubu.wvWeights[i].net = cols[0]; }
               });
             } else if (isBu) {
-              const allReps = (S.model?.groups || []).flatMap(g => g.points.flatMap(pt => pt.reps));
+              const allReps = (S.model?.groups || []).filter(g => (g.groupType || cubu.mode) === 'BU').flatMap(g => g.points.flatMap(pt => pt.reps));
               lines.forEach((ln, i) => {
                 if (!allReps[i]) return;
                 const vw = getBuVialObj(allReps[i].rowKey);
@@ -8488,6 +8816,9 @@ function renderParams() {
   const isWv = !isBu && cubu.cuMethod === 'wv';
   if (!S.model && !isWv) S.model = buildAssayModel();
   const model = S.model || { uksSets: [], stdSets: [], groups: [], detectedCompounds: [], isFdc: false, isActive: false };
+  const hasAnyBu = !isWv && ((model.groups || []).length ? (model.groups || []).some(g => (g.groupType || cubu.mode) === 'BU') : isBu);
+  const hasAnyCu = !isWv && ((model.groups || []).length ? (model.groups || []).some(g => (g.groupType || cubu.mode) === 'CU') : !isBu);
+  const isMixed = hasAnyBu && hasAnyCu;
 
   const isVierordt = !isWv && p.quantMode === 'vierordt';
   const isCalib = !isWv && p.quantMode === 'calib_linear';
@@ -8510,7 +8841,9 @@ function renderParams() {
   const chip3 = h('button', { type: 'button', class: 'p3-focus-chip', onclick: () => scrollToSec('p3Sec3') });
   const sstCntNow = (!isWv && !isVierordt) ? ensureSstRules(p).length : 0;
   const chip4 = h('button', { type: 'button', class: 'p3-focus-chip', onclick: () => scrollToSec('p3Sec4') },
-    isBu ? `4. SD≤${cubu.buCrit.sdMax || '3.0'}% · ${sstCntNow} SST` : `4. AV≤${cubu.cuL1 || '15.0'} (T ${cubu.cuTargetT || '100.0'}%)`);
+    isMixed
+      ? `4. SD≤${cubu.buCrit.sdMax || '3.0'}% · AV≤${cubu.cuL1 || '15.0'} · ${sstCntNow} SST`
+      : (hasAnyBu ? `4. SD≤${cubu.buCrit.sdMax || '3.0'}% · ${sstCntNow} SST` : `4. AV≤${cubu.cuL1 || '15.0'} (T ${cubu.cuTargetT || '100.0'}%)`));
   const jumpSlot = h('div');
   const idBadgeEl = h('span', { class: 'badge small' });
   const calcBadgeEl = h('span', { class: 'badge small' });
@@ -8530,17 +8863,17 @@ function renderParams() {
     } else if (isVierordt) {
       const v = p.vierordt || createDefaultVierordtConfig();
       const lOk = isFinite(toNum(v.stdX.labelClaim)) && toNum(v.stdX.labelClaim) > 0 && isFinite(toNum(v.stdY.labelClaim)) && toNum(v.stdY.labelClaim) > 0;
-      const buOk = !isBu || (isFinite(toNum(cubu.buAvgWt)) && toNum(cubu.buAvgWt) > 0);
+      const buOk = !hasAnyBu || (isFinite(toNum(cubu.buAvgWt)) && toNum(cubu.buAvgWt) > 0);
       const vrChk = computeVierordtResults(model, p, {});
       calcReady = Boolean(lOk && duDefOk && buOk && vrChk.vierordtMatrix?.matrixValid);
     } else if (quantMode === 'calib_linear') {
       const cr = computeLinearRegression(activeCalibCfg, viewStdSets[0] || null, computeEffectivePotency(tgt), { useIs: model.isActive });
       const lOk = isFinite(toNum(tgt.labelClaim || p.labelClaim)) && toNum(tgt.labelClaim || p.labelClaim) > 0;
-      const buOk = !isBu || (isFinite(toNum(tgt.avgWt || cubu.buAvgWt)) && toNum(tgt.avgWt || cubu.buAvgWt) > 0);
+      const buOk = !hasAnyBu || (isFinite(toNum(tgt.avgWt || cubu.buAvgWt)) && toNum(tgt.avgWt || cubu.buAvgWt) > 0);
       calcReady = Boolean(cr.valid && lOk && duDefOk && buOk);
     } else {
       const lOk = isFinite(toNum(tgt.labelClaim || p.labelClaim)) && toNum(tgt.labelClaim || p.labelClaim) > 0;
-      const buOk = !isBu || (isFinite(toNum(tgt.avgWt || cubu.buAvgWt)) && toNum(tgt.avgWt || cubu.buAvgWt) > 0);
+      const buOk = !hasAnyBu || (isFinite(toNum(tgt.avgWt || cubu.buAvgWt)) && toNum(tgt.avgWt || cubu.buAvgWt) > 0);
       const stdAllOk = viewStdSets.length > 0 && viewStdSets.every(s => {
         const sp = getStdParamObj(s.id);
         const wsV = toNum((sp.ws !== undefined && String(sp.ws).trim() !== '') ? sp.ws : tgt.ws);
@@ -8556,14 +8889,14 @@ function renderParams() {
         const w = cubu.wvUseTare ? (toNum(rw.gross) - toNum(rw.tare)) : toNum(rw.net);
         if (!isFinite(w) || w <= 0) missingWt++;
       });
-    } else if (isBu) {
-      (model.groups || []).forEach(g => g.points.forEach(pt => pt.reps.forEach(r => {
+    } else if (hasAnyBu) {
+      (model.groups || []).filter(g => (g.groupType || cubu.mode) === 'BU').forEach(g => g.points.forEach(pt => pt.reps.forEach(r => {
         const vw = getBuVialObj(r.rowKey);
         const wu = cubu.buWeighMode === 'vial_tare' ? (toNum(vw.gross) - toNum(vw.tare)) : toNum(vw.wu);
         if (!isFinite(wu) || wu <= 0) missingWt++;
       })));
     }
-    const wtReady = isBu ? ((model.groups || []).length > 0 && missingWt === 0) : (isWv ? missingWt === 0 : (model.groups || []).length > 0);
+    const wtReady = hasAnyBu ? ((model.groups || []).length > 0 && missingWt === 0) : (isWv ? missingWt === 0 : (model.groups || []).length > 0);
     const domMiss = box.querySelectorAll ? box.querySelectorAll('input.miss').length : 0;
     return { idReady, calcReady, wtReady, missingWt, missTotal: domMiss };
   };
@@ -8575,9 +8908,10 @@ function renderParams() {
     chip2.className = 'p3-focus-chip ' + (st.calcReady ? 'is-ok' : 'is-warn');
     chip2.textContent = st.calcReady ? (isWv ? '✓ 2. Assay & Tahap' : '✓ 2. Parameter & Std') : (isWv ? '2. Assay & Tahap' : '2. Parameter & Std');
     chip3.className = 'p3-focus-chip ' + (st.wtReady ? 'is-ok' : 'is-warn');
-    chip3.textContent = isBu
-      ? (st.wtReady ? '✓ 3. Timbang BU' : `3. Timbang BU (${st.missingWt})`)
-      : (isWv ? (st.wtReady ? '✓ 3. Bobot WV' : `3. Bobot WV (${st.missingWt})`) : '✓ 3. Unit CU');
+    chip3.textContent = isMixed
+      ? (st.wtReady ? '✓ 3. BU & CU' : `3. Timbang BU (${st.missingWt})`)
+      : (hasAnyBu ? (st.wtReady ? '✓ 3. Timbang BU' : `3. Timbang BU (${st.missingWt})`)
+        : (isWv ? (st.wtReady ? '✓ 3. Bobot WV' : `3. Bobot WV (${st.missingWt})`) : '✓ 3. Unit CU'));
 
     idBadgeEl.className = 'badge small ' + (st.idReady ? 'ok' : 'warn');
     idBadgeEl.textContent = st.idReady ? '✓ Lengkap' : 'Lengkapi Nama / P%';
@@ -8985,16 +9319,20 @@ function renderParams() {
             h('button', { type: 'button', class: !isBu ? 'on' : '', onclick: () => { if (isBu) { cubu.mode = 'CU'; rebuild(); } } }, 'Content Uniformity (CU)')
           )
         ),
-        h('div', { style: 'grid-column:1 / -1' },
-          h('div', { style: 'font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:2px' }, isBu ? 'Mode Penimbangan Sampel BU' : 'Metode Pengujian CU'),
-          isBu ? h('div', { class: 'p3-mode-seg' },
+        hasAnyBu ? h('div', { style: 'grid-column:1 / -1' },
+          h('div', { style: 'font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:2px' }, 'Mode Penimbangan Sampel BU'),
+          h('div', { class: 'p3-mode-seg' },
             h('button', { type: 'button', class: cubu.buWeighMode === 'vial_tare' ? 'on' : '', onclick: () => { cubu.buWeighMode = 'vial_tare'; renderParams(); } }, 'W(vial+isi) − W(vial kosong)'),
             h('button', { type: 'button', class: cubu.buWeighMode === 'direct_wu' ? 'on' : '', onclick: () => { cubu.buWeighMode = 'direct_wu'; renderParams(); } }, 'Input Langsung Wu (mg)')
-          ) : h('div', { class: 'p3-mode-seg' },
+          )
+        ) : null,
+        hasAnyCu || isWv ? h('div', { style: 'grid-column:1 / -1' },
+          h('div', { style: 'font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:2px' }, 'Metode Pengujian CU'),
+          h('div', { class: 'p3-mode-seg' },
             h('button', { type: 'button', class: !isWv ? 'on' : '', onclick: () => { if (isWv) { cubu.cuMethod = 'cu_assay'; rebuild(); } } }, 'CU Instrumen (10/30 Unit)'),
             h('button', { type: 'button', class: isWv ? 'on' : '', onclick: () => { if (!isWv) { cubu.cuMethod = 'wv'; rebuild(); } } }, 'Weight Variation (WV)')
           )
-        ),
+        ) : null,
         !isWv ? h('div', { style: 'grid-column:1 / -1' },
           h('div', { style: 'font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:2px' }, 'Metode Kuantifikasi Instrumen'),
           h('div', { class: 'p3-mode-seg' },
@@ -9028,7 +9366,7 @@ function renderParams() {
           numeric: true, required: true, placeholder: 'Misal: 500',
           onUpdate: v => { if (isFdc && activeAn && activeIdx === 0) p.labelClaim = v; }
         }) : null,
-        (!isWv && isBu) ? makeBoundInput(isFdc && activeAn ? activeAn : cubu, isFdc && activeAn ? 'avgWt' : 'buAvgWt', 'Avg. Wt Teoritis (mg)', {
+        (!isWv && hasAnyBu) ? makeBoundInput(isFdc && activeAn ? activeAn : cubu, isFdc && activeAn ? 'avgWt' : 'buAvgWt', 'Avg. Wt Teoritis BU (mg)', {
           numeric: true, required: true, placeholder: 'Bobot 1 unit/dosis',
           onUpdate: v => { if (isFdc && activeAn && activeIdx === 0) cubu.buAvgWt = v; }
         }) : null,
@@ -9042,18 +9380,22 @@ function renderParams() {
   // ==================== KARTU 3: PENIMBANGAN / BOBOT (BU / WV / CU UNIT UTUH) ====================
   const formulaNote3 = isWv
     ? 'x_i (%) = (w_i / W̄) × Assay A (%)'
-    : (isBu ? '%Kadar = (Au / As) × (Ws / Wu) × (Du / Ds) × (Avg.Wt / L) × P_eff' : '%Kadar Unit = (Au / As) × (Ws / Ds) × (Du / L) × P_eff');
+    : (isMixed
+      ? 'BU: (Au/As)*(Ws/Wu)*(Du/Ds)*(Avg.Wt/L)*P_eff  |  CU: (Au/As)*(Ws/Ds)*(Du/L)*P_eff'
+      : (hasAnyBu ? '%Kadar = (Au / As) × (Ws / Wu) × (Du / Ds) × (Avg.Wt / L) × P_eff' : '%Kadar Unit = (Au / As) × (Ws / Ds) × (Du / L) × P_eff'));
 
   const card3 = h('div', { id: 'p3Sec3', class: 'card review-card is-sample p3-compact-form' },
     h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
       h('div', { class: 'mhead-title' },
         h('span', { class: 'sec-chip smp' }, '3'),
-        h('h2', { style: 'margin:0' }, isWv ? `Bobot Satuan Unit WV (${cubu.wvWeights.length} unit)` : (isBu ? 'Penimbangan Posisi Mixer (Vial Tare / Wu)' : 'Unit Sampel Content Uniformity (Tanpa Wu)')),
+        h('h2', { style: 'margin:0' }, isWv ? `Bobot Satuan Unit WV (${cubu.wvWeights.length} unit)`
+          : (isMixed ? 'Penimbangan BU & Unit Sampel CU'
+            : (hasAnyBu ? 'Penimbangan Posisi Mixer (Vial Tare / Wu)' : 'Unit Sampel Content Uniformity (Tanpa Wu)'))),
         (isFdc || isVierordt) ? h('span', { class: 'badge ok small' }, 'Pemakaian Sampel Bersama') : null
       ),
       h('div', { class: 'mhead-meta' },
         h('span', { class: 'badge small info', title: formulaNote3, style: 'cursor:help' }, '? Rumus'),
-        (isWv || (isBu && (model.groups || []).length)) ? h('button', { type: 'button', class: 'btn small', onclick: () => openPasteWeightsModal() }, 'Tempel dari Excel') : null
+        (isWv || (hasAnyBu && (model.groups || []).length)) ? h('button', { type: 'button', class: 'btn small', onclick: () => openPasteWeightsModal() }, 'Tempel dari Excel') : null
       )
     )
   );
@@ -9096,113 +9438,115 @@ function renderParams() {
     ));
   } else if (!(model.groups || []).length) {
     card3.append(h('div', { class: 'banner warn', style: 'margin:0' }, 'Belum ada Kelompok Sampel di Langkah 2.'));
-  } else if (isBu) {
-    (model.groups || []).forEach(g => {
-      const reps = (g.points || []).flatMap(pt => pt.reps);
-      const isAwal = /awal/i.test(g.name);
-      const isAkhir = /akhir|final/i.test(g.name);
-      card3.append(h('div', { class: 'assay-group-card' + (isAwal ? ' is-core' : (isAkhir ? ' is-coat' : '')) },
-        h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
-          h('div', { class: 'row', style: 'gap:6px' },
-            h('span', { class: 'badge ' + (isAwal ? 'test' : (isAkhir ? 'ref' : 'info')) }, `*${g.name.toUpperCase()}`),
-            h('span', { class: 'small muted' }, `${reps.length} posisi mixer`)
-          ),
-          reps.length > 1 ? h('button', {
-            type: 'button', class: 'link small',
-            onclick: () => {
-              const firstVw = getBuVialObj(reps[0].rowKey);
-              if (cubu.buWeighMode === 'vial_tare') {
-                if (!firstVw.gross && !firstVw.tare) return;
-                reps.slice(1).forEach(r => { const v = getBuVialObj(r.rowKey); v.gross = firstVw.gross; v.tare = firstVw.tare; });
-              } else {
-                if (!firstVw.wu) return;
-                reps.slice(1).forEach(r => { const v = getBuVialObj(r.rowKey); v.wu = firstVw.wu; });
-              }
-              renderParams();
-            }
-          }, 'Samakan dari Posisi 1') : null
-        ),
-        h('div', { class: 'tblwrap', style: 'margin:0' },
-          h('table', { class: 'tbl tbl-compact' },
-            h('thead', null, h('tr', null,
-              h('th', { class: 'lft' }, 'Posisi Mixer'),
-              h('th', { class: 'lft' }, 'Nama Injeksi'),
-              !isVierordt ? h('th', null, 'Area') : null,
-              cubu.buWeighMode === 'vial_tare' ? h('th', null, h('span', null, 'W vial+isi (mg)', h('span', { class: 'p3-req-star' }, '*'))) : null,
-              cubu.buWeighMode === 'vial_tare' ? h('th', null, h('span', null, 'W vial kosong (mg)', h('span', { class: 'p3-req-star' }, '*'))) : null,
-              h('th', cubu.buWeighMode === 'vial_tare' ? { class: 'ctr' } : null, cubu.buWeighMode === 'vial_tare' ? 'Wu (mg)' : h('span', null, 'Wu (mg)', h('span', { class: 'p3-req-star' }, '*')))
-            )),
-            h('tbody', null, reps.map(r => {
-              const vw = getBuVialObj(r.rowKey);
-              const calcBuWu = () => { const gv = toNum(vw.gross), tv = toNum(vw.tare); return (isFinite(gv) && isFinite(tv) && gv > tv) ? fmt(gv - tv, 2) : '–'; };
-              const wuEl = cubu.buWeighMode === 'vial_tare' ? h('b', null, calcBuWu()) : null;
-              const gMiss = cubu.buWeighMode === 'vial_tare' && (!isFinite(toNum(vw.gross)) || toNum(vw.gross) <= 0);
-              const tMiss = cubu.buWeighMode === 'vial_tare' && (!isFinite(toNum(vw.tare)) || toNum(vw.tare) <= 0);
-              const wMiss = cubu.buWeighMode !== 'vial_tare' && (!isFinite(toNum(vw.wu)) || toNum(vw.wu) <= 0);
-              return h('tr', null,
-                h('td', { class: 'lft', style: 'font-weight:700' }, r.posKey || r.name),
-                h('td', { class: 'lft small muted' }, r.name),
-                !isVierordt ? h('td', null, isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '–') : null,
-                cubu.buWeighMode === 'vial_tare' ? h('td', null, h('input', {
-                  type: 'text', inputmode: 'decimal', class: 'num' + (gMiss ? ' miss' : ''), style: 'width:130px', placeholder: 'mg',
-                  value: vw.gross || '',
-                  oninput: e => { vw.gross = e.target.value; const v = toNum(e.target.value); e.target.classList.toggle('miss', !isFinite(v) || v <= 0); if (wuEl) wuEl.textContent = calcBuWu(); updateFocusBar(); }
-                })) : null,
-                cubu.buWeighMode === 'vial_tare' ? h('td', null, h('input', {
-                  type: 'text', inputmode: 'decimal', class: 'num' + (tMiss ? ' miss' : ''), style: 'width:130px', placeholder: 'mg',
-                  value: vw.tare || '',
-                  oninput: e => { vw.tare = e.target.value; const v = toNum(e.target.value); e.target.classList.toggle('miss', !isFinite(v) || v <= 0); if (wuEl) wuEl.textContent = calcBuWu(); updateFocusBar(); }
-                })) : null,
-                cubu.buWeighMode === 'vial_tare' ? h('td', { class: 'ctr' }, wuEl) : h('td', null, h('input', {
-                  type: 'text', inputmode: 'decimal', class: 'num' + (wMiss ? ' miss' : ''), style: 'width:140px', placeholder: 'Wu (mg)',
-                  value: vw.wu || '',
-                  oninput: e => { vw.wu = e.target.value; S.repWeights[r.rowKey] = e.target.value; const v = toNum(e.target.value); e.target.classList.toggle('miss', !isFinite(v) || v <= 0); updateFocusBar(); }
-                }))
-              );
-            }))
-          )
-        )
-      ));
-    });
   } else {
-    // Mode CU Instrumen: Ringkasan bersih per kelompok unit (tidak membutuhkan Wu individu)
     (model.groups || []).forEach(g => {
+      const gType = g.groupType || cubu.mode || 'BU';
+      const gIsBu = gType === 'BU';
       const reps = (g.points || []).flatMap(pt => pt.reps);
-      const isCore = /core|inti/i.test(g.name);
-      const isCoat = /coat|salut/i.test(g.name);
-      const ptId = (g.points && g.points[0]) ? g.points[0].id : `${g.id}::Utama`;
-      const pp = getPointParamObj(ptId);
-      const effDu = (pp.du && String(pp.du).trim()) ? pp.du : (p.defaultDu || '–');
-      const gStore = (S.groupMeta && S.groupMeta[g.id]) || (S.groupMeta[g.id] = {});
-      const grpEl = h('div', { class: 'assay-group-card' + (isCore ? ' is-core' : (isCoat ? ' is-coat' : '')) },
-        h('div', { class: 'pd-bar' },
-          h('div', { class: 'pd-chips' },
-            h('span', { class: 'badge ' + (isCore ? 'test' : (isCoat ? 'ref' : 'info')) }, `*${g.name.toUpperCase()}`),
-            h('span', { class: 'badge small ok' }, '✓ Formula Unit Utuh (Tanpa Wu)'),
-            h('span', { class: 'small muted' }, `${reps.length} unit · Du = ${effDu} mL`)
+      if (gIsBu) {
+        const isAwal = /awal/i.test(g.name);
+        const isAkhir = /akhir|final/i.test(g.name);
+        card3.append(h('div', { class: 'assay-group-card' + (isAwal ? ' is-core' : (isAkhir ? ' is-coat' : ' is-core')) },
+          h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
+            h('div', { class: 'row', style: 'gap:6px' },
+              h('span', { class: 'badge test' }, 'BU'),
+              h('span', { class: 'badge ' + (isAwal ? 'test' : (isAkhir ? 'ref' : 'info')) }, `*${g.name.toUpperCase()}`),
+              h('span', { class: 'small muted' }, `${reps.length} posisi mixer`)
+            ),
+            reps.length > 1 ? h('button', {
+              type: 'button', class: 'link small',
+              onclick: () => {
+                const firstVw = getBuVialObj(reps[0].rowKey);
+                if (cubu.buWeighMode === 'vial_tare') {
+                  if (!firstVw.gross && !firstVw.tare) return;
+                  reps.slice(1).forEach(r => { const v = getBuVialObj(r.rowKey); v.gross = firstVw.gross; v.tare = firstVw.tare; });
+                } else {
+                  if (!firstVw.wu) return;
+                  reps.slice(1).forEach(r => { const v = getBuVialObj(r.rowKey); v.wu = firstVw.wu; });
+                }
+                renderParams();
+              }
+            }, 'Samakan dari Posisi 1') : null
           ),
-          h('button', { type: 'button', class: 'btn small', onclick: () => { S._expandCuGrp = S._expandCuGrp || {}; S._expandCuGrp[g.id] = !S._expandCuGrp[g.id]; renderParams(); } }, (S._expandCuGrp && S._expandCuGrp[g.id]) ? 'Tutup ▴' : 'Override Du / L ▾')
-        ),
-        (S._expandCuGrp && S._expandCuGrp[g.id]) ? h('div', { class: 'grp-meta-strip', style: 'margin-top:8px;margin-bottom:0' },
-          makeDilutionInput(pp, 'du', `Override Du (${g.name})`, p.defaultDu ? `Ikut Default (${p.defaultDu})` : '100'),
-          makeBoundInput(gStore, 'labelClaimOverride', 'Override L (mg)', { numeric: true, placeholder: p.labelClaim || 'Ikut L utama' })
-        ) : null
-      );
-      card3.append(grpEl);
+          h('div', { class: 'tblwrap', style: 'margin:0' },
+            h('table', { class: 'tbl tbl-compact' },
+              h('thead', null, h('tr', null,
+                h('th', { class: 'lft' }, 'Posisi Mixer'),
+                h('th', { class: 'lft' }, 'Nama Injeksi'),
+                !isVierordt ? h('th', null, 'Area') : null,
+                cubu.buWeighMode === 'vial_tare' ? h('th', null, h('span', null, 'W vial+isi (mg)', h('span', { class: 'p3-req-star' }, '*'))) : null,
+                cubu.buWeighMode === 'vial_tare' ? h('th', null, h('span', null, 'W vial kosong (mg)', h('span', { class: 'p3-req-star' }, '*'))) : null,
+                h('th', cubu.buWeighMode === 'vial_tare' ? { class: 'ctr' } : null, cubu.buWeighMode === 'vial_tare' ? 'Wu (mg)' : h('span', null, 'Wu (mg)', h('span', { class: 'p3-req-star' }, '*')))
+              )),
+              h('tbody', null, reps.map(r => {
+                const vw = getBuVialObj(r.rowKey);
+                const calcBuWu = () => { const gv = toNum(vw.gross), tv = toNum(vw.tare); return (isFinite(gv) && isFinite(tv) && gv > tv) ? fmt(gv - tv, 2) : '–'; };
+                const wuEl = cubu.buWeighMode === 'vial_tare' ? h('b', null, calcBuWu()) : null;
+                const gMiss = cubu.buWeighMode === 'vial_tare' && (!isFinite(toNum(vw.gross)) || toNum(vw.gross) <= 0);
+                const tMiss = cubu.buWeighMode === 'vial_tare' && (!isFinite(toNum(vw.tare)) || toNum(vw.tare) <= 0);
+                const wMiss = cubu.buWeighMode !== 'vial_tare' && (!isFinite(toNum(vw.wu)) || toNum(vw.wu) <= 0);
+                return h('tr', null,
+                  h('td', { class: 'lft', style: 'font-weight:700' }, r.posKey || r.name),
+                  h('td', { class: 'lft small muted' }, r.name),
+                  !isVierordt ? h('td', null, isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '–') : null,
+                  cubu.buWeighMode === 'vial_tare' ? h('td', null, h('input', {
+                    type: 'text', inputmode: 'decimal', class: 'num' + (gMiss ? ' miss' : ''), style: 'width:130px', placeholder: 'mg',
+                    value: vw.gross || '',
+                    oninput: e => { vw.gross = e.target.value; const v = toNum(e.target.value); e.target.classList.toggle('miss', !isFinite(v) || v <= 0); if (wuEl) wuEl.textContent = calcBuWu(); updateFocusBar(); }
+                  })) : null,
+                  cubu.buWeighMode === 'vial_tare' ? h('td', null, h('input', {
+                    type: 'text', inputmode: 'decimal', class: 'num' + (tMiss ? ' miss' : ''), style: 'width:130px', placeholder: 'mg',
+                    value: vw.tare || '',
+                    oninput: e => { vw.tare = e.target.value; const v = toNum(e.target.value); e.target.classList.toggle('miss', !isFinite(v) || v <= 0); if (wuEl) wuEl.textContent = calcBuWu(); updateFocusBar(); }
+                  })) : null,
+                  cubu.buWeighMode === 'vial_tare' ? h('td', { class: 'ctr' }, wuEl) : h('td', null, h('input', {
+                    type: 'text', inputmode: 'decimal', class: 'num' + (wMiss ? ' miss' : ''), style: 'width:140px', placeholder: 'Wu (mg)',
+                    value: vw.wu || '',
+                    oninput: e => { vw.wu = e.target.value; S.repWeights[r.rowKey] = e.target.value; const v = toNum(e.target.value); e.target.classList.toggle('miss', !isFinite(v) || v <= 0); updateFocusBar(); }
+                  }))
+                );
+              }))
+            )
+          )
+        ));
+      } else {
+        const isCore = /core|inti/i.test(g.name);
+        const isCoat = /coat|salut/i.test(g.name);
+        const ptId = (g.points && g.points[0]) ? g.points[0].id : `${g.id}::Utama`;
+        const pp = getPointParamObj(ptId);
+        const effDu = (pp.du && String(pp.du).trim()) ? pp.du : (p.defaultDu || '–');
+        const gStore = (S.groupMeta && S.groupMeta[g.id]) || (S.groupMeta[g.id] = {});
+        card3.append(h('div', { class: 'assay-group-card' + (isCore ? ' is-core' : (isCoat ? ' is-coat' : ' is-coat')) },
+          h('div', { class: 'pd-bar' },
+            h('div', { class: 'pd-chips' },
+              h('span', { class: 'badge ref' }, 'CU'),
+              h('span', { class: 'badge ' + (isCore ? 'test' : (isCoat ? 'ref' : 'info')) }, `*${g.name.toUpperCase()}`),
+              h('span', { class: 'badge small ok' }, '✓ Formula Unit Utuh (Tanpa Wu)'),
+              h('span', { class: 'small muted' }, `${reps.length} unit · Du = ${effDu} mL`)
+            ),
+            h('button', { type: 'button', class: 'btn small', onclick: () => { S._expandCuGrp = S._expandCuGrp || {}; S._expandCuGrp[g.id] = !S._expandCuGrp[g.id]; renderParams(); } }, (S._expandCuGrp && S._expandCuGrp[g.id]) ? 'Tutup ▴' : 'Override Du / L ▾')
+          ),
+          (S._expandCuGrp && S._expandCuGrp[g.id]) ? h('div', { class: 'grp-meta-strip', style: 'margin-top:8px;margin-bottom:0' },
+            makeDilutionInput(pp, 'du', `Override Du (${g.name})`, p.defaultDu ? `Ikut Default (${p.defaultDu})` : '100'),
+            makeBoundInput(gStore, 'labelClaimOverride', 'Override L (mg)', { numeric: true, placeholder: p.labelClaim || 'Ikut L utama' })
+          ) : null
+        ));
+      }
     });
   }
   box.append(card3);
 
   // ==================== KARTU 4: KRITERIA BU / USP <905> AV & ATURAN SST (COLLAPSIBLE ALA ASSAY, TANPA PRESET) ====================
   const critSummaryParts = [];
-  if (isBu) {
+  if (hasAnyBu) {
     const bc = cubu.buCrit;
-    if (bc.useSd !== false) critSummaryParts.push(`SD ≤ ${bc.sdMax || '3.0'}%`);
-    if (bc.useRsd !== false) critSummaryParts.push(`%RSD ≤ ${bc.rsdMax || '5.0'}%`);
-    if (bc.useMean !== false) critSummaryParts.push(`Mean ${bc.meanMin || '90.0'}–${bc.meanMax || '110.0'}%`);
-    if (bc.useIndiv) critSummaryParts.push(`Indiv ${bc.indivMin || '85.0'}–${bc.indivMax || '115.0'}%`);
-  } else {
-    critSummaryParts.push(`Target T = ${cubu.cuTargetT || '100.0'}%`, `L1 = ${cubu.cuL1 || '15.0'}`, `L2 = ${cubu.cuL2 || '25.0'}`, `Spec ${cubu.cuLowerSpec || '90.0'}–${cubu.cuUpperSpec || '110.0'}%`);
+    if (bc.useSd !== false) critSummaryParts.push(`BU SD ≤ ${bc.sdMax || '3.0'}%`);
+    if (bc.useRsd !== false) critSummaryParts.push(`BU %RSD ≤ ${bc.rsdMax || '5.0'}%`);
+    if (bc.useMean !== false) critSummaryParts.push(`BU Mean ${bc.meanMin || '90.0'}–${bc.meanMax || '110.0'}%`);
+    if (bc.useIndiv) critSummaryParts.push(`BU Indiv ${bc.indivMin || '85.0'}–${bc.indivMax || '115.0'}%`);
+  }
+  if (hasAnyCu || isWv) {
+    critSummaryParts.push(`CU Target T = ${cubu.cuTargetT || '100.0'}%`, `L1 = ${cubu.cuL1 || '15.0'}`, `L2 = ${cubu.cuL2 || '25.0'}`, `Spec ${cubu.cuLowerSpec || '90.0'}–${cubu.cuUpperSpec || '110.0'}%`);
   }
   if (!isWv && !isVierordt) {
     ensureSstRules(p).forEach(r => critSummaryParts.push(formatSstRuleShort(r)));
@@ -9213,7 +9557,8 @@ function renderParams() {
     h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:8px' },
       h('div', { class: 'mhead-title' },
         h('span', { class: 'sec-chip crt' }, '4'),
-        h('h2', { style: 'margin:0' }, isBu ? 'Kriteria Blend Uniformity & SST' : (isWv ? 'Kriteria USP <905> Acceptance Value' : 'Kriteria USP <905> Acceptance Value & SST'))
+        h('h2', { style: 'margin:0' }, isMixed ? 'Kriteria Blend Uniformity, USP <905> AV & SST'
+          : (hasAnyBu ? 'Kriteria Blend Uniformity & SST' : (isWv ? 'Kriteria USP <905> Acceptance Value' : 'Kriteria USP <905> Acceptance Value & SST')))
       ),
       h('button', { type: 'button', class: 'btn small', onclick: () => { S._critExpanded = !S._critExpanded; renderParams(); } }, S._critExpanded ? 'Lipat Detail ▴' : 'Ubah Kriteria ▾')
     ),
@@ -9221,38 +9566,45 @@ function renderParams() {
       h('div', { class: 'pd-chips' }, critSummaryParts.map(t => h('span', { class: 'badge info small' }, t)))
     ),
     S._critExpanded ? h('div', { style: 'margin-top:10px' },
-      isBu ? h('div', { class: 'bu-crit-grid', style: 'margin-bottom:10px' },
-        h('div', { class: 'bu-crit-card' },
-          h('label', { class: 'checkline' }, h('input', { type: 'checkbox', checked: cubu.buCrit.useSd !== false, onchange: e => { cubu.buCrit.useSd = e.target.checked; renderParams(); } }), h('b', null, 'Cek SD Maks (%)')),
-          h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.sdMax || '3.0', oninput: e => { cubu.buCrit.sdMax = e.target.value; } })
-        ),
-        h('div', { class: 'bu-crit-card' },
-          h('label', { class: 'checkline' }, h('input', { type: 'checkbox', checked: cubu.buCrit.useRsd !== false, onchange: e => { cubu.buCrit.useRsd = e.target.checked; renderParams(); } }), h('b', null, 'Cek %RSD Maks (%)')),
-          h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.rsdMax || '5.0', oninput: e => { cubu.buCrit.rsdMax = e.target.value; } })
-        ),
-        h('div', { class: 'bu-crit-card' },
-          h('label', { class: 'checkline' }, h('input', { type: 'checkbox', checked: cubu.buCrit.useMean !== false, onchange: e => { cubu.buCrit.useMean = e.target.checked; renderParams(); } }), h('b', null, 'Rentang Mean (%)')),
-          h('div', { class: 'bu-crit-row' },
-            h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.meanMin || '90.0', oninput: e => { cubu.buCrit.meanMin = e.target.value; } }),
-            h('span', { class: 'small muted' }, '–'),
-            h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.meanMax || '110.0', oninput: e => { cubu.buCrit.meanMax = e.target.value; } })
-          )
-        ),
-        h('div', { class: 'bu-crit-card' },
-          h('label', { class: 'checkline' }, h('input', { type: 'checkbox', checked: Boolean(cubu.buCrit.useIndiv), onchange: e => { cubu.buCrit.useIndiv = e.target.checked; renderParams(); } }), h('b', null, 'Cek Individu (%)')),
-          h('div', { class: 'bu-crit-row' },
-            h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.indivMin || '85.0', oninput: e => { cubu.buCrit.indivMin = e.target.value; } }),
-            h('span', { class: 'small muted' }, '–'),
-            h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.indivMax || '115.0', oninput: e => { cubu.buCrit.indivMax = e.target.value; } })
+      hasAnyBu ? h('div', { style: 'margin-bottom:10px' },
+        isMixed ? h('div', { style: 'font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px' }, 'Kriteria Blend Uniformity (BU)') : null,
+        h('div', { class: 'bu-crit-grid' },
+          h('div', { class: 'bu-crit-card' },
+            h('label', { class: 'checkline' }, h('input', { type: 'checkbox', checked: cubu.buCrit.useSd !== false, onchange: e => { cubu.buCrit.useSd = e.target.checked; renderParams(); } }), h('b', null, 'Cek SD Maks (%)')),
+            h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.sdMax || '3.0', oninput: e => { cubu.buCrit.sdMax = e.target.value; } })
+          ),
+          h('div', { class: 'bu-crit-card' },
+            h('label', { class: 'checkline' }, h('input', { type: 'checkbox', checked: cubu.buCrit.useRsd !== false, onchange: e => { cubu.buCrit.useRsd = e.target.checked; renderParams(); } }), h('b', null, 'Cek %RSD Maks (%)')),
+            h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.rsdMax || '5.0', oninput: e => { cubu.buCrit.rsdMax = e.target.value; } })
+          ),
+          h('div', { class: 'bu-crit-card' },
+            h('label', { class: 'checkline' }, h('input', { type: 'checkbox', checked: cubu.buCrit.useMean !== false, onchange: e => { cubu.buCrit.useMean = e.target.checked; renderParams(); } }), h('b', null, 'Rentang Mean (%)')),
+            h('div', { class: 'bu-crit-row' },
+              h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.meanMin || '90.0', oninput: e => { cubu.buCrit.meanMin = e.target.value; } }),
+              h('span', { class: 'small muted' }, '–'),
+              h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.meanMax || '110.0', oninput: e => { cubu.buCrit.meanMax = e.target.value; } })
+            )
+          ),
+          h('div', { class: 'bu-crit-card' },
+            h('label', { class: 'checkline' }, h('input', { type: 'checkbox', checked: Boolean(cubu.buCrit.useIndiv), onchange: e => { cubu.buCrit.useIndiv = e.target.checked; renderParams(); } }), h('b', null, 'Cek Individu (%)')),
+            h('div', { class: 'bu-crit-row' },
+              h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.indivMin || '85.0', oninput: e => { cubu.buCrit.indivMin = e.target.value; } }),
+              h('span', { class: 'small muted' }, '–'),
+              h('input', { type: 'text', inputmode: 'decimal', value: cubu.buCrit.indivMax || '115.0', oninput: e => { cubu.buCrit.indivMax = e.target.value; } })
+            )
           )
         )
-      ) : h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:10px' },
-        makeBoundInput(cubu, 'cuTargetT', 'Target T (%)', { numeric: true, placeholder: '100.0' }),
-        makeBoundInput(cubu, 'cuL1', 'Batas L1 (AV Maks)', { numeric: true, placeholder: '15.0' }),
-        makeBoundInput(cubu, 'cuL2', 'Batas L2 (%)', { numeric: true, placeholder: '25.0' }),
-        makeBoundInput(cubu, 'cuLowerSpec', 'Lower Limit (%)', { numeric: true, placeholder: '90.0' }),
-        makeBoundInput(cubu, 'cuUpperSpec', 'Upper Limit (%)', { numeric: true, placeholder: '110.0' })
-      ),
+      ) : null,
+      (hasAnyCu || isWv) ? h('div', { style: 'margin-bottom:10px' },
+        isMixed ? h('div', { style: 'font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;padding-top:8px;border-top:1px dashed var(--line)' }, 'Kriteria Content Uniformity USP <905> (CU)') : null,
+        h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(140px,1fr))' },
+          makeBoundInput(cubu, 'cuTargetT', 'Target T (%)', { numeric: true, placeholder: '100.0' }),
+          makeBoundInput(cubu, 'cuL1', 'Batas L1 (AV Maks)', { numeric: true, placeholder: '15.0' }),
+          makeBoundInput(cubu, 'cuL2', 'Batas L2 (%)', { numeric: true, placeholder: '25.0' }),
+          makeBoundInput(cubu, 'cuLowerSpec', 'Lower Limit (%)', { numeric: true, placeholder: '90.0' }),
+          makeBoundInput(cubu, 'cuUpperSpec', 'Upper Limit (%)', { numeric: true, placeholder: '110.0' })
+        )
+      ) : null,
       (!isWv && !isVierordt) ? h('div', { style: 'padding-top:10px;border-top:1px dashed var(--line)' },
         h('div', { class: 'mhead', style: 'margin-bottom:6px' },
           h('b', { style: 'font-size:12px' }, `Syarat Kesesuaian Sistem / SST (${sstRules.length})`),
@@ -9332,7 +9684,8 @@ const BU_HEATMAP_CELLS = [
 
 function buildAssaySvgChart(ar, groupIdx = 0) {
   const gr = (ar.groupResults && (ar.groupResults[groupIdx] || ar.groupResults[0])) || null;
-  if (ar.cubuMode === 'BU') {
+  const gIsBu = (gr?.groupType || ar.cubuMode) === 'BU';
+  if (gIsBu) {
     const W = 520, H = 258;
     const cells = gr ? gr.unitCells : [];
     const crit = S.params?.cubu?.buCrit || {};
@@ -9419,9 +9772,10 @@ function drawAssayCanvasChart(ar, W = 620, H = 250, groupIdx = 0) {
   ctx.scale(2, 2);
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
   const gr = (ar.groupResults && (ar.groupResults[groupIdx] || ar.groupResults[0])) || null;
+  const gIsBu = (gr?.groupType || ar.cubuMode) === 'BU';
   const cells = gr ? gr.unitCells : [];
 
-  if (ar.cubuMode === 'BU') {
+  if (gIsBu) {
     const VW = 520, VH = 258;
     const scale = Math.min(W / VW, H / VH);
     const offX = (W - VW * scale) / 2;
@@ -9584,48 +9938,61 @@ function renderResults() {
   // 4. Executive Hero Grid (.p4-hero-grid persis Assay)
   const chartGroupIdx = Math.min(S._p4ChartGroupIdx || 0, Math.max(0, (ar.groupResults || []).length - 1));
   const chartGr = ar.groupResults?.[chartGroupIdx] || ar.groupResults?.[0];
+  const chartType = chartGr?.groupType || ar.cubuMode || cubu.mode || 'BU';
+  const chartIsBu = chartType === 'BU';
   const heroAv = chartGr?.avRes || ar.avRes;
   const heroBu = chartGr?.buRes || ar.buRes;
+  const heroPass = chartIsBu ? heroBu?.pass : heroAv?.pass;
+  const heroPassCls = heroPass === true ? 'ok' : (heroPass === false ? 'err' : 'warn');
   const passCls = ar.overallStatus === 'pass' ? 'ok' : (ar.overallStatus === 'fail' ? 'err' : 'warn');
-  const heroHeadline = isBu
+  const heroHeadline = chartIsBu
     ? (heroBu?.pass === true ? 'MEMENUHI SYARAT BU' : (heroBu?.pass === false ? 'TIDAK MEMENUHI BU' : 'MENUNGGU KELENGKAPAN DATA'))
     : (heroAv?.pass === true ? 'MEMENUHI SYARAT' : (heroAv?.pass === false ? (heroAv.nextStep ? 'LANJUT TAHAP 2 (n=30)' : 'TIDAK MEMENUHI SYARAT') : 'MENUNGGU KELENGKAPAN DATA'));
   const prodHeader = (p.sampleName || 'Produk Uji') + (p.sampleBatch ? ` (${p.sampleBatch})` : '');
 
   box.append(h('div', { class: 'p4-hero-grid' },
-    h('div', { class: 'f2-box ' + passCls },
+    h('div', { class: 'f2-box ' + (ar.isMixedBuCu ? heroPassCls : passCls) },
       h('div', null,
         h('div', { style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);margin-bottom:2px' },
-          isBu ? 'Evaluasi Blend Uniformity (BU)' : (isWv ? 'Evaluasi Weight Variation USP <905>' : 'Evaluasi Content Uniformity USP <905>')),
+          chartIsBu ? 'Evaluasi Blend Uniformity (BU)' : (isWv ? 'Evaluasi Weight Variation USP <905>' : 'Evaluasi Content Uniformity USP <905>')),
         h('div', { class: 'f2-score-val' }, heroHeadline),
         h('div', { class: 'small muted', style: 'margin-top:2px' }, prodHeader + (chartGr ? ` · ${chartGr.group.name}` : '')),
-        !isBu && heroAv?.nextStep ? h('div', { class: 'small', style: 'color:var(--warn);font-weight:600;margin-top:4px' }, heroAv.nextStep) : null,
+        !chartIsBu && heroAv?.nextStep ? h('div', { class: 'small', style: 'color:var(--warn);font-weight:600;margin-top:4px' }, heroAv.nextStep) : null,
         h('div', { class: 'p4-kpi-strip' },
-          h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, 'Rata-rata (X̄)'), h('div', { class: 'k-val' }, isFinite(chartGr ? (isBu ? chartGr.buRes?.avg : chartGr.avRes?.mean) : ar.overallMean) ? `${fmt(chartGr ? (isBu ? chartGr.buRes?.avg : chartGr.avRes?.mean) : ar.overallMean, 2)}%` : '–')),
-          h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, isBu ? 'SD (% Kadar)' : 'Nilai AV USP'), h('div', { class: `k-val ${passCls}` }, isBu ? (isFinite(heroBu?.sd) ? `${fmt(heroBu.sd, 2)}%` : '–') : (isFinite(heroAv?.avRounded) ? fmt(heroAv.avRounded, 1) : '–'))),
-          h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, '%RSD'), h('div', { class: 'k-val' }, isFinite(chartGr ? (isBu ? chartGr.buRes?.rsd : chartGr.avRes?.rsd) : ar.overallRsd) ? `${fmt(chartGr ? (isBu ? chartGr.buRes?.rsd : chartGr.avRes?.rsd) : ar.overallRsd, 2)}%` : '–'))
+          h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, 'Rata-rata (X̄)'), h('div', { class: 'k-val' }, isFinite(chartGr ? (chartIsBu ? chartGr.buRes?.avg : chartGr.avRes?.mean) : ar.overallMean) ? `${fmt(chartGr ? (chartIsBu ? chartGr.buRes?.avg : chartGr.avRes?.mean) : ar.overallMean, 2)}%` : '–')),
+          h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, chartIsBu ? 'SD (% Kadar)' : 'Nilai AV USP'), h('div', { class: `k-val ${ar.isMixedBuCu ? heroPassCls : passCls}` }, chartIsBu ? (isFinite(heroBu?.sd) ? `${fmt(heroBu.sd, 2)}%` : '–') : (isFinite(heroAv?.avRounded) ? fmt(heroAv.avRounded, 1) : '–'))),
+          h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, '%RSD'), h('div', { class: 'k-val' }, isFinite(chartGr ? (chartIsBu ? chartGr.buRes?.rsd : chartGr.avRes?.rsd) : ar.overallRsd) ? `${fmt(chartGr ? (chartIsBu ? chartGr.buRes?.rsd : chartGr.avRes?.rsd) : ar.overallRsd, 2)}%` : '–'))
         ),
-        (!isBu && heroAv?.valid) ? h('div', { class: 'av-breakdown-box' },
+        (!chartIsBu && heroAv?.valid) ? h('div', { class: 'av-breakdown-box' },
           h('div', { class: 'av-var-pill' }, h('div', { class: 'v-lbl' }, 'M (Referensi)'), h('div', { class: 'v-num' }, fmt(heroAv.M, 2))),
           h('div', { class: 'av-var-pill' }, h('div', { class: 'v-lbl' }, 'k (Konstanta)'), h('div', { class: 'v-num' }, fmt(heroAv.k, 1))),
           h('div', { class: 'av-var-pill' }, h('div', { class: 'v-lbl' }, '|M − X̄| + k·s'), h('div', { class: 'v-num' }, `${fmt(heroAv.avRaw, 2)} → ${fmt(heroAv.avRounded, 1)}`)),
           h('div', { class: 'av-var-pill' }, h('div', { class: 'v-lbl' }, 'Rentang L2'), h('div', { class: 'v-num' }, `${fmt(heroAv.minAllowed, 1)}–${fmt(heroAv.maxAllowed, 1)}%`))
         ) : null,
         (ar.groupResults || []).length > 1 ? h('div', { style: 'display:flex;flex-direction:column;gap:4px;margin-top:8px' },
-          ar.groupResults.map((gr, gi) => h('div', { style: 'display:flex;justify-content:space-between;padding:4px 8px;border-radius:6px;background:var(--surface);border:1px solid var(--line);font-size:11.5px;cursor:pointer', onclick: () => { S._p4ChartGroupIdx = gi; renderResults(); } },
-            h('span', { style: 'font-weight:600' }, gr.group.name),
-            h('span', { style: 'font-weight:700' }, isBu ? `Avg ${fmt(gr.buRes?.avg, 1)}% · SD ${fmt(gr.buRes?.sd, 2)}%` : `Avg ${fmt(gr.avRes?.mean, 1)}% · AV ${fmt(gr.avRes?.avRounded, 1)}`)
-          ))
+          ar.groupResults.map((gr, gi) => {
+            const gIsBu = (gr.groupType || ar.cubuMode) === 'BU';
+            return h('div', {
+              style: 'display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;background:var(--surface);border:1px solid ' + (chartGroupIdx === gi ? 'var(--accent)' : 'var(--line)') + ';font-size:11.5px;cursor:pointer',
+              onclick: () => { S._p4ChartGroupIdx = gi; renderResults(); }
+            },
+              h('span', { class: 'row', style: 'gap:6px;font-weight:600' },
+                h('span', { class: 'badge small ' + (gIsBu ? 'test' : 'ref') }, gIsBu ? 'BU' : 'CU'),
+                gr.group.name
+              ),
+              h('span', { style: 'font-weight:700' }, gIsBu ? `Avg ${fmt(gr.buRes?.avg, 1)}% · SD ${fmt(gr.buRes?.sd, 2)}%` : `Avg ${fmt(gr.avRes?.mean, 1)}% · AV ${fmt(gr.avRes?.avRounded, 1)}`)
+            );
+          })
         ) : null
       ),
       h('div', { class: 'p4-hero-meta' }, h('span', null, `Tanggal: ${p.analysisDate || '–'}`), h('span', null, `Scientist AD: ${p.scientist || '–'}`))
     ),
     h('div', { class: 'p4-chart-panel' },
       h('div', { class: 'mhead', style: 'margin-bottom:6px;gap:6px;flex-wrap:wrap' },
-        h('b', { style: 'font-size:12.5px' }, isBu ? `Heatmap Posisi Mixer (${chartGr?.group?.name || 'BU'})` : `Distribusi Unit % Kadar (${chartGr?.group?.name || 'CU'})`),
+        h('b', { style: 'font-size:12.5px' }, chartIsBu ? `Heatmap Posisi Mixer (${chartGr?.group?.name || 'BU'})` : `Distribusi Unit % Kadar (${chartGr?.group?.name || 'CU'})`),
         (ar.groupResults || []).length > 1 ? h('div', { class: 'sst-tabs' },
           ar.groupResults.map((gr, gi) => h('button', { type: 'button', class: 'sst-tab' + (chartGroupIdx === gi ? ' on' : ''), onclick: () => { S._p4ChartGroupIdx = gi; renderResults(); } }, gr.group.name))
-        ) : h('span', { class: 'small muted' }, isBu ? 'Hijau = Dalam Batas · Merah = Di Luar Batas' : '— X̄ Biru · Zona Hijau = Batas L2')
+        ) : h('span', { class: 'small muted' }, chartIsBu ? 'Hijau = Dalam Batas · Merah = Di Luar Batas' : '— X̄ Biru · Zona Hijau = Batas L2')
       ),
       h('div', { html: buildAssaySvgChart(ar, chartGroupIdx) })
     )
@@ -9807,17 +10174,19 @@ function renderResults() {
   const potEffVal = isFinite(ar.pot?.pEff) ? ar.pot.pEff * (ar.pot?.mrFactor || 1) : NaN;
 
   (ar.groupResults || []).forEach(gr => {
+    const gType = gr.groupType || ar.cubuMode || cubu.mode || 'BU';
+    const gIsBu = gType === 'BU';
     const isAwalOrCore = /awal|core|inti/i.test(gr.group.name);
     const stdSt = gr.stdSt;
     const nRows = Math.max(1, gr.unitCells.length);
-    const buShowVial = isBu && cubu.buWeighMode === 'vial_tare';
+    const buShowVial = gIsBu && cubu.buWeighMode === 'vial_tare';
     const wvShowTare = isWv && cubu.wvUseTare;
-    const stats = isBu ? gr.buRes : gr.avRes;
-    const loB = isBu ? (cubu.buCrit.useIndiv ? (toNum(cubu.buCrit.indivMin) || 85) : (toNum(cubu.buCrit.meanMin) || 90)) : (gr.avRes?.minAllowed || 75);
-    const hiB = isBu ? (cubu.buCrit.useIndiv ? (toNum(cubu.buCrit.indivMax) || 115) : (toNum(cubu.buCrit.meanMax) || 110)) : (gr.avRes?.maxAllowed || 125);
+    const stats = gIsBu ? gr.buRes : gr.avRes;
+    const loB = gIsBu ? (cubu.buCrit.useIndiv ? (toNum(cubu.buCrit.indivMin) || 85) : (toNum(cubu.buCrit.meanMin) || 90)) : (gr.avRes?.minAllowed || 75);
+    const hiB = gIsBu ? (cubu.buCrit.useIndiv ? (toNum(cubu.buCrit.indivMax) || 115) : (toNum(cubu.buCrit.meanMax) || 110)) : (gr.avRes?.maxAllowed || 125);
 
     const headCols = [
-      h('th', { class: isBu ? 'lft' : 'ctr' }, isBu ? 'Posisi Mixer' : 'Unit'),
+      h('th', { class: gIsBu ? 'lft' : 'ctr' }, gIsBu ? 'Posisi Mixer' : 'Unit'),
       isV ? [h('th', null, 'Abs λ1'), h('th', null, 'Abs λ2'), h('th', null, 'C (mg/mL)')]
         : (ar.useIs ? [h('th', null, 'Area Analit'), h('th', null, 'Area IS'), h('th', null, 'Rasio')]
           : h('th', null, isWv ? 'Bobot Netto w_i (mg)' : 'Area Sampel')),
@@ -9825,28 +10194,28 @@ function renderResults() {
       wvShowTare ? [h('th', null, 'Gross (mg)'), h('th', null, 'Tare (mg)')] : null,
       showWsDsP ? h('th', { class: 'ctr' }, 'Ws (mg)') : null,
       buShowVial ? [h('th', null, 'Vial+Isi'), h('th', null, 'Vial Kosong')] : null,
-      isBu ? h('th', null, 'Wu (mg)') : null,
-      isBu ? h('th', { class: 'ctr' }, 'Avg.Wt') : null,
+      gIsBu ? h('th', null, 'Wu (mg)') : null,
+      gIsBu ? h('th', { class: 'ctr' }, 'Avg.Wt') : null,
       showWsDsP ? h('th', { class: 'ctr' }, 'Ds') : null,
       !isWv ? h('th', { class: 'ctr' }, 'Du') : null,
       !isWv ? h('th', { class: 'ctr' }, 'L (mg)') : null,
       showWsDsP ? h('th', { class: 'ctr' }, 'P_eff') : null,
       h('th', null, '% Kadar (x_i)'),
-      (!isBu && gr.avRes?.n >= 30) ? h('th', { class: 'ctr' }, 'Batas L2') : null
+      (!gIsBu && gr.avRes?.n >= 30) ? h('th', { class: 'ctr' }, 'Batas L2') : null
     ];
 
-    const colSpanPreKadar = (isV ? 4 : (ar.useIs ? 4 : 2)) + (isC ? 1 : 0) + (wvShowTare ? 2 : 0) + (showWsDsP ? 3 : 0) + (buShowVial ? 2 : 0) + (isBu ? 2 : 0) + (!isWv ? 2 : 0);
+    const colSpanPreKadar = (isV ? 4 : (ar.useIs ? 4 : 2)) + (isC ? 1 : 0) + (wvShowTare ? 2 : 0) + (showWsDsP ? 3 : 0) + (buShowVial ? 2 : 0) + (gIsBu ? 2 : 0) + (!isWv ? 2 : 0);
 
-    box.append(h('div', { class: 'card review-card ' + (isAwalOrCore ? 'is-sample' : 'is-std') },
+    box.append(h('div', { class: 'card review-card ' + (gIsBu ? 'is-sample' : 'is-std') },
       h('div', { class: 'mhead' },
         h('div', { class: 'mhead-title', style: 'flex-wrap:wrap;gap:6px' },
-          h('span', { class: 'sec-chip ' + (isAwalOrCore ? 'smp' : 'std') }, isBu ? 'BU' : (isWv ? 'WV' : 'CU')),
+          h('span', { class: 'sec-chip ' + (gIsBu ? 'smp' : 'std') }, gIsBu ? 'BU' : (isWv ? 'WV' : 'CU')),
           h('h2', { style: 'margin:0' }, `*${gr.group.name.toUpperCase()}`),
           h('span', { class: 'small muted' }, `${gr.unitCells.length} data`)
         ),
         h('div', { class: 'mhead-meta' },
           stdSt && !isC && !isV ? h('span', null, `Acuan: ${stdSt.stdSet?.name || 'Standar'} (Mean ${fmt(stdSt.meanArea, 4)})`) : null,
-          isBu
+          gIsBu
             ? h('span', { class: 'badge small ' + (gr.buRes?.pass === true ? 'ok' : (gr.buRes?.pass === false ? 'err' : 'warn')) }, `SD ${fmt(gr.buRes?.sd, 2)}% · RSD ${fmt(gr.buRes?.rsd, 2)}%`)
             : h('span', { class: 'badge small ' + (gr.avRes?.pass === true ? 'ok' : (gr.avRes?.pass === false ? 'err' : 'warn')) }, `AV = ${isFinite(gr.avRes?.avRounded) ? fmt(gr.avRes.avRounded, 1) : '–'}`)
         )
@@ -9856,9 +10225,9 @@ function renderResults() {
           h('thead', null, h('tr', null, headCols)),
           h('tbody', null,
             gr.unitCells.map((c, ci) => {
-              const isOut = !isBu ? Boolean(gr.avRes?.outlierIndices?.includes(ci)) : (isFinite(c.pctKadar) && (c.pctKadar < loB || c.pctKadar > hiB));
+              const isOut = !gIsBu ? Boolean(gr.avRes?.outlierIndices?.includes(ci)) : (isFinite(c.pctKadar) && (c.pctKadar < loB || c.pctKadar > hiB));
               return h('tr', null,
-                isBu ? h('td', { class: 'lft', style: 'font-weight:700' }, c.posKey) : h('td', { class: 'ctr', style: 'font-weight:700' }, `Unit ${c.unitNo}`),
+                gIsBu ? h('td', { class: 'lft', style: 'font-weight:700' }, c.posKey) : h('td', { class: 'ctr', style: 'font-weight:700' }, `Unit ${c.unitNo}`),
                 isV ? [h('td', null, isFinite(c.area) ? fmt(c.area, 4) : '–'), h('td', null, isFinite(c.area2) ? fmt(c.area2, 4) : '–'), h('td', null, isFinite(c.calcConc) ? fmtSmartNum(c.calcConc, 4) : '–')]
                   : (ar.useIs ? [h('td', null, isFinite(c.area) ? fmt(c.area, 4) : '–'), h('td', null, isFinite(c.isArea) ? fmt(c.isArea, 4) : '–'), h('td', null, isFinite(c.respVal) ? fmt(c.respVal, 4) : '–')]
                     : h('td', null, isFinite(c.area) ? fmt(c.area, isWv ? 2 : 4) : '–')),
@@ -9866,22 +10235,22 @@ function renderResults() {
                 wvShowTare ? [h('td', { class: 'param-muted' }, isFinite(c.gross) ? fmt(c.gross, 2) : '–'), h('td', { class: 'param-muted' }, isFinite(c.tare) ? fmt(c.tare, 2) : '–')] : null,
                 (showWsDsP && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(stdSt?.ws) ? fmt(stdSt.ws, 2) : '–') : null,
                 buShowVial ? [h('td', { class: 'param-muted' }, isFinite(c.gross) ? fmt(c.gross, 2) : '–'), h('td', { class: 'param-muted' }, isFinite(c.tare) ? fmt(c.tare, 2) : '–')] : null,
-                isBu ? h('td', null, isFinite(c.wu) ? fmt(c.wu, 2) : '–') : null,
-                (isBu && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(gr.avgWt) ? fmt(gr.avgWt, 2) : '–') : null,
+                gIsBu ? h('td', null, isFinite(c.wu) ? fmt(c.wu, 2) : '–') : null,
+                (gIsBu && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(gr.avgWt) ? fmt(gr.avgWt, 2) : '–') : null,
                 (showWsDsP && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(stdSt?.ds) ? fmtSmartNum(stdSt.ds, 2) : '–') : null,
                 (!isWv && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(gr.du) ? fmtSmartNum(gr.du, 2) : '–') : null,
                 (!isWv && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(gr.L) ? fmtSmartNum(gr.L, 2) : '–') : null,
                 (showWsDsP && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(potEffVal) ? fmt(potEffVal, 2) : '–') : null,
                 h('td', { class: 'kadar-emph ' + (isOut ? 'bad' : (isFinite(c.pctKadar) ? 'ok-cell' : '')) }, isFinite(c.pctKadar) ? `${fmt(c.pctKadar, 1)}%` : '–'),
-                (!isBu && gr.avRes?.n >= 30) ? h('td', { class: 'ctr' }, isOut ? h('span', { class: 'badge err small' }, 'Outlier L2') : h('span', { class: 'badge ok small' }, 'OK')) : null
+                (!gIsBu && gr.avRes?.n >= 30) ? h('td', { class: 'ctr' }, isOut ? h('span', { class: 'badge err small' }, 'Outlier L2') : h('span', { class: 'badge ok small' }, 'OK')) : null
               );
             }),
             h('tr', { class: 'stat-avg' },
               h('td', { colSpan: colSpanPreKadar, class: 'lft' }, `Rata-rata · SD · %RSD · Min–Max`),
-              h('td', { class: 'kadar-emph' }, isFinite(isBu ? stats?.avg : stats?.mean)
-                ? `${fmt(isBu ? stats.avg : stats.mean, 2)}% (SD ${fmt(stats.sd, 2)}% · RSD ${fmt(stats.rsd, 2)}% · ${fmt(stats.min, 1)}–${fmt(stats.max, 1)}%)`
+              h('td', { class: 'kadar-emph' }, isFinite(gIsBu ? stats?.avg : stats?.mean)
+                ? `${fmt(gIsBu ? stats.avg : stats.mean, 2)}% (SD ${fmt(stats.sd, 2)}% · RSD ${fmt(stats.rsd, 2)}% · ${fmt(stats.min, 1)}–${fmt(stats.max, 1)}%)`
                 : '–'),
-              (!isBu && gr.avRes?.n >= 30) ? h('td', { class: 'ctr' }, `AV = ${isFinite(gr.avRes?.avRounded) ? fmt(gr.avRes.avRounded, 1) : '–'}`) : null
+              (!gIsBu && gr.avRes?.n >= 30) ? h('td', { class: 'ctr' }, `AV = ${isFinite(gr.avRes?.avRounded) ? fmt(gr.avRes.avRounded, 1) : '–'}`) : null
             )
           )
         )
@@ -9909,29 +10278,34 @@ function buildDelimitedExport(sep) {
   const res = computeAssayResults();
   const p = S.params || createBlankParams();
   const cubu = ensureCubuCfg(p);
-  const isBu = cubu.mode === 'BU', isWv = !isBu && cubu.cuMethod === 'wv';
+  const isMixed = Boolean(res.isMixedBuCu);
+  const hasAnyBu = res.hasBu !== undefined ? Boolean(res.hasBu) : (cubu.mode === 'BU');
+  const isOnlyWv = !hasAnyBu && cubu.cuMethod === 'wv';
   const analyteList = (Array.isArray(res.analyteResults) && res.analyteResults.length) ? res.analyteResults : [res];
   const lines = [];
   const row = arr => lines.push(arr.map(v => { const s = String(v ?? ''); return (sep === ',' && (s.includes(',') || s.includes('"'))) ? `"${s.replace(/"/g, '""')}"` : s; }).join(sep));
 
-  row([`LAPORAN ${isBu ? 'BLEND UNIFORMITY (BU)' : (isWv ? 'WEIGHT VARIATION (WV)' : 'CONTENT UNIFORMITY (CU)')} — ${(p.sampleName || 'PRODUK').toUpperCase()}`]);
+  const titleMode = isMixed ? 'BLEND & CONTENT UNIFORMITY (BU & CU)' : (hasAnyBu ? 'BLEND UNIFORMITY (BU)' : (isOnlyWv ? 'WEIGHT VARIATION (WV)' : 'CONTENT UNIFORMITY (CU)'));
+  row([`LAPORAN ${titleMode} — ${(p.sampleName || 'PRODUK').toUpperCase()}`]);
   row(['Produk', p.sampleName || '-', 'Batch No.', p.sampleBatch || '-', 'Tanggal Analisa', p.analysisDate || '-', 'Scientist AD', p.scientist || '-']);
-  if (!isWv) row(['Nama Standar', p.stdName || '-', 'No. LSA', p.stdLsa || '-', 'Potensi', res.pot?.displayStr || '-']);
+  if (!isOnlyWv) row(['Nama Standar', p.stdName || '-', 'No. LSA', p.stdLsa || '-', 'Potensi', res.pot?.displayStr || '-']);
   row([]);
 
   analyteList.forEach((ar, ai) => {
     if (analyteList.length > 1) row([`=== ANALIT ${ai + 1}: ${ar.analyteName} ===`]);
     (ar.groupResults || []).forEach(gr => {
-      row([`*${gr.group.name.toUpperCase()}`]);
-      row([isBu ? 'Posisi' : 'Unit', isWv ? 'Bobot (mg)' : 'Area/Respons', isBu ? 'Wu (mg)' : 'Unit Parameter', '% Kadar']);
+      const gIsBu = (gr.groupType || ar.cubuMode || cubu.mode) === 'BU';
+      const gIsWv = !gIsBu && cubu.cuMethod === 'wv';
+      row([`*${gr.group.name.toUpperCase()} [${gIsBu ? 'BU' : 'CU'}]`]);
+      row([gIsBu ? 'Posisi' : 'Unit', gIsWv ? 'Bobot (mg)' : 'Area/Respons', gIsBu ? 'Wu (mg)' : 'Unit Parameter', '% Kadar']);
       gr.unitCells.forEach(c => row([
-        isBu ? c.posKey : `Unit ${c.unitNo}`,
-        isFinite(c.area) ? fmtDot(c.area, isWv ? 2 : 4) : '',
-        isBu ? (isFinite(c.wu) ? fmtDot(c.wu, 2) : '') : (isWv ? `Wbar=${fmtDot(ar.Wbar, 2)}` : `Du=${fmtSmartNum(gr.du)}`),
+        gIsBu ? c.posKey : `Unit ${c.unitNo}`,
+        isFinite(c.area) ? fmtDot(c.area, gIsWv ? 2 : 4) : '',
+        gIsBu ? (isFinite(c.wu) ? fmtDot(c.wu, 2) : '') : (gIsWv ? `Wbar=${fmtDot(ar.Wbar, 2)}` : `Du=${fmtSmartNum(gr.du)}`),
         isFinite(c.pctKadar) ? fmtDot(c.pctKadar, 1) : ''
       ]));
-      const st = isBu ? gr.buRes : gr.avRes;
-      row(['Rata-rata', isFinite(isBu ? st?.avg : st?.mean) ? fmtDot(isBu ? st.avg : st.mean, 2) : '', 'SD', isFinite(st?.sd) ? fmtDot(st.sd, 2) : '', '%RSD', isFinite(st?.rsd) ? fmtDot(st.rsd, 2) : '', isBu ? 'Min-Max' : 'AV USP', !isBu && isFinite(st?.avRounded) ? fmtDot(st.avRounded, 1) : '']);
+      const st = gIsBu ? gr.buRes : gr.avRes;
+      row(['Rata-rata', isFinite(gIsBu ? st?.avg : st?.mean) ? fmtDot(gIsBu ? st.avg : st.mean, 2) : '', 'SD', isFinite(st?.sd) ? fmtDot(st.sd, 2) : '', '%RSD', isFinite(st?.rsd) ? fmtDot(st.rsd, 2) : '', gIsBu ? 'Min-Max' : 'AV USP', !gIsBu && isFinite(st?.avRounded) ? fmtDot(st.avRounded, 1) : '']);
       row([]);
     });
   });
@@ -9946,21 +10320,35 @@ function printReportWindow() {
   const res = computeAssayResults();
   const p = S.params || createBlankParams();
   const cubu = ensureCubuCfg(p);
-  const isBu = cubu.mode === 'BU', isWv = !isBu && cubu.cuMethod === 'wv';
+  const isMixed = Boolean(res.isMixedBuCu);
+  const hasAnyBu = res.hasBu !== undefined ? Boolean(res.hasBu) : (cubu.mode === 'BU');
+  const isOnlyWv = !hasAnyBu && cubu.cuMethod === 'wv';
   const analyteList = (Array.isArray(res.analyteResults) && res.analyteResults.length) ? res.analyteResults : [res];
   const w = window.open('', '_blank', 'width=980,height=760');
   if (!w) return;
   const printDate = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
-  const chartUrl = drawAssayCanvasChart(analyteList[0], 620, isBu ? 250 : 190);
+  const a0 = analyteList[0];
+  const firstBuGi = (a0?.groupResults || []).findIndex(gr => (gr.groupType || a0.cubuMode || cubu.mode) === 'BU');
+  const firstCuGi = (a0?.groupResults || []).findIndex(gr => (gr.groupType || a0.cubuMode || cubu.mode) !== 'BU');
+  const chartUrls = [];
+  if (isMixed) {
+    if (firstBuGi >= 0) { const u = drawAssayCanvasChart(a0, 620, 250, firstBuGi); if (u) chartUrls.push({ label: 'Heatmap BU', url: u }); }
+    if (firstCuGi >= 0) { const u = drawAssayCanvasChart(a0, 620, 190, firstCuGi); if (u) chartUrls.push({ label: 'Distribusi CU', url: u }); }
+  } else {
+    const u = drawAssayCanvasChart(a0, 620, hasAnyBu ? 250 : 190);
+    if (u) chartUrls.push({ label: '', url: u });
+  }
   const secHtml = analyteList.map((ar, ai) => {
     const titlePrefix = analyteList.length > 1 ? `<div class="sec-title">ANALIT ${ai + 1}: ${escHtml(ar.analyteName)}</div>` : '';
     const grpHtml = (ar.groupResults || []).map(gr => {
-      const st = isBu ? gr.buRes : gr.avRes;
-      return `<div class="sec-title">*${escHtml(gr.group.name.toUpperCase())}</div>
+      const gIsBu = (gr.groupType || ar.cubuMode || cubu.mode) === 'BU';
+      const gIsWv = !gIsBu && cubu.cuMethod === 'wv';
+      const st = gIsBu ? gr.buRes : gr.avRes;
+      return `<div class="sec-title">*${escHtml(gr.group.name.toUpperCase())} [${gIsBu ? 'BU' : 'CU'}]</div>
       <table class="sheet-table">
-        <thead><tr><th>${isBu ? 'Posisi' : 'Unit'}</th><th>${isWv ? 'Bobot (mg)' : 'Area'}</th>${isBu ? '<th>Wu (mg)</th>' : ''}<th>% Kadar</th></tr></thead>
-        <tbody>${gr.unitCells.map(c => `<tr><td class="ctr"><b>${escHtml(isBu ? c.posKey : `Unit ${c.unitNo}`)}</b></td><td class="num">${isFinite(c.area) ? fmt(c.area, isWv ? 2 : 4) : '-'}</td>${isBu ? `<td class="ctr">${isFinite(c.wu) ? fmt(c.wu, 2) : '-'}</td>` : ''}<td class="ctr"><b>${isFinite(c.pctKadar) ? fmt(c.pctKadar, 1) + '%' : '-'}</b></td></tr>`).join('')}
-        <tr class="highlight"><td colspan="${isBu ? 3 : 2}">Rata-rata: ${fmt(isBu ? st?.avg : st?.mean, 2)}% · SD: ${fmt(st?.sd, 2)}% · %RSD: ${fmt(st?.rsd, 2)}%</td><td class="ctr">${!isBu && isFinite(st?.avRounded) ? `AV = ${fmt(st.avRounded, 1)}` : (st?.pass === true ? 'MS' : (st?.pass === false ? 'TMS' : '-'))}</td></tr>
+        <thead><tr><th>${gIsBu ? 'Posisi' : 'Unit'}</th><th>${gIsWv ? 'Bobot (mg)' : 'Area'}</th>${gIsBu ? '<th>Wu (mg)</th>' : ''}<th>% Kadar</th></tr></thead>
+        <tbody>${gr.unitCells.map(c => `<tr><td class="ctr"><b>${escHtml(gIsBu ? c.posKey : `Unit ${c.unitNo}`)}</b></td><td class="num">${isFinite(c.area) ? fmt(c.area, gIsWv ? 2 : 4) : '-'}</td>${gIsBu ? `<td class="ctr">${isFinite(c.wu) ? fmt(c.wu, 2) : '-'}</td>` : ''}<td class="ctr"><b>${isFinite(c.pctKadar) ? fmt(c.pctKadar, 1) + '%' : '-'}</b></td></tr>`).join('')}
+        <tr class="highlight"><td colspan="${gIsBu ? 3 : 2}">Rata-rata: ${fmt(gIsBu ? st?.avg : st?.mean, 2)}% · SD: ${fmt(st?.sd, 2)}% · %RSD: ${fmt(st?.rsd, 2)}%</td><td class="ctr">${!gIsBu && isFinite(st?.avRounded) ? `AV = ${fmt(st.avRounded, 1)}` : (st?.pass === true ? 'MS' : (st?.pass === false ? 'TMS' : '-'))}</td></tr>
         </tbody>
       </table>`;
     }).join('');
@@ -9971,7 +10359,9 @@ function printReportWindow() {
   <table class="sheet-table"><thead><tr><th style="text-align:left">Komponen</th><th style="text-align:left">Parameter</th><th>Hasil</th><th>Kriteria</th><th>Status</th></tr></thead>
   <tbody>${(res.criteriaRows || []).map(cr => `<tr><td><b>${escHtml(cr.component || cr.componentGroup || '')}</b></td><td>${escHtml(cr.parameter)}</td><td class="ctr">${escHtml(cr.resultText)}</td><td class="ctr">${escHtml(cr.criteriaText)}</td><td class="ctr" style="font-weight:700;color:${cr.pass === true ? '#15803d' : (cr.pass === false ? '#b91c1c' : '#b45309')}">${cr.pass === true ? 'Memenuhi Syarat' : (cr.pass === false ? 'Tidak Memenuhi Syarat' : 'Belum Lengkap')}</td></tr>`).join('')}</tbody></table>`;
 
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Laporan ${isBu ? 'BU' : 'CU'} — ${escHtml(p.sampleName || 'Produk')}</title>
+  const modeShort = isMixed ? 'BU & CU' : (hasAnyBu ? 'BU' : 'CU');
+  const modeLong = isMixed ? 'BLEND & CONTENT UNIFORMITY (BU & CU)' : (hasAnyBu ? 'BLEND UNIFORMITY (BU)' : (isOnlyWv ? 'WEIGHT VARIATION (WV)' : 'CONTENT UNIFORMITY (CU)'));
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Laporan ${modeShort} — ${escHtml(p.sampleName || 'Produk')}</title>
   <style>@page{size:A4 portrait;margin:12mm}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#0f172a;margin:0;padding:14px;font-size:9.5px}
   .rep-header{border:1px solid #cbd5e1;border-top:3.5px solid #1d4ed8;background:#f8fafc;padding:9px 14px;text-align:center;border-radius:6px;margin-bottom:10px}
   .rep-header h1{margin:0 0 2px;font-size:13px;font-weight:800}.rep-header .sub{font-size:10px;font-weight:700;color:#1d4ed8}.rep-header p{margin:2px 0 0;font-size:8.5px;color:#64748b}
@@ -9981,13 +10371,13 @@ function printReportWindow() {
   table.sheet-table th{background:#f1f5f9;font-weight:700;text-align:center}table.sheet-table td.num{text-align:right}table.sheet-table td.ctr{text-align:center}
   table.sheet-table td.lbl{background:#f8fafc;font-weight:600;width:18%}table.sheet-table tr.highlight{background:#eff6ff;font-weight:700}
   .sign-table{width:100%;border-collapse:collapse;margin-top:14px;font-size:9.5px}.sign-table th,.sign-table td{border:1px solid #cbd5e1;text-align:center;padding:6px;width:50%}</style></head>
-  <body><div class="rep-header"><h1>LAPORAN ANALISA — ${isBu ? 'BLEND UNIFORMITY (BU)' : (isWv ? 'WEIGHT VARIATION (WV)' : 'CONTENT UNIFORMITY (CU)')}</h1><div class="sub">Analytical Development · Pharos Indonesia</div>
+  <body><div class="rep-header"><h1>LAPORAN ANALISA — ${modeLong}</h1><div class="sub">Analytical Development · Pharos Indonesia</div>
   <p>Produk: ${escHtml(p.sampleName || '-')} · Batch: ${escHtml(p.sampleBatch || '-')} · Tanggal: ${escHtml(p.analysisDate || '-')} · Scientist: ${escHtml(p.scientist || '-')} · Dicetak: ${escHtml(printDate)}</p></div>
   <table class="sheet-table"><tr><th colspan="2" style="text-align:left">Informasi Standar</th><th colspan="2" style="text-align:left">Informasi Sampel</th></tr>
-  <tr><td class="lbl">Standar</td><td><b>${escHtml(isWv ? 'Weight Variation' : (p.stdName || '-'))}</b></td><td class="lbl">Produk</td><td><b>${escHtml(p.sampleName || '-')}</b></td></tr>
+  <tr><td class="lbl">Standar</td><td><b>${escHtml(isOnlyWv ? 'Weight Variation' : (p.stdName || '-'))}</b></td><td class="lbl">Produk</td><td><b>${escHtml(p.sampleName || '-')}</b></td></tr>
   <tr><td class="lbl">No. LSA</td><td>${escHtml(p.stdLsa || '-')}</td><td class="lbl">Batch No.</td><td><b>${escHtml(p.sampleBatch || '-')}</b></td></tr>
   <tr><td class="lbl">Potensi</td><td>${escHtml(res.pot?.displayStr || '-')}</td><td class="lbl">Referensi</td><td>${escHtml(p.methodRef || '-')}</td></tr></table>
-  ${chartUrl ? `<div style="text-align:center;margin:6px 0"><img src="${chartUrl}" style="max-width:100%;border:1px solid #e2e8f0;border-radius:4px"></div>` : ''}
+  ${chartUrls.map(ch => `<div style="text-align:center;margin:6px 0">${ch.label ? `<div style="font-size:8.5px;font-weight:700;color:#475569;margin-bottom:2px">${escHtml(ch.label)}</div>` : ''}<img src="${ch.url}" style="max-width:100%;border:1px solid #e2e8f0;border-radius:4px"></div>`).join('')}
   ${secHtml}${critHtml}
   <table class="sign-table"><tr><th>Dilakukan oleh :</th><th>Diperiksa oleh :</th></tr><tr><td style="height:52px;vertical-align:bottom;font-weight:700">${escHtml(p.scientist || '')}</td><td></td></tr></table>
   <script>window.onload=()=>window.print();<\/script></body></html>`);
@@ -10000,16 +10390,19 @@ function exportPDF() {
   if (!jsPDFClass) { printReportWindow(); return; }
   const p = S.params || createBlankParams();
   const cubu = ensureCubuCfg(p);
-  const isBu = cubu.mode === 'BU', isWv = !isBu && cubu.cuMethod === 'wv';
+  const isMixed = Boolean(res.isMixedBuCu);
+  const hasAnyBu = res.hasBu !== undefined ? Boolean(res.hasBu) : (cubu.mode === 'BU');
+  const isOnlyWv = !hasAnyBu && cubu.cuMethod === 'wv';
   const doc = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const printDate = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
   const accentBlue = [29, 78, 216], textDark = [15, 23, 42], borderCol = [203, 213, 225];
+  const modeLong = isMixed ? 'BLEND & CONTENT UNIFORMITY (BU & CU)' : (hasAnyBu ? 'BLEND UNIFORMITY (BU)' : (isOnlyWv ? 'WEIGHT VARIATION (WV)' : 'CONTENT UNIFORMITY (CU)'));
 
   doc.setFillColor(246, 249, 255); doc.setDrawColor(...borderCol);
   doc.roundedRect(14, 10, 182, 18, 1.5, 1.5, 'FD');
   doc.setFillColor(...accentBlue); doc.rect(14, 10, 182, 1.4, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...textDark);
-  doc.text(`LAPORAN ${isBu ? 'BLEND UNIFORMITY (BU)' : (isWv ? 'WEIGHT VARIATION (WV)' : 'CONTENT UNIFORMITY (CU)')} - ${(p.sampleName || 'PRODUK').toUpperCase()}`, 105, 16.5, { align: 'center' });
+  doc.text(`LAPORAN ${modeLong} - ${(p.sampleName || 'PRODUK').toUpperCase()}`, 105, 16.5, { align: 'center' });
   doc.setFontSize(8.2); doc.setTextColor(...accentBlue); doc.text('Analytical Development - Pharos Indonesia', 105, 21, { align: 'center' });
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor(100, 116, 139);
   doc.text(`Tanggal: ${p.analysisDate || '-'}  |  Scientist: ${p.scientist || '-'}  |  Dicetak: ${printDate}  |  ${APP_VERSION}`, 105, 25.3, { align: 'center' });
@@ -10018,7 +10411,7 @@ function exportPDF() {
     startY: 31,
     head: [[{ content: 'Informasi Standar', colSpan: 2, styles: { halign: 'left' } }, { content: 'Informasi Sampel', colSpan: 2, styles: { halign: 'left' } }]],
     body: [
-      ['Nama Standar', isWv ? 'Weight Variation' : (p.stdName || '-'), 'Nama Sampel', p.sampleName || '-'],
+      ['Nama Standar', isOnlyWv ? 'Weight Variation' : (p.stdName || '-'), 'Nama Sampel', p.sampleName || '-'],
       ['No. LSA', p.stdLsa || '-', 'Batch No.', p.sampleBatch || '-'],
       ['Potensi', res.pot?.displayStr || '-', 'Referensi Metode', p.methodRef || '-']
     ],
@@ -10026,16 +10419,37 @@ function exportPDF() {
   });
 
   let curY = doc.lastAutoTable.finalY + 5;
-  const chartImg = drawAssayCanvasChart(res, 620, isBu ? 250 : 185);
-  if (chartImg && typeof doc.addImage === 'function') { doc.addImage(chartImg, 'PNG', 14, curY, 182, isBu ? 72 : 52); curY += isBu ? 76 : 56; }
-  (res.groupResults || []).forEach(gr => {
-    const st = isBu ? gr.buRes : gr.avRes;
+  const groupsList = res.groupResults || [];
+  if (isMixed) {
+    const firstBuGi = groupsList.findIndex(gr => (gr.groupType || res.cubuMode || cubu.mode) === 'BU');
+    const firstCuGi = groupsList.findIndex(gr => (gr.groupType || res.cubuMode || cubu.mode) !== 'BU');
+    if (firstBuGi >= 0) {
+      const buImg = drawAssayCanvasChart(res, 620, 250, firstBuGi);
+      if (buImg && typeof doc.addImage === 'function') { doc.addImage(buImg, 'PNG', 14, curY, 182, 72); curY += 76; }
+    }
+    if (firstCuGi >= 0) {
+      if (curY > 210) { doc.addPage(); curY = 14; }
+      const cuImg = drawAssayCanvasChart(res, 620, 185, firstCuGi);
+      if (cuImg && typeof doc.addImage === 'function') { doc.addImage(cuImg, 'PNG', 14, curY, 182, 52); curY += 56; }
+    }
+  } else {
+    const chartImg = drawAssayCanvasChart(res, 620, hasAnyBu ? 250 : 185);
+    if (chartImg && typeof doc.addImage === 'function') { doc.addImage(chartImg, 'PNG', 14, curY, 182, hasAnyBu ? 72 : 52); curY += hasAnyBu ? 76 : 56; }
+  }
+  groupsList.forEach(gr => {
+    const gIsBu = (gr.groupType || res.cubuMode || cubu.mode) === 'BU';
+    const gIsWv = !gIsBu && cubu.cuMethod === 'wv';
+    const st = gIsBu ? gr.buRes : gr.avRes;
+    if (curY > 240) { doc.addPage(); curY = 14; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...accentBlue);
+    doc.text(`${gr.group.name} [${gIsBu ? 'BU' : 'CU'}]`, 14, curY + 2);
+    curY += 3.5;
     doc.autoTable({
       startY: curY,
-      head: [[isBu ? 'Posisi' : 'Unit', isWv ? 'Bobot (mg)' : 'Area', ...(isBu ? ['Wu (mg)'] : []), '% Kadar']],
+      head: [[gIsBu ? 'Posisi' : 'Unit', gIsWv ? 'Bobot (mg)' : 'Area', ...(gIsBu ? ['Wu (mg)'] : []), '% Kadar']],
       body: [
-        ...gr.unitCells.map(c => [isBu ? c.posKey : `Unit ${c.unitNo}`, isFinite(c.area) ? fmt(c.area, isWv ? 2 : 4) : '-', ...(isBu ? [isFinite(c.wu) ? fmt(c.wu, 2) : '-'] : []), isFinite(c.pctKadar) ? fmt(c.pctKadar, 1) + '%' : '-']),
-        [`Avg: ${fmt(isBu ? st?.avg : st?.mean, 2)}%  SD: ${fmt(st?.sd, 2)}%  RSD: ${fmt(st?.rsd, 2)}%`, '', ...(isBu ? [''] : []), !isBu && isFinite(st?.avRounded) ? `AV = ${fmt(st.avRounded, 1)}` : '']
+        ...gr.unitCells.map(c => [gIsBu ? c.posKey : `Unit ${c.unitNo}`, isFinite(c.area) ? fmt(c.area, gIsWv ? 2 : 4) : '-', ...(gIsBu ? [isFinite(c.wu) ? fmt(c.wu, 2) : '-'] : []), isFinite(c.pctKadar) ? fmt(c.pctKadar, 1) + '%' : '-']),
+        [`Avg: ${fmt(gIsBu ? st?.avg : st?.mean, 2)}%  SD: ${fmt(st?.sd, 2)}%  RSD: ${fmt(st?.rsd, 2)}%`, '', ...(gIsBu ? [''] : []), !gIsBu && isFinite(st?.avRounded) ? `AV = ${fmt(st.avRounded, 1)}` : '']
       ],
       theme: 'grid', styles: { fontSize: 7.4 }, margin: { left: 14, right: 14 }
     });
@@ -10074,9 +10488,11 @@ function renderSend() {
   renderFolderStatus();
   const p = S.params || createBlankParams();
   const cubu = ensureCubuCfg(p);
-  const isBu = cubu.mode === 'BU', isWv = !isBu && cubu.cuMethod === 'wv';
-  if (!S.model && !isWv) S.model = buildAssayModel();
   const res = computeAssayResults();
+  const isMixed = Boolean(res.isMixedBuCu);
+  const hasAnyBu = res.hasBu !== undefined ? Boolean(res.hasBu) : (cubu.mode === 'BU');
+  const isOnlyWv = !hasAnyBu && cubu.cuMethod === 'wv';
+  if (!S.model && !isOnlyWv) S.model = buildAssayModel();
   const baseGroups = res.groupResults || [];
 
   if (!baseGroups.length) {
@@ -10093,23 +10509,31 @@ function renderSend() {
   });
   const selectedGroups = baseGroups.filter(gr => S.includeGroup[gr.group.id]);
 
+  const headTxt = isMixed
+    ? `Kelompok BU & CU (${selectedGroups.length}/${baseGroups.length} — Tab Mixing + CU & AV)`
+    : (hasAnyBu
+      ? `Kelompok BU ke Tab 'Mixing Awal' / 'Mixing Akhir ' (${selectedGroups.length}/${baseGroups.length})`
+      : `Kelompok CU ke Tab 'Content Uniformity' + 'AV' (${selectedGroups.length}/${baseGroups.length})`);
+
   sendBox.append(
     h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
-      h('b', { style: 'font-size:13.5px' }, isBu ? `Kelompok BU ke Tab 'Mixing Awal' / 'Mixing Akhir ' (${selectedGroups.length}/${baseGroups.length})` : `Kelompok CU ke Tab 'Content Uniformity' + 'AV' (${selectedGroups.length}/${baseGroups.length})`),
+      h('b', { style: 'font-size:13.5px' }, headTxt),
       (res.missingParams && res.missingParams.length)
         ? h('span', { class: 'badge warn' }, `${res.missingParams.length} parameter belum diisi`)
         : h('span', { class: 'badge ok' }, 'Parameter Lengkap')
     ),
     h('div', { style: 'display:flex;flex-direction:column;gap:6px' },
       baseGroups.map(gr => {
-        const st = isBu ? gr.buRes : gr.avRes;
-        const ok = isBu ? gr.buRes?.pass === true : gr.avRes?.pass === true;
-        const lblVal = isBu
+        const gIsBu = (gr.groupType || res.cubuMode || cubu.mode) === 'BU';
+        const st = gIsBu ? gr.buRes : gr.avRes;
+        const ok = gIsBu ? gr.buRes?.pass === true : gr.avRes?.pass === true;
+        const lblVal = gIsBu
           ? (isFinite(st?.avg) ? `Avg ${fmt(st.avg, 1)}% · SD ${fmt(st.sd, 2)}%` : 'Menunggu parameter')
           : (isFinite(st?.avRounded) ? `Avg ${fmt(st.mean, 1)}% · AV ${fmt(st.avRounded, 1)}` : 'Menunggu data');
         return h('label', { style: 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer;flex-wrap:wrap' },
           h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
             h('input', { type: 'checkbox', checked: Boolean(S.includeGroup[gr.group.id]), onchange: e => { S.includeGroup[gr.group.id] = e.target.checked; renderSend(); } }),
+            h('span', { class: 'badge small ' + (gIsBu ? 'info' : 'ok') }, gIsBu ? 'BU' : 'CU'),
             h('b', null, gr.group.name),
             h('span', { class: 'small muted' }, `(${gr.unitCells.length} data)`)
           ),
@@ -10122,7 +10546,9 @@ function renderSend() {
   const canRun = connAvailable() && !S.busy && selectedGroups.length > 0;
   if ($('#btnExportNewSheet')) {
     $('#btnExportNewSheet').disabled = !canRun;
-    $('#btnExportNewSheet').textContent = isBu ? 'Buat Google Sheet Baru (Tab Mixing BU)' : 'Buat Google Sheet Baru (Tab CU & AV)';
+    $('#btnExportNewSheet').textContent = isMixed
+      ? 'Buat Google Sheet Baru (Tab Mixing BU + CU & AV)'
+      : (hasAnyBu ? 'Buat Google Sheet Baru (Tab Mixing BU)' : 'Buat Google Sheet Baru (Tab CU & AV)');
   }
   if ($('#btnExportExistingSheet')) $('#btnExportExistingSheet').disabled = !canRun;
 
@@ -10252,39 +10678,46 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
   const allowAutoCopy = !opts.isNewCopy;
   const usedTitles = new Set(sheets.map(s => String(s.properties?.title || '').trim().toLowerCase()));
   const planned = [];
+  let buIdx = 0;
+  let cuIdx = 0;
+  const usedBuKeys = new Set();
+  const usedCuKeys = new Set();
 
-  if (cubu.mode === 'BU') {
-    for (let gi = 0; gi < groups.length; gi++) {
-      const gr = groups[gi];
-      const isAkhir = /akhir|final/i.test(gr.group.name) || gi === 1;
+  for (let gi = 0; gi < groups.length; gi++) {
+    const gr = groups[gi];
+    const gIsBu = (gr.groupType || res.cubuMode || cubu.mode) === 'BU';
+    if (gIsBu) {
+      const subIdx = buIdx++;
+      const allowCopyHere = allowAutoCopy || subIdx >= 2;
       let targetKey, desiredTitle, templateKey;
-      if (gi >= 2) {
+      if (subIdx >= 2) {
         templateKey = 'mixing awal';
         desiredTitle = sanitizeSheetTabName(`Mixing ${gr.group.name}`, new Set([...usedTitles]));
         targetKey = desiredTitle.trim().toLowerCase();
       } else {
+        const isAkhir = (/akhir|final/i.test(gr.group.name) && !usedBuKeys.has('mixing akhir')) || (subIdx === 1 && usedBuKeys.has('mixing awal'));
         targetKey = isAkhir ? 'mixing akhir' : 'mixing awal';
         templateKey = targetKey;
         desiredTitle = isAkhir ? 'Mixing Akhir ' : 'Mixing Awal';
+        usedBuKeys.add(targetKey);
       }
       const ensured = await ensureTabFromMasterTemplate(
         spreadsheetId, sheets, masterSheetCache,
         t => t === targetKey,
         desiredTitle,
-        { allowAutoCopy, templatePredicate: t => t === templateKey }
+        { allowAutoCopy: allowCopyHere, templatePredicate: t => t === templateKey }
       );
       if (!ensured || !ensured.sheet) continue;
       usedTitles.add(String(ensured.sheet.properties.title || '').trim().toLowerCase());
       keptSheetIds.add(ensured.sheet.properties.sheetId);
       if (ensured.created) createdTabs.push(ensured.sheet.properties.title.trim());
-      planned.push({ kind: 'BU', gr, gi, sheet: ensured.sheet, fromScratch: ensured.fromScratch });
-    }
-  } else {
-    for (let gi = 0; gi < groups.length; gi++) {
-      const gr = groups[gi];
-      const isCoat = /coat|salut/i.test(gr.group.name) || gi === 1;
+      planned.push({ kind: 'BU', gr, gi, subIdx, sheet: ensured.sheet, fromScratch: ensured.fromScratch });
+    } else {
+      const subIdx = cuIdx++;
+      const allowCopyHere = allowAutoCopy || subIdx >= 2;
+      let isCoat = false;
       let cuMatchPred, cuTplPred, cuDesiredTitle, avMatchPred, avTplPred, avDesiredTitle;
-      if (gi >= 2) {
+      if (subIdx >= 2) {
         cuDesiredTitle = sanitizeSheetTabName(`CU ${gr.group.name}`, new Set([...usedTitles]));
         const cuKey = cuDesiredTitle.trim().toLowerCase();
         cuMatchPred = t => t === cuKey;
@@ -10294,8 +10727,10 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
         avMatchPred = t => t === avKey;
         avTplPred = t => t === 'av core';
       } else {
+        isCoat = (/coat|salut/i.test(gr.group.name) && !usedCuKeys.has('content uniformity coat')) || (subIdx === 1 && usedCuKeys.has('content uniformity core'));
         const primaryCu = isCoat ? 'content uniformity coat' : 'content uniformity core';
         const primaryAv = isCoat ? 'av coat' : 'av core';
+        usedCuKeys.add(primaryCu);
         cuMatchPred = t => t === primaryCu;
         cuTplPred = t => t === primaryCu;
         cuDesiredTitle = isCoat ? 'Content Uniformity Coat' : 'Content Uniformity Core';
@@ -10305,7 +10740,7 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
       }
       const cuEnsured = await ensureTabFromMasterTemplate(
         spreadsheetId, sheets, masterSheetCache, cuMatchPred, cuDesiredTitle,
-        { allowAutoCopy, templatePredicate: cuTplPred }
+        { allowAutoCopy: allowCopyHere, templatePredicate: cuTplPred }
       );
       if (!cuEnsured || !cuEnsured.sheet) continue;
       usedTitles.add(String(cuEnsured.sheet.properties.title || '').trim().toLowerCase());
@@ -10314,14 +10749,14 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
 
       const avEnsured = await ensureTabFromMasterTemplate(
         spreadsheetId, sheets, masterSheetCache, avMatchPred, avDesiredTitle,
-        { allowAutoCopy, templatePredicate: avTplPred }
+        { allowAutoCopy: allowCopyHere, templatePredicate: avTplPred }
       );
       if (avEnsured && avEnsured.sheet) {
         usedTitles.add(String(avEnsured.sheet.properties.title || '').trim().toLowerCase());
         keptSheetIds.add(avEnsured.sheet.properties.sheetId);
         if (avEnsured.created) createdTabs.push(avEnsured.sheet.properties.title.trim());
       }
-      planned.push({ kind: 'CU', gr, gi, isCoat, sheet: cuEnsured.sheet, fromScratch: cuEnsured.fromScratch, avSheet: avEnsured?.sheet || null });
+      planned.push({ kind: 'CU', gr, gi, subIdx, isCoat, sheet: cuEnsured.sheet, fromScratch: cuEnsured.fromScratch, avSheet: avEnsured?.sheet || null });
     }
   }
 
@@ -10335,7 +10770,9 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
   }
 
   for (const job of planned) {
-    const { gr, gi, sheet, fromScratch } = job;
+    const { gr, gi, subIdx, sheet, fromScratch } = job;
+    const grpStd = (S.model?.stdSets || []).find(s => s.id === gr.group.stdId) || firstStd;
+    const grpStdSt = grpStd ? res.stdStatsMap[grpStd.id] : firstStdSt;
     const tabTitle = sheet.properties.title;
     const sheetId = sheet.properties.sheetId;
     writtenTabs.push(tabTitle.trim());
@@ -10371,7 +10808,7 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
         { range: `${quoteTab(tabTitle)}!F10:F14`, values: [[p.sampleName || '-'], [p.sampleBatch || '-'], [p.sampleMfgDate || '-'], [p.sampleEd || '-'], [p.sampleManufacturer || '-']] }
       );
 
-      const nStd = firstStd ? Math.max(5, firstStd.stdRows.length) : 5;
+      const nStd = grpStd ? Math.max(5, grpStd.stdRows.length) : 5;
       const stdShift = Math.max(0, nStd - 5);
       const stdAvgR = 23 + stdShift;
       if (stdShift > 0 && !fromScratch) {
@@ -10380,12 +10817,12 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
           requests: [{ insertDimension: { range: { sheetId, dimension: 'ROWS', startIndex: 21, endIndex: 21 + stdShift }, inheritFromBefore: true } }]
         });
       }
-      if (firstStd && firstStdSt) {
+      if (grpStd && grpStdSt) {
         const endS = 17 + nStd;
         const stdRows = [];
         for (let i = 0; i < nStd; i++) {
-          const r = firstStd.stdRows[i];
-          if (i === 0) stdRows.push([1, firstStdSt.ws || '', fValOrExpr(firstStdSt.dsRaw || firstStdSt.ds), r?.area ?? '', fExpr(`=AVERAGE(D18:D${endS})`), fExpr(`=STDEV(D18:D${endS})`), fExpr(`=F18/E18*100`), r?.tail ?? '', r?.plates ?? '']);
+          const r = grpStd.stdRows[i];
+          if (i === 0) stdRows.push([1, grpStdSt.ws || '', fValOrExpr(grpStdSt.dsRaw || grpStdSt.ds), r?.area ?? '', fExpr(`=AVERAGE(D18:D${endS})`), fExpr(`=STDEV(D18:D${endS})`), fExpr(`=F18/E18*100`), r?.tail ?? '', r?.plates ?? '']);
           else stdRows.push([i + 1, '', '', r?.area ?? '', '', '', '', r?.tail ?? '', r?.plates ?? '']);
         }
         updates.push(
@@ -10411,12 +10848,12 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
         return [
           c.posKey || `Pos ${ci + 1}`,
           isFinite(c.area) ? c.area : '',
-          ci === 0 ? (firstStdSt?.ws || '') : '',
+          ci === 0 ? (grpStdSt?.ws || '') : '',
           isFinite(c.gross) ? c.gross : '',
           isFinite(c.tare) ? c.tare : '',
           wuCell,
           ci === 0 ? fNum(gr.avgWt) : '',
-          ci === 0 ? fValOrExpr(firstStdSt?.dsRaw || firstStdSt?.ds || p.defaultDs) : '',
+          ci === 0 ? fValOrExpr(grpStdSt?.dsRaw || grpStdSt?.ds || p.defaultDs) : '',
           ci === 0 ? fNum(gr.du) : '',
           ci === 0 ? fNum(gr.L) : '',
           ci === 0 ? fNum(potEff) : '',
@@ -10470,7 +10907,7 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
       if (p.scientist) {
         updates.push({ range: `${quoteTab(tabTitle)}!A${avgR + 15}`, values: [[p.scientist]] });
       }
-      if (!opts.isNewCopy && coverSheet && gi === 0) {
+      if (!opts.isNewCopy && coverSheet && subIdx === 0) {
         const ct = coverSheet.properties.title;
         updates.push(
           { range: `${quoteTab(ct)}!B3:B7`, values: [[`: ${p.sampleName || '-'}`], [`: ${p.sampleBatch || '-'}`], [`: ${p.projectName || '-'}`], [`: ${p.analysisDate || '-'}`], [`: ${p.methodRef || '-'}`]] },
@@ -10512,8 +10949,8 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
         { range: `${quoteTab(cuTitle)}!E11:E15`, values: [[p.sampleName || '-'], [p.sampleBatch || '-'], [p.sampleMfgDate || '-'], [p.sampleEd || '-'], [p.sampleManufacturer || '-']] }
       );
 
-      const nStd = (firstStd && firstStdSt && cubu.cuMethod !== 'wv') ? Math.max(5, firstStd.stdRows.length) : 5;
-      const stdShift = (firstStd && firstStdSt && cubu.cuMethod !== 'wv') ? Math.max(0, nStd - 5) : 0;
+      const nStd = (grpStd && grpStdSt && cubu.cuMethod !== 'wv') ? Math.max(5, grpStd.stdRows.length) : 5;
+      const stdShift = (grpStd && grpStdSt && cubu.cuMethod !== 'wv') ? Math.max(0, nStd - 5) : 0;
       const stdAvgR = 25 + stdShift;
       if (stdShift > 0 && !fromScratch) {
         await call(SHEETS, 'update_spreadsheet', {
@@ -10521,12 +10958,12 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
           requests: [{ insertDimension: { range: { sheetId, dimension: 'ROWS', startIndex: 23, endIndex: 23 + stdShift }, inheritFromBefore: true } }]
         });
       }
-      if (firstStd && firstStdSt && cubu.cuMethod !== 'wv') {
+      if (grpStd && grpStdSt && cubu.cuMethod !== 'wv') {
         const endS = 19 + nStd;
         const stdRows = [];
         for (let i = 0; i < nStd; i++) {
-          const r = firstStd.stdRows[i];
-          if (i === 0) stdRows.push([1, firstStdSt.ws || '', fValOrExpr(firstStdSt.dsRaw || firstStdSt.ds), r?.area ?? '', fExpr(`=AVERAGE(D20:D${endS})`), fExpr(`=STDEV(D20:D${endS})`), fExpr(`=F20/E20*100`), r?.tail ?? '']);
+          const r = grpStd.stdRows[i];
+          if (i === 0) stdRows.push([1, grpStdSt.ws || '', fValOrExpr(grpStdSt.dsRaw || grpStdSt.ds), r?.area ?? '', fExpr(`=AVERAGE(D20:D${endS})`), fExpr(`=STDEV(D20:D${endS})`), fExpr(`=F20/E20*100`), r?.tail ?? '']);
           else stdRows.push([i + 1, '', '', r?.area ?? '', '', '', '', r?.tail ?? '']);
         }
         updates.push(
@@ -10551,7 +10988,7 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
           return [c.unitNo || (ci + 1), isFinite(c.area) ? c.area : '', ci === 0 ? fExpr(`=AVERAGE(B${startR}:B${startR + gr.unitCells.length - 1})`) : '', ci === 0 ? fNum(toNum(cubu.wvAssayPct) || 100) : '', '', '', '', fExpr(`=B${rn}*$D$${startR}/$C$${startR}`)];
         }
         const fH = fExpr(`=(B${rn}/$E$20)*($B$20/$F$${startR})*($E$${startR}/$D$${startR})*$G$${startR}`);
-        return [c.unitNo || (ci + 1), isFinite(c.area) ? c.area : '', ci === 0 ? (firstStdSt?.ws || '') : '', ci === 0 ? fValOrExpr(firstStdSt?.dsRaw || firstStdSt?.ds || p.defaultDs) : '', ci === 0 ? fNum(gr.du) : '', ci === 0 ? fNum(gr.L) : '', ci === 0 ? fNum(potEff) : '', fH];
+        return [c.unitNo || (ci + 1), isFinite(c.area) ? c.area : '', ci === 0 ? (grpStdSt?.ws || '') : '', ci === 0 ? fValOrExpr(grpStdSt?.dsRaw || grpStdSt?.ds || p.defaultDs) : '', ci === 0 ? fNum(gr.du) : '', ci === 0 ? fNum(gr.L) : '', ci === 0 ? fNum(potEff) : '', fH];
       });
       const endR = startR + Math.max(0, sampleRows.length - 1);
       updates.push({ range: `${quoteTab(cuTitle)}!A${startR}:H${endR}`, values: sampleRows });
@@ -10657,7 +11094,8 @@ async function executeSheetsExport(mode) {
   setP(20, 'Menyiapkan ekspor BU dan CU…');
   try {
     let targetId = '';
-    const title = `Laporan ${cubu.mode} - ${p.sampleName || 'Produk'}`;
+    const modeTitle = res.isMixedBuCu ? 'BU & CU' : (res.hasBu ? 'BU' : 'CU');
+    const title = `Laporan ${modeTitle} - ${p.sampleName || 'Produk'}`;
     if (mode === 'existing') {
       const raw = ($('#existingSheetInput')?.value || '').trim();
       const extracted = typeof extractSheetId === 'function' ? extractSheetId(raw) : '';
@@ -10717,6 +11155,8 @@ function saveSessionJson() {
     module: 'bucu', version: APP_VERSION, savedAt: new Date().toISOString(),
     params: S.params, stdParams: S.stdParams, pointParams: S.pointParams,
     repWeights: S.repWeights, buVialWeights: S.buVialWeights, groupMeta: S.groupMeta,
+    groupTypeOverrides: S.groupTypeOverrides, groupNameOverrides: S.groupNameOverrides,
+    groupStdMap: S.groupStdMap, includeGroup: S.includeGroup,
     vierordtFileRole: S.vierordtFileRole, rowEdits: S.rowEdits,
     manualStdRows: S.manualStdRows, manualUksRows: S.manualUksRows,
     customGroups: S.customGroups, sessionAiNameMap: S.sessionAiNameMap,
@@ -10739,6 +11179,10 @@ async function loadSessionJson(fileList) {
     if (obj.repWeights) S.repWeights = obj.repWeights;
     if (obj.buVialWeights) S.buVialWeights = obj.buVialWeights;
     if (obj.groupMeta) S.groupMeta = obj.groupMeta;
+    if (obj.groupTypeOverrides) S.groupTypeOverrides = obj.groupTypeOverrides;
+    if (obj.groupNameOverrides) S.groupNameOverrides = obj.groupNameOverrides;
+    if (obj.groupStdMap) S.groupStdMap = obj.groupStdMap;
+    if (obj.includeGroup) S.includeGroup = obj.includeGroup;
     if (obj.vierordtFileRole) S.vierordtFileRole = obj.vierordtFileRole;
     if (obj.rowEdits) S.rowEdits = obj.rowEdits;
     if (obj.manualStdRows) S.manualStdRows = obj.manualStdRows;
