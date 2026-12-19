@@ -338,18 +338,18 @@ const MODULES = {
     appVersion: 'AndevStudio Dissolution v1.5.0',
     portalNotice: 'Pada mode pratinjau file tunggal ini, Anda sedang berada langsung di modul Disolusi Studio.',
     p1Title: 'Unggah Data Disolusi',
-    p1Desc: 'Unggah dokumen hasil HPLC / UHPLC / UV-Vis (PDF, CSV, TSV, TXT) untuk Larutan Standar dan Vessel Disolusi (V1–V6 / Stage S1–S3, Acid & Buffer).',
-    dropHint: 'Dapat berupa 1 file sekuens gabungan atau beberapa file per titik waktu (T15, T30, Acid, Buffer) serta Bracketing',
-    p3Desc: 'Isi parameter media, standar, dan kriteria USP &lt;711&gt; untuk menghitung <code>%Disolusi</code>.',
+    p1Desc: 'Format didukung: PDF, CSV, TSV, TXT (HPLC / UHPLC / UV-Vis).',
+    dropHint: 'Mendukung 1 file gabungan atau banyak file (T15, T30, Acid, Buffer).',
+    p3Desc: 'Kolom (*) wajib diisi untuk menghitung <code>%Disolusi</code>.',
     p4Title: 'Review Hasil &amp; Evaluasi Profil Disolusi',
-    p4Desc: 'Ringkasan kesesuaian sistem (SST), kurva profil % terlarut, matriks vessel per titik waktu, serta evaluasi stage S1–S3 / A1–B3 / L1–L3.',
-    p5Title: 'Ekspor ke Google Sheets (Master Template — Tab Disolusi)',
-    p5Desc: 'Buat spreadsheet baru khusus tab <b>Disolusi</b> atau perbarui tab <b>Disolusi</b> pada file Laporan Pemeriksaan Produk di Google Drive.',
-    p5NewTitle: 'Buat Spreadsheet Baru (Khusus Tab Disolusi)',
-    p5NewDesc: 'Membuat Google Spreadsheet baru di folder Drive tujuan yang berisi khusus tab <b>Disolusi</b> lengkap dengan data standar, vessel, rumus <code>% Disolusi</code>, dan Kriteria Penerimaan.',
+    p4Desc: 'Ringkasan SST, kurva profil % terlarut, dan evaluasi USP &lt;711&gt;.',
+    p5Title: 'Ekspor ke Google Sheets — Tab Disolusi',
+    p5Desc: 'Buat file baru atau perbarui laporan produk di Google Drive.',
+    p5NewTitle: 'Buat Spreadsheet Baru (Tab Disolusi)',
+    p5NewDesc: 'Salin Master Template menjadi file baru (khusus tab <b>Disolusi</b>).',
     p5NewBtn: 'Buat Google Sheet Baru (Tab Disolusi)',
-    p5ExTitle: 'Isi Tab Disolusi pada Spreadsheet yang Ada',
-    p5ExDesc: 'Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Disolusi</b> (dan otomatis menyinkronkan ringkasan pada tab <b>Cover</b> bila tersedia).',
+    p5ExTitle: 'Perbarui Tab Disolusi pada File Eksisting',
+    p5ExDesc: 'Perbarui tab <b>Disolusi</b> dan sinkronkan tab <b>Cover</b> bila ada.',
     p5ExBtn: 'Perbarui Tab Disolusi pada File Ini',
     p1SopHtml: `<details class="card">
       <summary>Panduan Format Penamaan Sekuens Disolusi (SOP)</summary>
@@ -387,20 +387,20 @@ const MODULES = {
     appVersion: 'AndevStudio BU-CU v1.5.0',
     portalNotice: 'Pada mode pratinjau file tunggal ini, Anda sedang berada langsung di modul BU dan CU Studio.',
     p1Title: 'Unggah Data Uniformity (BU dan CU)',
-    p1Desc: 'Pilih mode Blend Uniformity (BU) atau Content Uniformity (CU / Weight Variation), lalu unggah sekuens hasil instrumen (atau buat kerangka kosong / isi bobot WV langsung).',
-    dropHint: 'Dapat berupa 1 file sekuens gabungan atau beberapa file per tahap (Mixing Awal, Mixing Akhir, Core, Coat) — atau gunakan Mode Weight Variation (WV)',
+    p1Desc: 'Format didukung: PDF, CSV, TSV, TXT (atau Mode WV).',
+    dropHint: 'Mendukung 1 file gabungan atau banyak file (Mixing Awal/Akhir, Core, Coat).',
     pastePlaceholder: 'Label sumber (mis. Sekuens BU / CU)',
-    p2Desc: 'Periksa hasil pembacaan injeksi Standar (SST), Bracketing, serta pemetaan Posisi Mixer BU (10 posisi Bin Blender) atau Unit CU (10/30 unit).',
-    p3Desc: 'Isi kolom bertanda merah (*) untuk menghitung <code>%Kadar</code> BU atau Nilai <code>AV</code> USP &lt;905&gt; (CU / WV).',
+    p2Desc: 'Periksa injeksi Standar (SST), Bracketing, dan posisi/unit sampel.',
+    p3Desc: 'Kolom (*) wajib diisi untuk menghitung <code>%Kadar</code> / <code>AV</code>.',
     p4Title: 'Review Hasil &amp; Evaluasi Uniformity (BU dan CU)',
-    p4Desc: 'Ringkasan kesesuaian sistem (SST), Heatmap posisi mixer Bin Blender (BU) atau rincian Acceptance Value USP &lt;905&gt; (CU / WV), tabel detail, dan evaluasi kriteria penerimaan.',
-    p5Title: 'Ekspor ke Google Sheets (Master Template — BU dan CU / AV)',
-    p5Desc: 'Buat spreadsheet baru khusus tab <b>Mixing Awal/Akhir</b> (BU) atau <b>Content Uniformity + AV</b> (CU), atau perbarui file Laporan Pemeriksaan Produk di Google Drive.',
-    p5NewTitle: 'Buat Spreadsheet Baru (Tab BU / CU &amp; AV)',
-    p5NewDesc: 'Membuat Google Spreadsheet baru di folder Drive tujuan yang berisi tab target <b>Mixing Awal/Akhir</b> atau <b>Content Uniformity &amp; AV</b> beserta rumus aktif dan Kriteria Penerimaan.',
+    p4Desc: 'Ringkasan SST, heatmap BU / distribusi CU, dan kriteria USP &lt;905&gt;.',
+    p5Title: 'Ekspor ke Google Sheets — BU dan CU / AV',
+    p5Desc: 'Buat file baru atau perbarui laporan produk di Google Drive.',
+    p5NewTitle: 'Buat Spreadsheet Baru (BU / CU &amp; AV)',
+    p5NewDesc: 'Salin Master Template menjadi file baru (tab BU / CU &amp; AV).',
     p5NewBtn: 'Buat Google Sheet Baru (BU dan CU)',
-    p5ExTitle: 'Isi Tab BU / CU &amp; AV pada Spreadsheet yang Ada',
-    p5ExDesc: 'Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Mixing Awal/Akhir</b> atau <b>Content Uniformity + AV</b> (dan otomatis menyinkronkan tab <b>Cover</b> bila tersedia).',
+    p5ExTitle: 'Perbarui Tab BU / CU &amp; AV pada File Eksisting',
+    p5ExDesc: 'Perbarui tab <b>Mixing</b> / <b>CU &amp; AV</b> dan sinkronkan <b>Cover</b> bila ada.',
     p5ExBtn: 'Perbarui Tab BU / CU pada File Ini',
     p1SopHtml: `<details class="card">
       <summary>Panduan Format Penamaan Sekuens BU dan CU (SOP)</summary>
@@ -523,16 +523,16 @@ function buildOne(modKey) {
     `<span class="sub">${mod.appSub}</span>`
   );
   html = html.replace(
-    /<h2>Unggah Data Instrumen<\/h2>\s*<p>Unggah dokumen hasil HPLC \/ UHPLC \/ Spektrofotometer UV-Vis \(PDF, CSV, TSV, TXT\) untuk Larutan Standar dan Sampel Penetapan Kadar\.<\/p>/,
+    /<h2>Unggah Data Instrumen<\/h2>\s*<p>Format didukung: PDF, CSV, TSV, TXT \(HPLC \/ UHPLC \/ UV-Vis\)\.<\/p>/,
     `<h2>${mod.p1Title}</h2>\n      <p>${mod.p1Desc}</p>`
   );
   html = html.replace(
-    /<div class="hint">Dapat berupa 1 file sekuens gabungan atau beberapa file terpisah \(Standar, Sampel Core, Sampel Coat, Bracketing\)<\/div>/,
+    /<div class="hint">Mendukung unggah 1 file gabungan atau banyak file sekaligus\.<\/div>/,
     `<div class="hint">${mod.dropHint}</div>`
   );
   if (mod.pastePlaceholder) {
     html = html.replace(
-      /placeholder="Label sumber \(mis\. Sekuens Kadar\)"/,
+      /placeholder="Label sumber \(opsional\)"/,
       `placeholder="${mod.pastePlaceholder}"`
     );
   }
@@ -544,24 +544,24 @@ function buildOne(modKey) {
   }
   if (mod.p2Desc) {
     html = html.replace(
-      /<p>Periksa hasil pembacaan injeksi Standar, Tailing Factor, Theoretical Plates, serta pengelompokan Titik Sampling &amp; Replikat Sampel\.<\/p>/,
+      /<p>Periksa injeksi Standar, SST, dan pengelompokan sampel\.<\/p>/,
       `<p>${mod.p2Desc}</p>`
     );
   }
   html = html.replace(
-    /<p>Isi kolom bertanda merah \(\*\) untuk menghitung <code>%Kadar<\/code>\.<\/p>/,
+    /<p>Kolom \(\*\) wajib diisi untuk menghitung <code>%Kadar<\/code>\.<\/p>/,
     `<p>${mod.p3Desc}</p>`
   );
   html = html.replace(
-    /<h2>Review Hasil &amp; Evaluasi Penetapan Kadar<\/h2>\s*<p>Ringkasan kesesuaian sistem \(SST\), tabel perhitungan %Kadar per titik sampling, dan evaluasi kriteria penerimaan\.<\/p>/,
+    /<h2>Review Hasil &amp; Evaluasi Penetapan Kadar<\/h2>\s*<p>Ringkasan SST, %Kadar, dan kriteria penerimaan\.<\/p>/,
     `<h2>${mod.p4Title}</h2>\n      <p>${mod.p4Desc}</p>`
   );
   html = html.replace(
-    /<h2>Ekspor ke Google Sheets \(Master Template — Tab Kadar\)<\/h2>\s*<p>Buat spreadsheet baru khusus tab <b>Kadar<\/b> atau perbarui tab <b>Kadar<\/b> pada file Laporan Pemeriksaan Produk di Google Drive\.<\/p>/,
+    /<h2>Ekspor ke Google Sheets — Tab Kadar<\/h2>\s*<p>Buat file baru atau perbarui laporan produk di Google Drive\.<\/p>/,
     `<h2>${mod.p5Title}</h2>\n      <p>${mod.p5Desc}</p>`
   );
   html = html.replace(
-    /<h3>Buat Spreadsheet Baru \(Khusus Tab Kadar\)<\/h3>\s*<p>Membuat Google Spreadsheet baru di folder Drive tujuan yang berisi khusus tab <b>Kadar<\/b> lengkap dengan data injeksi, bobot, rumus <code>%Kadar<\/code>, serta tabel Kriteria Penerimaan\.<\/p>/,
+    /<h3>Buat Spreadsheet Baru \(Tab Kadar\)<\/h3>\s*<p>Salin Master Template menjadi file baru \(khusus tab <b>Kadar<\/b>\)\.<\/p>/,
     `<h3>${mod.p5NewTitle}</h3>\n            <p>${mod.p5NewDesc}</p>`
   );
   html = html.replace(
@@ -569,7 +569,7 @@ function buildOne(modKey) {
     `>${mod.p5NewBtn}<`
   );
   html = html.replace(
-    /<h3>Isi Tab Kadar pada Spreadsheet yang Ada<\/h3>\s*<p>Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Kadar<\/b> \(dan otomatis menyinkronkan ringkasan pada tab <b>Cover<\/b> bila tersedia\)\.<\/p>/,
+    /<h3>Perbarui Tab Kadar pada File Eksisting<\/h3>\s*<p>Perbarui tab <b>Kadar<\/b> dan sinkronkan tab <b>Cover<\/b> bila ada\.<\/p>/,
     `<h3>${mod.p5ExTitle}</h3>\n            <p>${mod.p5ExDesc}</p>`
   );
   html = html.replace(

@@ -1107,7 +1107,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
   <section class="panel active" id="p1">
     <div class="section-header">
       <h2>Unggah Data Uniformity (BU dan CU)</h2>
-      <p>Pilih mode Blend Uniformity (BU) atau Content Uniformity (CU / Weight Variation), lalu unggah sekuens hasil instrumen (atau buat kerangka kosong / isi bobot WV langsung).</p>
+      <p>Format didukung: PDF, CSV, TSV, TXT (atau Mode WV).</p>
     </div>
 
     <div id="scenarioBarStep1"></div>
@@ -1125,7 +1125,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           </div>
           <b>Pilih atau seret file PDF / CSV / TXT ke sini</b>
-          <div class="hint">Dapat berupa 1 file sekuens gabungan atau beberapa file per tahap (Mixing Awal, Mixing Akhir, Core, Coat) — atau gunakan Mode Weight Variation (WV)</div>
+          <div class="hint">Mendukung 1 file gabungan atau banyak file (Mixing Awal/Akhir, Core, Coat).</div>
           <input type="file" id="fiMain" accept=".pdf,.csv,.tsv,.txt" multiple hidden>
         </div>
         <div class="upload-loading" id="uploadLoadingMain" style="display:none" aria-live="polite">
@@ -1148,7 +1148,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
             <textarea id="pasteRawInput" placeholder="Nama Sampel, RT, Area, Tailing, Plates..."></textarea>
           </label>
           <div class="row" style="justify-content:space-between;gap:8px">
-            <input type="text" id="pasteDocLabel" placeholder="Label sumber (opsional)" style="flex:1;min-width:140px">
+            <input type="text" id="pasteDocLabel" placeholder="Label sumber (mis. Sekuens BU / CU)" style="flex:1;min-width:140px">
             <button class="btn primary small" type="button" id="btnAddPaste" onclick="handleAddPastedText()">Tambahkan</button>
           </div>
           <div style="border-top:1px dashed var(--line-strong);padding-top:8px">
@@ -1190,7 +1190,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
     <div class="section-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
       <div>
         <h2>Verifikasi Sampel &amp; Standar (SST)</h2>
-        <p>Periksa hasil pembacaan injeksi Standar (SST), Bracketing, serta pemetaan Posisi Mixer BU (10 posisi Bin Blender) atau Unit CU (10/30 unit).</p>
+        <p>Periksa injeksi Standar (SST), Bracketing, dan posisi/unit sampel.</p>
       </div>
       <div class="row">
         <button class="btn small" type="button" onclick="addManualSampleGroup()">+ Kelompok Sampel</button>
@@ -1209,9 +1209,9 @@ body.has-pdf-preview .pdf-pane { display: flex; }
     <div class="section-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
       <div>
         <h2>Parameter &amp; Penimbangan</h2>
-        <p>Isi kolom bertanda merah (*) untuk menghitung <code>%Kadar</code> BU atau Nilai <code>AV</code> USP &lt;905&gt; (CU / WV).</p>
+        <p>Kolom (*) wajib diisi untuk menghitung <code>%Kadar</code> / <code>AV</code>.</p>
       </div>
-      <button class="btn small danger-outline" type="button" onclick="resetAllParams()" title="Kosongkan seluruh isian parameter">Kosongkan Isian</button>
+      <button class="btn small danger-outline" type="button" onclick="resetAllParams()" title="Kosongkan seluruh isian parameter" aria-label="Kosongkan seluruh isian parameter">Kosongkan Isian</button>
     </div>
     <div id="p3body"></div>
     <div class="nav">
@@ -1224,7 +1224,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
   <section class="panel" id="p4">
     <div class="section-header">
       <h2>Review Hasil &amp; Evaluasi Uniformity (BU dan CU)</h2>
-      <p>Ringkasan kesesuaian sistem (SST), Heatmap posisi mixer Bin Blender (BU) atau rincian Acceptance Value USP &lt;905&gt; (CU / WV), tabel detail, dan evaluasi kriteria penerimaan.</p>
+      <p>Ringkasan SST, heatmap BU / distribusi CU, dan kriteria USP &lt;905&gt;.</p>
     </div>
     <div id="p4body"></div>
     <div class="nav">
@@ -1236,8 +1236,8 @@ body.has-pdf-preview .pdf-pane { display: flex; }
   <!-- STEP 5: EKSPOR KE GOOGLE SHEETS -->
   <section class="panel" id="p5">
     <div class="section-header">
-      <h2>Ekspor ke Google Sheets (Master Template — BU dan CU / AV)</h2>
-      <p>Buat spreadsheet baru khusus tab <b>Mixing Awal/Akhir</b> (BU) atau <b>Content Uniformity + AV</b> (CU), atau perbarui file Laporan Pemeriksaan Produk di Google Drive.</p>
+      <h2>Ekspor ke Google Sheets — BU dan CU / AV</h2>
+      <p>Buat file baru atau perbarui laporan produk di Google Drive.</p>
     </div>
 
     <div class="card">
@@ -1250,8 +1250,8 @@ body.has-pdf-preview .pdf-pane { display: flex; }
               <span class="p5-step-num">Opsi 1 · File Baru</span>
               <span id="newSheetStepBadge"></span>
             </div>
-            <h3>Buat Spreadsheet Baru (Tab BU / CU &amp; AV)</h3>
-            <p>Membuat Google Spreadsheet baru di folder Drive tujuan yang berisi tab target <b>Mixing Awal/Akhir</b> atau <b>Content Uniformity &amp; AV</b> beserta rumus aktif dan Kriteria Penerimaan.</p>
+            <h3>Buat Spreadsheet Baru (BU / CU &amp; AV)</h3>
+            <p>Salin Master Template menjadi file baru (tab BU / CU &amp; AV).</p>
           </div>
           <button class="btn primary p5-act-btn" id="btnExportNewSheet" type="button" onclick="executeSheetsExport('new')">Buat Google Sheet Baru (BU dan CU)</button>
         </div>
@@ -1262,8 +1262,8 @@ body.has-pdf-preview .pdf-pane { display: flex; }
               <span class="p5-step-num">Opsi 2 · File Eksisting</span>
               <span class="small muted">Gabung ke Laporan Produk</span>
             </div>
-            <h3>Isi Tab BU / CU &amp; AV pada Spreadsheet yang Ada</h3>
-            <p>Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Mixing Awal/Akhir</b> atau <b>Content Uniformity + AV</b> (dan otomatis menyinkronkan tab <b>Cover</b> bila tersedia).</p>
+            <h3>Perbarui Tab BU / CU &amp; AV pada File Eksisting</h3>
+            <p>Perbarui tab <b>Mixing</b> / <b>CU &amp; AV</b> dan sinkronkan <b>Cover</b> bila ada.</p>
             <label class="f" style="margin-top:8px">
               URL atau ID Spreadsheet Tujuan
               <input type="text" id="existingSheetInput" placeholder="https://docs.google.com/spreadsheets/d/..." style="font-family:monospace;font-size:12px">
@@ -1295,7 +1295,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
         </div>
         <div id="folderStatus"></div>
         <details style="margin-top:10px;font-size:12px" id="folderCustomDetails">
-          <summary>Ubah folder tujuan penyimpanan</summary>
+          <summary>Ubah folder</summary>
           <div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px">
             <label class="f" style="flex:1;margin:0;font-size:12px">
               ID atau Tautan Folder Google Drive
@@ -8995,8 +8995,8 @@ function buildMethodDbCard() {
           ) : null
         ),
         id ? h('button', { type: 'button', class: 'btn small primary', disabled: METHOD_DB.busy, onclick: () => saveCurrentMethodToDb() }, 'Simpan Metode') : null,
-        h('button', { type: 'button', class: 'btn small p3-icon-btn', title: 'Muat ulang database metode', onclick: () => loadMethodDb(true) }, '↻'),
-        h('button', { type: 'button', class: 'btn small p3-icon-btn', title: 'Pengaturan link Database Metode', onclick: () => { S._methodDbSettingsOpen = !S._methodDbSettingsOpen; renderParams(); } }, '⚙')
+        h('button', { type: 'button', class: 'btn small p3-icon-btn', title: 'Muat ulang database metode', 'aria-label': 'Muat ulang database metode', onclick: () => loadMethodDb(true) }, '↻'),
+        h('button', { type: 'button', class: 'btn small p3-icon-btn', title: 'Pengaturan link Database Metode', 'aria-label': 'Pengaturan link Database Metode', onclick: () => { S._methodDbSettingsOpen = !S._methodDbSettingsOpen; renderParams(); } }, '⚙')
       )
     ),
     noticeBox,

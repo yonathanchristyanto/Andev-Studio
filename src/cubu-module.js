@@ -2668,8 +2668,8 @@ function buildMethodDbCard() {
           ) : null
         ),
         id ? h('button', { type: 'button', class: 'btn small primary', disabled: METHOD_DB.busy, onclick: () => saveCurrentMethodToDb() }, 'Simpan Metode') : null,
-        h('button', { type: 'button', class: 'btn small p3-icon-btn', title: 'Muat ulang database metode', onclick: () => loadMethodDb(true) }, '↻'),
-        h('button', { type: 'button', class: 'btn small p3-icon-btn', title: 'Pengaturan link Database Metode', onclick: () => { S._methodDbSettingsOpen = !S._methodDbSettingsOpen; renderParams(); } }, '⚙')
+        h('button', { type: 'button', class: 'btn small p3-icon-btn', title: 'Muat ulang database metode', 'aria-label': 'Muat ulang database metode', onclick: () => loadMethodDb(true) }, '↻'),
+        h('button', { type: 'button', class: 'btn small p3-icon-btn', title: 'Pengaturan link Database Metode', 'aria-label': 'Pengaturan link Database Metode', onclick: () => { S._methodDbSettingsOpen = !S._methodDbSettingsOpen; renderParams(); } }, '⚙')
       )
     ),
     noticeBox,

@@ -882,7 +882,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
   <section class="panel active" id="p1">
     <div class="section-header">
       <h2>Unggah Data Instrumen</h2>
-      <p>Unggah dokumen hasil HPLC / UHPLC / Spektrofotometer UV-Vis (PDF, CSV, TSV, TXT) untuk Larutan Standar dan Sampel Penetapan Kadar.</p>
+      <p>Format didukung: PDF, CSV, TSV, TXT (HPLC / UHPLC / UV-Vis).</p>
     </div>
 
     <div id="scenarioBarStep1"></div>
@@ -900,7 +900,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           </div>
           <b>Pilih atau seret file PDF / CSV / TXT ke sini</b>
-          <div class="hint">Dapat berupa 1 file sekuens gabungan atau beberapa file terpisah (Standar, Sampel Core, Sampel Coat, Bracketing)</div>
+          <div class="hint">Mendukung unggah 1 file gabungan atau banyak file sekaligus.</div>
           <input type="file" id="fiMain" accept=".pdf,.csv,.tsv,.txt" multiple hidden>
         </div>
         <div class="upload-loading" id="uploadLoadingMain" style="display:none" aria-live="polite">
@@ -965,7 +965,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
     <div class="section-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
       <div>
         <h2>Verifikasi Sampel &amp; Standar (SST)</h2>
-        <p>Periksa hasil pembacaan injeksi Standar, Tailing Factor, Theoretical Plates, serta pengelompokan Titik Sampling &amp; Replikat Sampel.</p>
+        <p>Periksa injeksi Standar, SST, dan pengelompokan sampel.</p>
       </div>
       <div class="row">
         <button class="btn small" type="button" onclick="addManualSampleGroup()">+ Kelompok Sampel</button>
@@ -984,9 +984,9 @@ body.has-pdf-preview .pdf-pane { display: flex; }
     <div class="section-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
       <div>
         <h2>Parameter &amp; Penimbangan</h2>
-        <p>Isi kolom bertanda merah (*) untuk menghitung <code>%Kadar</code>.</p>
+        <p>Kolom (*) wajib diisi untuk menghitung <code>%Kadar</code>.</p>
       </div>
-      <button class="btn small danger-outline" type="button" onclick="resetAllParams()" title="Kosongkan seluruh isian parameter">Kosongkan Isian</button>
+      <button class="btn small danger-outline" type="button" onclick="resetAllParams()" title="Kosongkan seluruh isian parameter" aria-label="Kosongkan seluruh isian parameter">Kosongkan Isian</button>
     </div>
     <div id="p3body"></div>
     <div class="nav">
@@ -999,7 +999,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
   <section class="panel" id="p4">
     <div class="section-header">
       <h2>Review Hasil &amp; Evaluasi Penetapan Kadar</h2>
-      <p>Ringkasan kesesuaian sistem (SST), tabel perhitungan %Kadar per titik sampling, dan evaluasi kriteria penerimaan.</p>
+      <p>Ringkasan SST, %Kadar, dan kriteria penerimaan.</p>
     </div>
     <div id="p4body"></div>
     <div class="nav">
@@ -1011,8 +1011,8 @@ body.has-pdf-preview .pdf-pane { display: flex; }
   <!-- STEP 5: EKSPOR KE GOOGLE SHEETS -->
   <section class="panel" id="p5">
     <div class="section-header">
-      <h2>Ekspor ke Google Sheets (Master Template — Tab Kadar)</h2>
-      <p>Buat spreadsheet baru khusus tab <b>Kadar</b> atau perbarui tab <b>Kadar</b> pada file Laporan Pemeriksaan Produk di Google Drive.</p>
+      <h2>Ekspor ke Google Sheets — Tab Kadar</h2>
+      <p>Buat file baru atau perbarui laporan produk di Google Drive.</p>
     </div>
 
     <div class="card">
@@ -1025,8 +1025,8 @@ body.has-pdf-preview .pdf-pane { display: flex; }
               <span class="p5-step-num">Opsi 1 · File Baru</span>
               <span id="newSheetStepBadge"></span>
             </div>
-            <h3>Buat Spreadsheet Baru (Khusus Tab Kadar)</h3>
-            <p>Membuat Google Spreadsheet baru di folder Drive tujuan yang berisi khusus tab <b>Kadar</b> lengkap dengan data injeksi, bobot, rumus <code>%Kadar</code>, serta tabel Kriteria Penerimaan.</p>
+            <h3>Buat Spreadsheet Baru (Tab Kadar)</h3>
+            <p>Salin Master Template menjadi file baru (khusus tab <b>Kadar</b>).</p>
           </div>
           <button class="btn primary p5-act-btn" id="btnExportNewSheet" type="button" onclick="executeSheetsExport('new')">Buat Google Sheet Baru (Tab Kadar)</button>
         </div>
@@ -1037,8 +1037,8 @@ body.has-pdf-preview .pdf-pane { display: flex; }
               <span class="p5-step-num">Opsi 2 · File Eksisting</span>
               <span class="small muted">Gabung ke Laporan Produk</span>
             </div>
-            <h3>Isi Tab Kadar pada Spreadsheet yang Ada</h3>
-            <p>Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Kadar</b> (dan otomatis menyinkronkan ringkasan pada tab <b>Cover</b> bila tersedia).</p>
+            <h3>Perbarui Tab Kadar pada File Eksisting</h3>
+            <p>Perbarui tab <b>Kadar</b> dan sinkronkan tab <b>Cover</b> bila ada.</p>
             <label class="f" style="margin-top:8px">
               URL atau ID Spreadsheet Tujuan
               <input type="text" id="existingSheetInput" placeholder="https://docs.google.com/spreadsheets/d/..." style="font-family:monospace;font-size:12px">
@@ -1070,7 +1070,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
         </div>
         <div id="folderStatus"></div>
         <details style="margin-top:10px;font-size:12px" id="folderCustomDetails">
-          <summary>Ubah folder tujuan penyimpanan</summary>
+          <summary>Ubah folder</summary>
           <div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px">
             <label class="f" style="flex:1;margin:0;font-size:12px">
               ID atau Tautan Folder Google Drive
