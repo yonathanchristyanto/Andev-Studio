@@ -3,24 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Andev Studio — Portal Kalkulasi Analytical Development</title>
+  <title>Andev Studio</title>
   <style>
     :root {
-      --bg: #f8fafc;
+      --bg: #f6f8fb;
       --surface: #ffffff;
       --surface-alt: #f1f5f9;
       --fg: #0f172a;
       --muted: #64748b;
       --line: #e2e8f0;
       --brand: #0051c3;
-      --brand-light: #eff6ff;
+      --brand-hover: #00419e;
+      --brand-soft: #eff6ff;
       --brand-border: #bfdbfe;
       --ok-bg: #ecfdf5;
       --ok-fg: #047857;
-      --warn-bg: #fffbeb;
+      --warn-bg: #fef3c7;
       --warn-fg: #b45309;
-      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-      --shadow-hover: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-hover: 0 8px 20px -6px rgba(15, 23, 42, 0.08);
     }
     [data-theme="dark"] {
       --bg: #0b1120;
@@ -30,7 +31,8 @@
       --muted: #94a3b8;
       --line: #1f2937;
       --brand: #3b82f6;
-      --brand-light: #1e3a5f;
+      --brand-hover: #2563eb;
+      --brand-soft: #172554;
       --brand-border: #1d4ed8;
       --ok-bg: #064e3b;
       --ok-fg: #6ee7b7;
@@ -43,7 +45,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       background: var(--bg);
       color: var(--fg);
-      line-height: 1.5;
+      line-height: 1.45;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
@@ -51,7 +53,7 @@
     header.topbar {
       background: var(--surface);
       border-bottom: 1px solid var(--line);
-      padding: 14px 24px;
+      padding: 12px 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -62,31 +64,30 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
     .brand-icon {
-      width: 36px;
-      height: 36px;
-      border-radius: 10px;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
       background: linear-gradient(135deg, #2f9bff, #0051c3);
       color: #fff;
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: 800;
-      font-size: 16px;
+      font-size: 14px;
       letter-spacing: -0.5px;
-      box-shadow: 0 4px 10px rgba(0, 81, 195, 0.25);
     }
     .brand h1 {
       margin: 0;
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 700;
       letter-spacing: -0.02em;
     }
     .brand .sub {
       display: block;
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--muted);
     }
     .theme-btn {
@@ -94,40 +95,28 @@
       color: var(--fg);
       border: 1px solid var(--line);
       border-radius: 99px;
-      padding: 6px 14px;
+      padding: 6px 13px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
     .theme-btn:hover { opacity: 0.85; }
     main {
-      max-width: 1120px;
+      max-width: 820px;
       width: 100%;
       margin: 0 auto;
-      padding: 32px 24px 48px;
+      padding: 44px 24px 36px;
       flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
     }
     .hero {
-      margin-bottom: 28px;
-    }
-    .hero-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 4px 10px;
-      border-radius: 99px;
-      background: var(--brand-light);
-      color: var(--brand);
-      border: 1px solid var(--brand-border);
-      margin-bottom: 10px;
+      margin-bottom: 24px;
     }
     .hero h2 {
-      margin: 0 0 8px;
-      font-size: 26px;
+      margin: 0 0 4px;
+      font-size: 24px;
       font-weight: 800;
       letter-spacing: -0.02em;
     }
@@ -135,13 +124,11 @@
       margin: 0;
       color: var(--muted);
       font-size: 14px;
-      max-width: 720px;
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 18px;
-      margin-top: 24px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
     }
     .card {
       background: var(--surface);
@@ -152,60 +139,57 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+      gap: 18px;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
     }
-    .card:hover {
+    .card:not(.is-disabled):hover {
       transform: translateY(-2px);
       box-shadow: var(--shadow-hover);
       border-color: var(--brand-border);
     }
+    .card.is-disabled {
+      opacity: 0.72;
+    }
     .card-top {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
       gap: 12px;
       margin-bottom: 12px;
     }
     .card-icon {
-      width: 42px;
-      height: 42px;
+      width: 40px;
+      height: 40px;
       border-radius: 10px;
-      background: var(--surface-alt);
+      background: var(--brand-soft);
+      color: var(--brand);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 20px;
+      flex-shrink: 0;
+    }
+    .card.is-disabled .card-icon {
+      background: var(--surface-alt);
+      color: var(--muted);
     }
     .pill {
       font-size: 11px;
       font-weight: 700;
       padding: 3px 9px;
       border-radius: 99px;
+      white-space: nowrap;
     }
     .pill.ready { background: var(--ok-bg); color: var(--ok-fg); }
     .pill.planned { background: var(--warn-bg); color: var(--warn-fg); }
     .card h3 {
-      margin: 0 0 6px;
+      margin: 0 0 4px;
       font-size: 16px;
       font-weight: 700;
+      letter-spacing: -0.01em;
     }
     .card p {
-      margin: 0 0 14px;
+      margin: 0;
       font-size: 13px;
-      color: var(--muted);
-    }
-    .tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 16px;
-    }
-    .tag {
-      font-size: 11px;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 6px;
-      background: var(--surface-alt);
       color: var(--muted);
     }
     .btn {
@@ -221,7 +205,7 @@
       text-decoration: none;
       border: 1px solid var(--line);
       background: var(--surface-alt);
-      color: var(--fg);
+      color: var(--muted);
       cursor: pointer;
     }
     .btn.primary {
@@ -229,45 +213,23 @@
       border-color: var(--brand);
       color: #fff;
     }
+    .btn.primary:hover {
+      background: var(--brand-hover);
+      border-color: var(--brand-hover);
+    }
     .btn.disabled {
-      opacity: 0.6;
       cursor: not-allowed;
       pointer-events: none;
     }
-    .workflow-box {
-      margin-top: 32px;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 20px 24px;
-    }
-    .workflow-box h3 {
-      margin: 0 0 12px;
-      font-size: 15px;
-      font-weight: 700;
-    }
-    .steps {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 12px;
-    }
-    .step {
-      background: var(--surface-alt);
-      border-radius: 10px;
-      padding: 12px;
-      font-size: 12px;
-    }
-    .step strong {
-      display: block;
-      color: var(--brand);
-      margin-bottom: 3px;
-    }
     footer {
       text-align: center;
-      padding: 18px 24px;
+      padding: 16px 24px;
       font-size: 12px;
       color: var(--muted);
-      border-top: 1px solid var(--line);
+    }
+    @media (max-width: 640px) {
+      main { padding: 28px 16px 24px; justify-content: flex-start; }
+      .grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -277,113 +239,79 @@
       <div class="brand-icon">AD</div>
       <div>
         <h1>Andev Studio</h1>
-        <span class="sub">Analytical Development — R&amp;D Calculation Suite (Non-Commercial)</span>
+        <span class="sub">Analytical Development</span>
       </div>
     </div>
-    <button class="theme-btn" onclick="toggleTheme()">Ganti Tema</button>
+    <button class="theme-btn" type="button" onclick="toggleTheme()">Ganti Tema</button>
   </header>
 
   <main>
     <section class="hero">
-      <span class="hero-badge">Standalone HTML &bull; Client-Side &bull; FI VI / USP / ICH</span>
-      <h2>Portal Aplikasi Perhitungan Analytical Development</h2>
-      <p>
-        Pilih modul parameter pengujian kimia di bawah ini. Setiap modul berjalan secara mandiri di browser
-        (tanpa server, data formulasi R&amp;D tetap aman di perangkat lokal) dengan alur kerja 5 langkah yang seragam.
-      </p>
+      <h2>Pilih Modul Analisa</h2>
+      <p>Pilih jenis pengujian untuk memulai perhitungan.</p>
     </section>
 
     <section class="grid">
-      <!-- Modul 1: Assay -->
       <article class="card">
         <div>
           <div class="card-top">
-            <div class="card-icon">🧪</div>
-            <span class="pill ready">Siap Digunakan</span>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6.5L4.5 19a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9.5V3"/><path d="M7.5 15h9"/></svg>
+            </div>
+            <span class="pill ready">Aktif</span>
           </div>
           <h3>Penetapan Kadar (Assay)</h3>
-          <p>Kalkulasi % kadar zat aktif dari data HPLC / UV-Vis lengkap dengan evaluasi SST, koreksi potensi WS, dan bobot rata-rata.</p>
-          <div class="tags">
-            <span class="tag">SST %RSD</span>
-            <span class="tag">Bracketing</span>
-            <span class="tag">% Kadar</span>
-            <span class="tag">Master Template</span>
-          </div>
+          <p>Perhitungan % kadar zat aktif dan evaluasi SST.</p>
         </div>
-        <a href="assay.html" class="btn primary" id="btnAssay">Buka Aplikasi (assay.html) →</a>
+        <a href="assay.html" class="btn primary" id="btnAssay">Buka →</a>
       </article>
 
-      <!-- Modul 2: Disolusi Rutin -->
       <article class="card">
         <div>
           <div class="card-top">
-            <div class="card-icon">💧</div>
-            <span class="pill ready">Siap Digunakan</span>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+            </div>
+            <span class="pill ready">Aktif</span>
           </div>
-          <h3>Disolusi Rutin (IR / DR / ER)</h3>
-          <p>Perhitungan % terlarut single &amp; multi-point (Replace/No-Replace), Acid/Buffer stage, similarity f₂, &amp; evaluasi S1–S3 / L1–L3.</p>
-          <div class="tags">
-            <span class="tag">USP &lt;711&gt; S1–S3</span>
-            <span class="tag">IR / DR / ER</span>
-            <span class="tag">Koreksi Vol. &amp; f₂</span>
-            <span class="tag">Master Template</span>
-          </div>
+          <h3>Disolusi (IR / DR / ER)</h3>
+          <p>Profil % terlarut, f₂, dan evaluasi USP &lt;711&gt;.</p>
         </div>
-        <a href="dissolution.html" class="btn primary" id="btnDiss">Buka Aplikasi (dissolution.html) →</a>
+        <a href="dissolution.html" class="btn primary" id="btnDiss">Buka →</a>
       </article>
 
-      <!-- Modul 3: Blend & Content Uniformity -->
       <article class="card">
         <div>
           <div class="card-top">
-            <div class="card-icon">⚖️</div>
-            <span class="pill ready">Siap Digunakan</span>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>
+            </div>
+            <span class="pill ready">Aktif</span>
           </div>
-          <h3>Blend &amp; Content Uniformity (BU dan CU)</h3>
-          <p>Evaluasi homogenitas pencampuran (BU · Heatmap Bin Blender &amp; vial tare) serta Acceptance Value USP &lt;905&gt; untuk Content Uniformity &amp; Weight Variation (CU / WV).</p>
-          <div class="tags">
-            <span class="tag">BU Bin Blender</span>
-            <span class="tag">USP &lt;905&gt; L1/L2</span>
-            <span class="tag">Weight Variation</span>
-            <span class="tag">Master Template</span>
-          </div>
+          <h3>BU dan CU</h3>
+          <p>Blend Uniformity, Content Uniformity &amp; Weight Variation.</p>
         </div>
-        <a href="bu-cu.html" class="btn primary" id="btnBuCu">Buka Aplikasi (bu-cu.html) →</a>
+        <a href="bu-cu.html" class="btn primary" id="btnBuCu">Buka →</a>
       </article>
 
-      <!-- Modul 4: Impurities / Cemaran -->
-      <article class="card">
+      <article class="card is-disabled">
         <div>
           <div class="card-top">
-            <div class="card-icon">🔬</div>
-            <span class="pill planned">Fase 3</span>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></svg>
+            </div>
+            <span class="pill planned">Segera</span>
           </div>
-          <h3>Cemaran / Senyawa Sejenis (Impurities)</h3>
-          <p>Olah data peak cemaran spesifik (dengan RRF), cemaran tidak spesifik, total cemaran, reporting threshold, dan mass balance.</p>
-          <div class="tags">
-            <span class="tag">ICH Q3B</span>
-            <span class="tag">RRF</span>
-            <span class="tag">Mass Balance</span>
-          </div>
+          <h3>Cemaran (Impurities)</h3>
+          <p>Peak cemaran spesifik, RRF, dan total cemaran.</p>
         </div>
-        <a href="impurity.html" class="btn disabled" id="btnImp">Segera Dibangun (impurity.html)</a>
+        <a href="impurity.html" class="btn disabled" id="btnImp">Segera Hadir</a>
       </article>
-    </section>
-
-    <section class="workflow-box">
-      <h3>Standar Alur Kerja 5 Langkah di Setiap Modul</h3>
-      <div class="steps">
-        <div class="step"><strong>1. Unggah Data</strong>Import file PDF/CSV hasil instrumen (HPLC / UV-Vis).</div>
-        <div class="step"><strong>2. Verifikasi</strong>Pemetaan otomatis Blanko, Standar (SST), dan Sampel.</div>
-        <div class="step"><strong>3. Parameter</strong>Identitas produk, % Potensi WS, bobot, dan pengenceran.</div>
-        <div class="step"><strong>4. Evaluasi</strong>Perhitungan otomatis &amp; status syarat farmakope.</div>
-        <div class="step"><strong>5. Ekspor</strong>Cetak laporan PDF rapi &amp; ekspor ke Google Sheets.</div>
-      </div>
     </section>
   </main>
 
   <footer>
-    Andev Studio v1.5.0 &bull; Proyek Mandiri Departemen Analytical Development (Terpisah dari UDT Studio)
+    Andev Studio v1.5.0 &bull; Analytical Development
   </footer>
 
   <script>
