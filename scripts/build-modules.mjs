@@ -493,7 +493,9 @@ function buildOne(modKey) {
 
   let html = fs.readFileSync(basePath, 'utf8');
   const cssOverlay = fs.readFileSync(cssPath, 'utf8');
-  const jsOverlay = fs.readFileSync(jsPath, 'utf8');
+  const sharedPdfPath = path.join(ROOT, 'src/pdf-report-shared.js');
+  const sharedPdfJs = fs.existsSync(sharedPdfPath) ? fs.readFileSync(sharedPdfPath, 'utf8') + '\n' : '';
+  const jsOverlay = sharedPdfJs + fs.readFileSync(jsPath, 'utf8');
 
   // 1. Metadata & Brand HTML replacements
   html = html.replace(

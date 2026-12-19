@@ -848,25 +848,26 @@ body.has-pdf-preview .pdf-pane { display: flex; }
         <div class="files" id="fileListMain"></div>
       </div>
 
-      <!-- Kotak Tempel / Kerangka Manual Kosong -->
-      <div class="drop-box is-ref">
-        <div class="drop-box-header">
-          <h3>Tempel Teks Tabel / Kerangka Kosong Manual</h3>
-          <span class="badge info small">Opsional</span>
+      <!-- Kotak Tempel / Kerangka Manual Kosong (Opsional, terlipat default) -->
+      <details class="drop-box is-ref" id="p1OptionalPasteDetails">
+        <summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none;font-weight:700;font-size:13.5px">
+          <span>Tempel Teks / Kerangka Kosong</span>
+          <span class="badge info small">Opsional ▾</span>
+        </summary>
+        <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+          <label class="f" style="margin-bottom:0">
+            Tempel baris tabel dari CDS / Cary / Spreadsheet
+            <textarea id="pasteRawInput" placeholder="Nama Sampel, RT, Area, Tailing, Plates..."></textarea>
+          </label>
+          <div class="row" style="justify-content:space-between;gap:8px">
+            <input type="text" id="pasteDocLabel" placeholder="Label sumber (opsional)" style="flex:1;min-width:140px">
+            <button class="btn primary small" type="button" id="btnAddPaste" onclick="handleAddPastedText()">Tambahkan</button>
+          </div>
+          <div style="border-top:1px dashed var(--line-strong);padding-top:8px">
+            <button class="btn small" type="button" id="btnInitEmpty" onclick="openEmptyStructureModal()" style="width:100%">+ Buat Kerangka Tabel Kosong</button>
+          </div>
         </div>
-        <label class="f" style="margin-bottom:8px">
-          Tempel baris tabel langsung dari CDS / Cary / Spreadsheet (Nama Sampel, RT, Area, Tailing, Plates)
-          <textarea id="pasteRawInput" placeholder="Tempel baris tabel hasil instrumen di sini bila tidak menggunakan unggah file..."></textarea>
-        </label>
-        <div class="row" style="justify-content:space-between;margin-bottom:12px">
-          <input type="text" id="pasteDocLabel" placeholder="Label sumber (mis. Sekuens Kadar)" style="flex:1;min-width:150px">
-          <button class="btn primary small" type="button" id="btnAddPaste" onclick="handleAddPastedText()">Tambahkan Teks</button>
-        </div>
-        <div style="border-top:1px dashed var(--line-strong);padding-top:10px;margin-top:auto">
-          <div class="small muted" style="margin-bottom:8px">Jika ingin mengetik hasil pembacaan instrumen secara langsung dari nol (sel kosong tanpa angka bawaan):</div>
-          <button class="btn small" type="button" id="btnInitEmpty" onclick="openEmptyStructureModal()" style="width:100%">+ Buat Kerangka Tabel Kosong</button>
-        </div>
-      </div>
+      </details>
     </div>
 
     <details class="card">
@@ -11093,10 +11094,10 @@ function exportPDF(){
     doc.setLineWidth(0.2);
     doc.line(14, 285, 196, 285);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.8);
+    doc.setFontSize(7.5);
     doc.setTextColor(...textMuted);
-    doc.text(prodFooter, 14, 289);
-    doc.text(`Halaman ${pi} / ${totalPages}`, 196, 289, { align: 'right' });
+    doc.text(prodFooter, 14, 289.5);
+    doc.text(`Halaman ${pi} dari ${totalPages}`, 196, 289.5, { align: 'right' });
   }
 
   const safeFn = `Laporan_Kadar_${(p.sampleName || 'Produk').replace(/[^A-Za-z0-9_-]+/g, '_')}_${(p.sampleBatch || 'Batch').replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`;

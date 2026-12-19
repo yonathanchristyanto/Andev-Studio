@@ -3833,17 +3833,11 @@ function exportPDF() {
   const p = S.params || createBlankParams();
   const diss = ensureDissCfg(p);
   const doc = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const textDark = [15, 23, 42], textMuted = [100, 116, 139], accentTeal = [15, 118, 110];
-  doc.setFillColor(240, 253, 250);
-  doc.rect(14, 10, 182, 18, 'F');
-  doc.setFillColor(...accentTeal);
-  doc.rect(14, 10, 182, 1.4, 'F');
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...textDark);
-  doc.text(`LAPORAN ANALISA DISOLUSI (${diss.releaseType}) - ${(p.sampleName || 'PRODUK').toUpperCase()}`, 105, 16.5, { align: 'center' });
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...textMuted);
-  doc.text(`Batch: ${p.sampleBatch || '-'}  |  Apparatus ${diss.apparatus} (${diss.rpm} rpm)  |  Scientist: ${p.scientist || '-'}  |  ${APP_VERSION}`, 105, 24, { align: 'center' });
-
-  let curY = 32;
+  let curY = renderPdfDocHeader(doc, {
+    title: `LAPORAN ANALISA DISOLUSI (${diss.releaseType}) — ${(p.sampleName || 'PRODUK').toUpperCase()}`,
+    subtitle: 'Analytical Development — Pharos Indonesia',
+    metaLine: `Batch: ${p.sampleBatch || '-'}  |  Apparatus ${diss.apparatus} (${diss.rpm} rpm)  |  Scientist: ${p.scientist || '-'}  |  ${APP_VERSION}`
+  });
   const chartImg = drawAssayCanvasChart(res, 620, 190);
   if (chartImg && typeof doc.addImage === 'function') {
     doc.addImage(chartImg, 'PNG', 14, curY, 182, 54);
@@ -3875,6 +3869,7 @@ function exportPDF() {
     body: [[{ content: p.scientist || '', styles: { minCellHeight: 18, valign: 'bottom', halign: 'center' } }, { content: '', styles: { minCellHeight: 18 } }]],
     theme: 'grid', margin: { left: 14, right: 14 }
   });
+  applyPdfPageFooters(doc);
   doc.save(`Laporan_Disolusi_${(p.sampleName || 'Produk').replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`);
 }
 

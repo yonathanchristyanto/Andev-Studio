@@ -3657,13 +3657,13 @@ function buildAssaySvgChart(ar, groupIdx = 0) {
   const gr = (ar.groupResults && (ar.groupResults[groupIdx] || ar.groupResults[0])) || null;
   const gIsBu = (gr?.groupType || ar.cubuMode) === 'BU';
   if (gIsBu) {
-    const W = 520, H = 258;
+    const W = 520, H = 286;
     const cells = gr ? gr.unitCells : [];
     const crit = S.params?.cubu?.buCrit || {};
     const lo = crit.useIndiv ? (toNum(crit.indivMin) || 85) : (toNum(crit.meanMin) || 90);
     const hi = crit.useIndiv ? (toNum(crit.indivMax) || 115) : (toNum(crit.meanMax) || 110);
-    const colorOf = v => !isFinite(v) ? { fill: '#f8fafc', stroke: '#94a3b8', txt: '#64748b' }
-      : (v >= lo && v <= hi ? { fill: '#dcfce7', stroke: '#16a34a', txt: '#14532d' } : { fill: '#fee2e2', stroke: '#dc2626', txt: '#7f1d1d' });
+    const colorOf = v => !isFinite(v) ? { fill: '#f8fafc', stroke: '#cbd5e1', txt: '#64748b' }
+      : (v >= lo && v <= hi ? { fill: '#dcfce7', stroke: '#86efac', txt: '#14532d' } : { fill: '#fee2e2', stroke: '#fca5a5', txt: '#7f1d1d' });
 
     const toPts = arr => arr.map(pt => pt.join(',')).join(' ');
     let polys = '';
@@ -3674,22 +3674,23 @@ function buildAssaySvgChart(ar, groupIdx = 0) {
       const valTxt = isFinite(v) ? `${fmt(v, 1)}%` : '–';
       polys += `<g>
         <title>${escHtml(cell.key)}: ${valTxt}</title>
-        <polygon points="${toPts(cell.pts)}" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.4" stroke-linejoin="round"/>
-        <text x="${cell.tx}" y="${cell.ty - 5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#334155">${escHtml(cell.key)}</text>
-        <text x="${cell.tx}" y="${cell.ty + 13}" text-anchor="middle" font-size="13" font-weight="800" fill="${st.txt}">${valTxt}</text>
+        <polygon points="${toPts(cell.pts)}" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1" stroke-linejoin="round"/>
+        <text x="${cell.tx}" y="${cell.ty - 5}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1e293b">${escHtml(cell.key)}</text>
+        <text x="${cell.tx}" y="${cell.ty + 13}" text-anchor="middle" font-size="13.5" font-weight="800" fill="${st.txt}">${valTxt}</text>
       </g>`;
     });
 
-    const dividers = `<g fill="none" stroke="#64748b" stroke-opacity="0.45" stroke-width="1.2">
-      <line x1="196" y1="12" x2="196" y2="186"/>
-      <line x1="324" y1="12" x2="324" y2="186"/>
-      <line x1="70" y1="68" x2="450" y2="68"/>
-      <line x1="70" y1="124" x2="450" y2="124"/>
-      <line x1="116" y1="186" x2="404" y2="186"/>
-    </g>
-    <polygon points="${toPts(BU_HEATMAP_OUTLINE)}" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>`;
+    const outline = `<polygon points="${toPts(BU_HEATMAP_OUTLINE)}" fill="none" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>`;
+    const legend = `<g transform="translate(0, 264)" font-size="10.5" font-weight="600" fill="#334155">
+      <rect x="82" y="0" width="12" height="12" rx="2" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+      <text x="99" y="10">Memenuhi (${fmt(lo, 0)}–${fmt(hi, 0)}%)</text>
+      <rect x="234" y="0" width="12" height="12" rx="2" fill="#fee2e2" stroke="#dc2626" stroke-width="1"/>
+      <text x="251" y="10">Di Luar Batas</text>
+      <rect x="346" y="0" width="12" height="12" rx="2" fill="#f8fafc" stroke="#94a3b8" stroke-width="1"/>
+      <text x="363" y="10">Kosong</text>
+    </g>`;
 
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Heatmap Posisi Mixer BU">${polys}${dividers}</svg>`;
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Heatmap Posisi Mixer BU">${polys}${outline}${legend}</svg>`;
   }
 
   // CU / WV USP <905> Distribution Plot (Mean, 100%, L2 Zone & Outliers)
@@ -4366,20 +4367,15 @@ function exportPDF() {
   const isOnlyWv = !hasAnyBu && cubu.cuMethod === 'wv';
   const doc = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const printDate = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
-  const accentBlue = [29, 78, 216], textDark = [15, 23, 42], borderCol = [203, 213, 225];
   const modeLong = isMixed ? 'BLEND & CONTENT UNIFORMITY (BU & CU)' : (hasAnyBu ? 'BLEND UNIFORMITY (BU)' : (isOnlyWv ? 'WEIGHT VARIATION (WV)' : 'CONTENT UNIFORMITY (CU)'));
-
-  doc.setFillColor(246, 249, 255); doc.setDrawColor(...borderCol);
-  doc.roundedRect(14, 10, 182, 18, 1.5, 1.5, 'FD');
-  doc.setFillColor(...accentBlue); doc.rect(14, 10, 182, 1.4, 'F');
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...textDark);
-  doc.text(`LAPORAN ${modeLong} - ${(p.sampleName || 'PRODUK').toUpperCase()}`, 105, 16.5, { align: 'center' });
-  doc.setFontSize(8.2); doc.setTextColor(...accentBlue); doc.text('Analytical Development - Pharos Indonesia', 105, 21, { align: 'center' });
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor(100, 116, 139);
-  doc.text(`Tanggal: ${p.analysisDate || '-'}  |  Scientist: ${p.scientist || '-'}  |  Dicetak: ${printDate}  |  ${APP_VERSION}`, 105, 25.3, { align: 'center' });
+  const startY = renderPdfDocHeader(doc, {
+    title: `LAPORAN ${modeLong} — ${(p.sampleName || 'PRODUK').toUpperCase()}`,
+    subtitle: 'Analytical Development — Pharos Indonesia',
+    metaLine: `Tanggal: ${p.analysisDate || '-'}  |  Scientist: ${p.scientist || '-'}  |  Dicetak: ${printDate}  |  ${APP_VERSION}`
+  });
 
   doc.autoTable({
-    startY: 31,
+    startY,
     head: [[{ content: 'Informasi Standar', colSpan: 2, styles: { halign: 'left' } }, { content: 'Informasi Sampel', colSpan: 2, styles: { halign: 'left' } }]],
     body: [
       ['Nama Standar', isOnlyWv ? 'Weight Variation' : (p.stdName || '-'), 'Nama Sampel', p.sampleName || '-'],
@@ -4432,6 +4428,7 @@ function exportPDF() {
     body: (res.criteriaRows || []).map(cr => [cr.component || cr.componentGroup || '', cr.parameter, cr.resultText, cr.criteriaText, cr.pass === true ? 'Memenuhi' : (cr.pass === false ? 'TMS' : 'Belum Lengkap')]),
     theme: 'grid', styles: { fontSize: 7.4 }, margin: { left: 14, right: 14 }
   });
+  applyPdfPageFooters(doc);
   doc.save(`Laporan_BU_CU_${(p.sampleName || 'Produk').replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`);
 }
 
