@@ -784,11 +784,47 @@ body.has-pdf-preview .pdf-pane { display: flex; }
 }
 
 /* === Disolusi Studio Overlay === */
-/* Disolusi Studio (Fase 1) Theme & UI Polish */
+/* Disolusi Studio (Fase 1) Theme & UI Polish — Konsisten dengan Assay & BU-CU Studio v1.5.0 */
 :root {
   --diss-teal: #0f766e;
   --diss-teal-soft: rgba(15, 118, 110, 0.09);
   --diss-teal-line: rgba(15, 118, 110, 0.30);
+}
+
+.scenario-pill.active,
+.scenario-pill.on {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+}
+
+.subtab-pill.active,
+.subtab-pill.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+
+.checkline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.p4-hero-meta {
+  margin-top: 10px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .diss-mode-banner {
@@ -798,7 +834,7 @@ body.has-pdf-preview .pdf-pane { display: flex; }
   justify-content: space-between;
   gap: 8px 12px;
   padding: 9px 12px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   border-radius: var(--radius);
   background: var(--card);
   border: 1px solid var(--line-strong);
@@ -1061,20 +1097,20 @@ body.has-pdf-preview .pdf-pane { display: flex; }
     </div>
 
     <details class="card">
-      <summary>Panduan Format Penamaan Sekuens Penetapan Kadar (SOP)</summary>
+      <summary>Panduan Format Penamaan Sekuens Disolusi (SOP)</summary>
       <div class="sop-box" style="line-height:1.55">
-        <p style="margin:0 0 8px">Parser otomatis mengenali output <b>Agilent OpenLab CDS</b>, <b>Waters Empower</b>, <b>Shimadzu LabSolutions</b>, dan <b>Agilent Cary 60 UV-Vis</b> (termasuk ekstraksi otomatis <code>Area</code>, <code>RT</code>, <code>Tailing Factor</code>, dan <code>Theoretical Plates</code>, serta fallback <b>Gemini AI</b> terverifikasi untuk tabel non-standar).</p>
+        <p style="margin:0 0 8px">Parser otomatis mengenali output <b>Agilent OpenLab CDS</b>, <b>Waters Empower</b>, <b>Shimadzu LabSolutions</b>, dan <b>Agilent Cary 60 UV-Vis</b> (termasuk ekstraksi <code>Area</code>, <code>RT</code>, <code>Tailing Factor</code>, <code>Resolution</code>, <code>p/v</code>, dan <code>Theoretical Plates</code>, serta dukungan <b>Gemini AI</b>).</p>
         <div style="overflow-x:auto">
           <table class="sop-tbl">
             <thead>
               <tr><th>Kategori Baris</th><th>Contoh Nama di Instrumen</th><th>Pemetaan Otomatis</th></tr>
             </thead>
             <tbody>
-              <tr><td><b>Blanko / Pelarut</b></td><td><code>Blank</code>, <code>Blangko</code>, <code>Pelarut</code>, <code>Diluent</code>, <code>Placebo</code></td><td>Otomatis diabaikan dari perhitungan kadar</td></tr>
-              <tr><td><b>Larutan Standar (SST)</b></td><td><code>Standar 1</code> s.d. <code>Standar 5</code>, <code>STD Kadar 1..5</code></td><td>Tabel <code>*STANDAR</code> (Mean, SD, %RSD, Tailing Factor, Theoretical Plates)</td></tr>
-              <tr><td><b>Bracketing Standard</b></td><td><code>BS Mid 1..2</code>, <code>BS End 1..2</code>, <code>Check Std 1..2</code></td><td>Evaluasi <code>% Recovery</code> terhadap rata-rata standar</td></tr>
-              <tr><td><b>Sampel Bertingkat (Core / Coat)</b></td><td><code>Core Awal 1..2</code>, <code>Core Tengah 1..2</code>, <code>Core Akhir 1..2</code><br><code>Coat Atas 1..2</code>, <code>Coat Tengah 1..2</code>, <code>Coat Bawah 1..2</code></td><td>Dikelompokkan otomatis ke <code>*SAMPEL CORE</code> dan <code>*SAMPEL COAT</code> per titik sampling &amp; replikat</td></tr>
-              <tr><td><b>Sampel Tunggal / Multi-Bets</b></td><td><code>Sampel 1..2</code>, <code>F0072H26A 1..2</code>, <code>F0034G26A ST 28 Hari 1..2</code></td><td>Dikelompokkan otomatis per identitas kelompok/bets dan nomor replikat</td></tr>
+              <tr><td><b>Blanko / Media Kosong</b></td><td><code>Blank</code>, <code>Blangko</code>, <code>Pelarut</code>, <code>Media Kosong</code></td><td>Otomatis diabaikan dari perhitungan</td></tr>
+              <tr><td><b>UKS &amp; Standar (SST)</b></td><td><code>UKS 1</code>, <code>SST</code> · <code>Standar 1..5</code>, <code>Std Acid</code>, <code>Std Buffer</code></td><td>Kartu terpisah <code>*UKS (SST)</code> &amp; <code>*STANDAR</code> (Mean, SD, %RSD, TF, Plates)</td></tr>
+              <tr><td><b>Bracketing Standard</b></td><td><code>BS Tengah</code>, <code>BS Mid</code>, <code>BS Akhir</code>, <code>BS End</code></td><td>Evaluasi <code>% Recovery</code> terhadap rata-rata standar</td></tr>
+              <tr><td><b>Vessel &amp; Titik Waktu</b></td><td><code>V1 15 mnt</code>, <code>Vessel 1 T30</code>, <code>Acid V1</code>, <code>Buffer V1</code></td><td>Dikelompokkan per batch/zona dan titik waktu untuk evaluasi USP &lt;711&gt; (S1–S3 / A1–B3 / L1–L3)</td></tr>
+              <tr><td><b>Zona Sampling</b></td><td><code>Awal 1..6</code>, <code>Tengah 1..6</code>, <code>Akhir 1..6</code>, <code>Atas</code>, <code>Bawah</code></td><td>Otomatis dipisah menjadi kelompok tersendiri sesuai urutan zona</td></tr>
             </tbody>
           </table>
         </div>
@@ -7688,24 +7724,25 @@ function renderScenarioBarStep1() {
     { id: 'IR', label: 'IR (Pelepasan Segera · S1–S3)' },
     { id: 'DR_A', label: 'DR Enterik Method A (Acid + Buffer)' },
     { id: 'DR_B', label: 'DR Enterik Method B (Drain & Buffer)' },
-    { id: 'ER', label: 'ER Lepas Lambat (Multi-Waktu L1–L3)' }
+    { id: 'ER', label: 'ER Lepas Lambat (L1–L3)' }
   ];
-  const scOptions = [
-    { id: 'auto', label: 'Deteksi Otomatis', hint: 'Otomatis kenali Vessel, Titik Waktu, FDC, IS, & Kurva Kalibrasi' },
-    { id: 'single', label: 'Eksternal Standar', hint: 'Standar tunggal atau rata-rata Bracketing' },
-    { id: 'fdc', label: 'FDC / Multi-API', hint: 'Produk kombinasi >1 zat aktif' },
-    { id: 'sum_peaks', label: 'Total Peak (Isomer)', hint: 'Jumlahkan seluruh peak isomer per injeksi' },
-    { id: 'calib', label: 'Kurva Kalibrasi Linear', hint: 'Regresi y = ax + b' },
-    { id: 'is', label: 'Internal Standard (IS)', hint: 'Gunakan rasio Area Analit / Area IS' },
-    { id: 'vierordt', label: 'UV-Vis 2λ (Vierordt)', hint: 'Spektrofotometri 2 panjang gelombang serentak' }
+  const scList = [
+    { id: 'auto', label: 'Otomatis', hint: 'Deteksi otomatis dari file injeksi' },
+    { id: 'single', label: 'Standar Eksternal', hint: '1-titik standar eksternal (Ws/Ds)' },
+    { id: 'fdc', label: 'FDC / Multi-Analit', hint: '2+ zat aktif dalam 1 sediaan' },
+    { id: 'sum_peaks', label: 'Gabung Puncak', hint: 'Isomer / Epimer / penjumlahan puncak' },
+    { id: 'calib', label: 'Kurva Kalibrasi', hint: 'Regresi linear multi-titik (y = ax + b)' },
+    { id: 'is', label: 'Internal Std (IS)', hint: 'Koreksi rasio area analit / Baku Dalam' },
+    { id: 'vierordt', label: 'UV-Vis 2λ (Vierordt)', hint: '2 komponen simultan / Q-Absorbance' }
   ];
   const activeScId = p.quantMode === 'vierordt' ? 'vierordt' : (p.quantMode === 'calib_linear' ? 'calib' : (p.peakMode !== 'auto' ? p.peakMode : (p.scenarioHint || 'auto')));
+  const activeMeta = scList.find(s => s.id === activeScId) || scList[0];
 
   barBox.innerHTML = '';
   barBox.append(
     h('div', { class: 'scenario-bar' },
-      h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px' },
-        h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
+      h('div', { style: 'width:100%;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-bottom:8px;border-bottom:1px dashed var(--line)' },
+        h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center' },
           h('strong', { style: 'font-size:12px' }, 'Tipe Pelepasan (USP <711>):'),
           h('div', { class: 'diss-seg' },
             relOptions.map(o => h('button', {
@@ -7717,25 +7754,29 @@ function renderScenarioBarStep1() {
               }
             }, o.label))
           )
+        ),
+        h('span', { class: 'small muted' }, 'Zona sampling (Awal/Tengah/Akhir, Atas/Bawah) otomatis dipisahkan.')
+      ),
+      h('div', { style: 'width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap' },
+        h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+          h('span', { style: 'font-size:12px;font-weight:700;color:var(--fg)' }, 'Skenario Metode:'),
+          h('span', { class: 'small muted' }, activeMeta.hint)
+        ),
+        h('div', { class: 'scenario-pills' },
+          scList.map(sc => h('button', {
+            type: 'button',
+            class: 'scenario-pill' + (activeScId === sc.id ? ' active' : ''),
+            title: sc.hint,
+            onclick: () => {
+              p.scenarioHint = sc.id;
+              if (sc.id === 'vierordt') { p.quantMode = 'vierordt'; p.peakMode = 'auto'; }
+              else if (sc.id === 'calib') { p.quantMode = 'calib_linear'; p.peakMode = 'auto'; }
+              else if (['fdc', 'sum_peaks', 'is', 'single'].includes(sc.id)) { p.quantMode = 'external_std'; p.peakMode = sc.id; }
+              else { p.quantMode = 'external_std'; p.peakMode = 'auto'; }
+              rebuild();
+            }
+          }, sc.label))
         )
-      ),
-      h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:5px' },
-        h('span', { style: 'font-size:11.5px;font-weight:700;color:var(--muted)' }, 'Skenario Metode Instrumen (Opsional):'),
-        h('span', { style: 'font-size:11.5px;color:var(--muted)' }, (scOptions.find(s => s.id === activeScId) || scOptions[0]).hint)
-      ),
-      h('div', { class: 'scenario-pills' },
-        scOptions.map(sc => h('button', {
-          type: 'button',
-          class: 'scenario-pill' + (activeScId === sc.id ? ' active' : ''),
-          onclick: () => {
-            p.scenarioHint = sc.id;
-            if (sc.id === 'vierordt') { p.quantMode = 'vierordt'; p.peakMode = 'auto'; }
-            else if (sc.id === 'calib') { p.quantMode = 'calib_linear'; p.peakMode = 'auto'; }
-            else if (['fdc', 'sum_peaks', 'is', 'single'].includes(sc.id)) { p.quantMode = 'external_std'; p.peakMode = sc.id; }
-            else { p.quantMode = 'external_std'; p.peakMode = 'auto'; }
-            rebuild();
-          }
-        }, sc.label))
       )
     )
   );
@@ -7744,17 +7785,24 @@ function renderScenarioBarStep1() {
   slotBox.innerHTML = '';
   if (p.quantMode === 'vierordt') {
     const v = p.vierordt || (p.vierordt = createDefaultVierordtConfig());
-    const fiL1 = h('input', { type: 'file', accept: '.pdf,.csv,.txt', multiple: true, style: 'display:none', onchange: async e => { const fs = Array.from(e.target.files || []); e.target.value = ''; fs.forEach(f => { S.vierordtFileRole[f.name] = 'l1'; }); if (fs.length) await addUploadedFiles(fs); } });
-    const fiL2 = h('input', { type: 'file', accept: '.pdf,.csv,.txt', multiple: true, style: 'display:none', onchange: async e => { const fs = Array.from(e.target.files || []); e.target.value = ''; fs.forEach(f => { S.vierordtFileRole[f.name] = 'l2'; }); if (fs.length) await addUploadedFiles(fs); } });
+    const fiL1 = h('input', { type: 'file', accept: '.pdf,.csv,.txt', multiple: true, hidden: true, onchange: async e => { const fs = Array.from(e.target.files || []); e.target.value = ''; fs.forEach(f => { S.vierordtFileRole[f.name] = 'l1'; }); if (fs.length) await addUploadedFiles(fs); } });
+    const fiL2 = h('input', { type: 'file', accept: '.pdf,.csv,.txt', multiple: true, hidden: true, onchange: async e => { const fs = Array.from(e.target.files || []); e.target.value = ''; fs.forEach(f => { S.vierordtFileRole[f.name] = 'l2'; }); if (fs.length) await addUploadedFiles(fs); } });
     slotBox.append(
       h('div', { class: 'scenario-bar', style: 'background:var(--accent-soft);border-color:var(--accent-line)' },
-        h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center' },
-          h('strong', { style: 'font-size:12px' }, 'UV-Vis 2λ:'),
-          h('label', { style: 'font-size:11.5px;display:inline-flex;align-items:center;gap:4px' }, 'λ1', h('input', { value: v.lambda1 || '243', style: 'width:56px;padding:3px 6px', oninput: e => { v.lambda1 = e.target.value; } })),
-          h('label', { style: 'font-size:11.5px;display:inline-flex;align-items:center;gap:4px' }, 'λ2', h('input', { value: v.lambda2 || '222', style: 'width:56px;padding:3px 6px', oninput: e => { v.lambda2 = e.target.value; } })),
+        h('div', { style: 'width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:4px' },
+          h('strong', { style: 'font-size:12px' }, 'Slot File UV-Vis 2 Panjang Gelombang (Vierordt / Q-Abs)'),
+          h('span', { class: 'small muted' }, 'Unggah 1 file 2 kolom atau 2 file terpisah λ1 & λ2:')
+        ),
+        h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+          h('label', { style: 'display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600' }, 'λ1 (nm):',
+            h('input', { value: v.lambda1 || '243', style: 'width:64px;padding:4px 7px;font-size:12px', oninput: e => { v.lambda1 = e.target.value; } })
+          ),
+          h('label', { style: 'display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600' }, 'λ2 (nm):',
+            h('input', { value: v.lambda2 || '222', style: 'width:64px;padding:4px 7px;font-size:12px', oninput: e => { v.lambda2 = e.target.value; } })
+          ),
           fiL1, fiL2,
-          h('button', { type: 'button', class: 'btn small', onclick: () => fiL1.click() }, `Unggah λ1`),
-          h('button', { type: 'button', class: 'btn small', onclick: () => fiL2.click() }, `Unggah λ2`)
+          h('button', { type: 'button', class: 'btn small', onclick: () => fiL1.click() }, `Unggah λ1 (${v.lambda1 || '243'} nm)`),
+          h('button', { type: 'button', class: 'btn small', onclick: () => fiL2.click() }, `Unggah λ2 (${v.lambda2 || '222'} nm)`)
         )
       )
     );
@@ -7823,6 +7871,7 @@ function renderCheck() {
   const isIs = Boolean(model.isActive);
   const isSum = Boolean(model.sumActive);
   const vCfg = p.vierordt || createDefaultVierordtConfig();
+  const rsdLim = toNum(p.critRsdMax) || 2.0;
 
   if (!model.stdSets.length && !(model.uksSets && model.uksSets.length) && !model.groups.length && !model.unassigned.length) {
     box.append(
@@ -7842,7 +7891,7 @@ function renderCheck() {
   // Calibration Suggestion Banner
   if (model.calibSuggestion && !isCalib) {
     box.append(
-      h('div', { class: 'banner', style: 'background:var(--accent-soft);border-color:var(--accent-line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap' },
+      h('div', { class: 'banner', style: 'background:var(--accent-soft);border-color:var(--accent-line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px' },
         h('div', null, h('b', null, 'Terdeteksi Kurva Kalibrasi Multi-Level: '), `${model.calibSuggestion.levelCount} level standar. Aktifkan mode y = ax + b?`),
         h('button', { type: 'button', class: 'btn primary small', onclick: () => { p.quantMode = 'calib_linear'; p.scenarioHint = 'calib'; rebuild(); } }, 'Aktifkan Kurva Kalibrasi')
       )
@@ -7864,62 +7913,144 @@ function renderCheck() {
     }).filter(Boolean);
   };
 
-  // Summary Banner
-  const totalVessels = (viewGroups || []).reduce((a, g) => a + g.points.reduce((b, pt) => b + pt.reps.length, 0), 0);
-  const tpCount = (viewGroups || []).reduce((a, g) => a + g.points.length, 0);
+  // Readiness Checklist (matching Assay & BU/CU)
+  const checks = [];
+  if (model.uksSets && model.uksSets.length) {
+    model.uksSets.forEach(u => {
+      const ust = computeUksStats(u);
+      const det = [`${ust.n} injeksi`];
+      if (isFinite(ust.meanTail)) det.push(`TF = ${fmt(ust.meanTail, 2)}`);
+      if (isFinite(ust.meanRes)) det.push(`Rs = ${fmt(ust.meanRes, 1)}`);
+      if (isFinite(ust.meanPv)) det.push(`p/v = ${fmt(ust.meanPv, 1)}`);
+      if (isFinite(ust.meanPlates)) det.push(`N = ${fmt(ust.meanPlates, 0)}`);
+      checks.push({ lvl: 'ok', msg: `${u.name}: ${det.join(' · ')}` });
+    });
+  }
+  if (!viewStdSets.length) {
+    if (isVierordt) checks.push({ lvl: 'ok', msg: 'Mode UV-Vis 2λ (Vierordt): Standar murni X/Y atau A(1%, 1cm) dapat diisi pada Langkah 3.' });
+    else checks.push({ lvl: 'err', msg: 'Larutan Standar belum terdeteksi. Petakan baris standar atau tambahkan baris standar.' });
+  } else {
+    viewStdSets.forEach(s => {
+      const st = computeStdStats(s, { useIs: isIs });
+      if (isCalib) {
+        const lvCount = syncCalibLevelsFromStdRows(p.calib, s, isIs).length;
+        checks.push({ lvl: lvCount >= 2 && st.n >= 2 ? 'ok' : 'warn', msg: `${s.name}: ${st.n} injeksi · ${lvCount} level kurva kalibrasi` });
+      } else {
+        const rsdOk = isFinite(st.rsdArea) && st.rsdArea <= rsdLim;
+        const nOk = st.n >= 5;
+        const lvl = !st.n ? 'err' : (!rsdOk ? 'err' : (!nOk ? 'warn' : 'ok'));
+        const det = [
+          `${st.n} injeksi terisi`,
+          isFinite(st.meanArea) ? `${isIs ? 'Mean Rasio' : 'Mean'} = ${fmt(st.meanArea, 4)}` : 'Mean = –',
+          isFinite(st.rsdArea) ? `%RSD = ${fmt(st.rsdArea, 2)}% (≤ ${fmt(rsdLim, 1)}%)` : '%RSD = –'
+        ];
+        if (isFinite(st.meanTail)) det.push(`TF = ${fmt(st.meanTail, 2)}`);
+        if (isFinite(st.meanPlates)) det.push(`N = ${fmt(st.meanPlates, 0)}`);
+        checks.push({ lvl, msg: `${s.name}: ${det.join(' · ')}` });
+      }
+    });
+  }
+  if (!viewGroups.length) {
+    checks.push({ lvl: 'err', msg: 'Belum ada kelompok vessel disolusi yang terpetakan.' });
+  } else {
+    viewGroups.forEach(g => {
+      const reps = (g.points || []).flatMap(pt => pt.reps);
+      const filled = reps.filter(r => isFinite(toNum(r.area))).length;
+      const lvl = filled === reps.length && reps.length > 0 ? 'ok' : (filled > 0 ? 'warn' : 'err');
+      checks.push({ lvl, msg: `${g.name}: ${g.points.length} titik waktu · ${filled}/${reps.length} vessel terisi` });
+    });
+  }
+  if (model.unassigned && model.unassigned.length) {
+    checks.push({ lvl: 'warn', msg: `${model.unassigned.length} baris injeksi belum terpetakan (periksa kotak paling bawah atau klik Kamus & AI).` });
+  }
+
   const deletedCount = Object.values(S.rowEdits || {}).filter(e => e && e._deleted).length;
+  const relOpts = [
+    { id: 'IR', label: 'IR (S1–S3)' },
+    { id: 'DR_A', label: 'DR Method A' },
+    { id: 'DR_B', label: 'DR Method B' },
+    { id: 'ER', label: 'ER (L1–L3)' }
+  ];
+
+  // Top mode banner + Readiness summary card (matching BU/CU & Assay)
   box.append(
     h('div', { class: 'diss-mode-banner' },
-      h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
-        h('span', { class: 'badge ok' }, `Tipe: ${diss.releaseType}`),
-        h('span', { class: 'badge info' }, `${(viewStdSets || []).length} Set Standar`),
-        h('span', { class: 'badge test' }, `${(viewGroups || []).length} Kelompok · ${tpCount} Titik Waktu · ${totalVessels} Vessel`),
-        model.detectedCompounds?.length >= 2 ? h('span', { class: 'badge warn' }, `${model.detectedCompounds.length} Senyawa (${model.effectivePeakMode.toUpperCase()})`) : null
+      h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center' },
+        h('div', { class: 'diss-seg' },
+          relOpts.map(o => h('button', {
+            type: 'button', class: diss.releaseType === o.id ? 'on' : '',
+            onclick: () => { diss.releaseType = o.id; rebuild(); }
+          }, o.label))
+        ),
+        h('span', { class: 'badge info small' }, `${(viewStdSets || []).length} Standar · ${(viewGroups || []).length} Kelompok`)
       ),
       h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
-        deletedCount > 0 ? h('button', { type: 'button', class: 'btn small', onclick: () => restoreDeletedRows() }, `↺ Pulihkan (${deletedCount})`) : null,
-        h('button', { type: 'button', class: 'btn small', onclick: () => addManualUksInjection() }, '+ UKS'),
         h('button', { type: 'button', class: 'btn small', onclick: () => openEmptyStructureModal() }, '+ Kerangka Vessel'),
-        isVierordt ? h('button', { type: 'button', class: 'btn small', onclick: () => addManualVierordtRow() }, '+ Baris 2λ') : null,
         h('button', { type: 'button', class: 'btn primary small', onclick: () => go(3) }, 'Lanjut Parameter →')
+      )
+    ),
+    h('div', { class: 'card' },
+      h('div', { class: 'mhead' },
+        h('h2', { style: 'margin:0' }, 'Ringkasan Kesiapan Data'),
+        h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+          deletedCount > 0 ? h('button', { type: 'button', class: 'btn small', onclick: () => restoreDeletedRows() }, `↺ Pulihkan (${deletedCount})`) : null,
+          isVierordt ? h('button', { type: 'button', class: 'btn small', onclick: () => addManualVierordtRow() }, '+ Tambah Baris 2λ') : null,
+          h('button', { type: 'button', class: 'btn small', onclick: () => addManualUksInjection() }, '+ Tambah UKS (SST)'),
+          h('span', { class: 'badge ' + (checks.some(c => c.lvl === 'err') ? 'err' : (checks.some(c => c.lvl === 'warn') ? 'warn' : 'ok')) },
+            checks.some(c => c.lvl === 'err') ? 'Perlu Dilengkapi' : (checks.some(c => c.lvl === 'warn') ? 'Periksa Catatan' : 'Siap Lanjut Parameter'))
+        )
+      ),
+      h('ul', { class: 'checks' },
+        checks.map(c => h('li', null,
+          h('span', { class: 'ic ' + c.lvl }, c.lvl === 'ok' ? '✓' : (c.lvl === 'warn' ? '!' : '✕')),
+          h('span', null, c.msg)
+        ))
       )
     )
   );
 
   // Multi-Analyte FDC Switcher
   if (hasFdcTabs) {
-    box.append(
-      h('div', { class: 'card', style: 'padding:10px 14px' },
-        h('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap;gap:8px' },
-          h('strong', { style: 'font-size:12.5px' }, 'Analit FDC Terdeteksi:'),
-          h('div', { class: 'sst-tabs' }, model.analyteModels.map((am, idx) => h('button', {
-            type: 'button', class: 'sst-tab' + (activeIdx === idx ? ' on' : ''),
-            onclick: () => { S._activeAnalyteIdx = idx; renderCheck(); }
-          }, am.profile.name || `Komponen ${idx + 1}`)))
-        )
-      )
-    );
+    box.append(h('div', { class: 'subtab-bar', style: 'margin:4px 0 10px' },
+      model.analyteModels.map((am, idx) => h('button', {
+        type: 'button', class: 'subtab-pill' + (activeIdx === idx ? ' active' : ''),
+        onclick: () => { S._activeAnalyteIdx = idx; renderCheck(); }
+      }, `Analit ${idx + 1}: ${am.profile.name || `Komponen ${idx + 1}`}`))
+    ));
   }
 
   // UKS Cards
   (model.uksSets || []).forEach(u => {
     const ust = computeUksStats(u);
     box.append(
-      h('div', { class: 'card' },
-        h('div', { class: 'mhead' },
+      h('div', { class: 'card review-card is-uks' },
+        h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
           h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
-            h('span', { class: 'badge info' }, `*${u.name.toUpperCase()}`),
-            h('span', { class: 'small muted' }, `${u.rows.length} inj · %RSD ${fmt(ust.rsdArea, 2)}%`),
+            h('span', { class: 'badge ref small' }, '*UKS (SST)'),
+            h('h2', { style: 'margin:0' }, u.name),
             ...pdfBtnsFor(u.sourceFiles || [u.file])
           ),
-          h('button', { type: 'button', class: 'btn small', onclick: () => addManualUksInjection(u) }, '+ Baris UKS')
+          h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+            h('span', { class: 'small muted' }, [
+              `${ust.n} inj`,
+              isFinite(ust.meanTail) ? `TF ${fmt(ust.meanTail, 2)}` : '',
+              isFinite(ust.meanRes) ? `Rs ${fmt(ust.meanRes, 1)}` : '',
+              isFinite(ust.meanPv) ? `p/v ${fmt(ust.meanPv, 1)}` : '',
+              isFinite(ust.meanPlates) ? `N ${fmt(ust.meanPlates, 0)}` : ''
+            ].filter(Boolean).join(' · ')),
+            h('button', { type: 'button', class: 'btn small', onclick: () => addManualUksInjection(u) }, '+ Injeksi UKS')
+          )
         ),
-        h('div', { class: 'tblwrap' },
-          h('table', { class: 'tbl' },
-            h('thead', null, h('tr', null, h('th', { class: 'ctr' }, 'No.'), h('th', { class: 'lft' }, 'Nama Injeksi'), h('th', null, 'RT'), h('th', null, 'Area'), h('th', null, 'Tailing'), h('th', null, 'Plates'), h('th', { class: 'ctr' }, 'Aksi'))),
+        h('div', { class: 'tblwrap', style: 'margin:0' },
+          h('table', { class: 'tbl tbl-compact' },
+            h('thead', null, h('tr', null,
+              h('th', { class: 'ctr' }, 'No.'), h('th', { class: 'lft' }, 'Nama Injeksi'),
+              h('th', { class: 'ctr' }, 'RT'), h('th', { class: 'num' }, 'Area'),
+              h('th', { class: 'ctr' }, 'Tailing'), h('th', { class: 'ctr' }, 'Plates (N)'), h('th', { class: 'ctr' }, 'Aksi')
+            )),
             h('tbody', null, u.rows.map((r, i) => h('tr', null,
               h('td', { class: 'ctr' }, i + 1),
-              h('td', null, r.name),
+              h('td', { class: 'lft' }, h('input', { type: 'text', value: r.name || '', style: 'width:100%;min-width:160px', onchange: e => { updateRowEdit(r.rowKey, 'name', e.target.value); rebuild(); } })),
               h('td', { class: 'ctr' }, isFinite(r.rt) ? fmt(r.rt, 3) : '–'),
               h('td', { class: 'num' }, isFinite(r.area) ? fmt(r.area, 4) : '–'),
               h('td', { class: 'ctr' }, isFinite(r.tail) ? fmt(r.tail, 2) : '–'),
@@ -7932,51 +8063,60 @@ function renderCheck() {
     );
   });
 
-  // Std Cards
+  // Std Cards with 5-cell KPI strip (matching Assay & BU/CU)
   (viewStdSets || []).forEach(s => {
     const st = computeStdStats(s, { useIs: isIs });
+    const rsdOk = isFinite(st.rsdArea) && st.rsdArea <= rsdLim;
+    const pdfBtns = pdfBtnsFor(s.sourceFiles || [s.file]);
     box.append(
-      h('div', { class: 'card' },
-        h('div', { class: 'mhead' },
+      h('div', { class: 'card review-card is-std' },
+        h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
           h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
-            h('span', { class: 'badge info' }, '*STANDAR'),
+            h('span', { class: 'badge info small' }, '*STANDAR'),
             h('h2', { style: 'margin:0' }, s.name),
-            h('span', { class: 'small muted' }, `${s.stdRows.length} inj · Avg ${fmt(st.meanArea, 4)} · %RSD ${fmt(st.rsdArea, 2)}%`),
-            ...pdfBtnsFor(s.sourceFiles || [s.file])
+            s.file ? h('span', { class: 'small muted' }, `Sumber: ${s.file}`) : null,
+            ...pdfBtns
           ),
-          h('div', { class: 'row', style: 'gap:5px' },
+          h('div', { class: 'row', style: 'gap:5px;flex-wrap:wrap' },
             !isVierordt ? h('button', { type: 'button', class: 'btn small', onclick: () => addManualBracketingRow(s, 'bsMid') }, '+ BS Mid') : null,
             !isVierordt ? h('button', { type: 'button', class: 'btn small', onclick: () => addManualBracketingRow(s, 'bsEnd') }, '+ BS End') : null,
             h('button', { type: 'button', class: 'btn small', onclick: () => addManualStdInjection(s) }, '+ Injeksi Std')
           )
         ),
-        h('div', { class: 'tblwrap' },
-          h('table', { class: 'tbl' },
+        !isCalib ? h('div', { class: 'std-stat-strip', style: 'margin-bottom:10px' },
+          h('div', { class: 'std-stat-item' }, h('span', { class: 'lbl' }, isIs ? 'Rata-Rata Rasio' : 'Rata-Rata Area Standar'), h('span', { class: 'val' }, isFinite(st.meanArea) ? fmt(st.meanArea, 4) : '–')),
+          h('div', { class: 'std-stat-item' }, h('span', { class: 'lbl' }, 'SD Area'), h('span', { class: 'val' }, isFinite(st.sdArea) ? fmt(st.sdArea, 4) : '–')),
+          h('div', { class: 'std-stat-item' }, h('span', { class: 'lbl' }, `%RSD Area (≤ ${fmt(rsdLim, 1)}%)`), h('span', { class: 'val', style: isFinite(st.rsdArea) ? `color:${rsdOk ? 'var(--ok)' : 'var(--err)'}` : '' }, isFinite(st.rsdArea) ? `${fmt(st.rsdArea, 2)}%` : '–')),
+          h('div', { class: 'std-stat-item' }, h('span', { class: 'lbl' }, 'Rata-Rata Tailing Factor'), h('span', { class: 'val' }, isFinite(st.meanTail) ? fmt(st.meanTail, 2) : '–')),
+          h('div', { class: 'std-stat-item' }, h('span', { class: 'lbl' }, 'Rata-Rata Theoretical Plates'), h('span', { class: 'val' }, isFinite(st.meanPlates) ? fmt(st.meanPlates, 0) : '–'))
+        ) : null,
+        h('div', { class: 'tblwrap', style: 'margin:0' },
+          h('table', { class: 'tbl tbl-compact' },
             h('thead', null, h('tr', null,
               h('th', { class: 'ctr' }, 'No.'),
               h('th', { class: 'lft' }, 'Nama Injeksi'),
               isCalib ? h('th', { class: 'ctr' }, 'Level') : null,
-              !isVierordt ? h('th', null, 'RT') : null,
-              h('th', null, isVierordt ? `Abs λ1 (${vCfg.lambda1 || '243'})` : (isSum ? 'Total Area' : 'Area')),
-              isVierordt ? h('th', null, `Abs λ2 (${vCfg.lambda2 || '222'})`) : null,
-              isIs ? h('th', null, 'Area IS') : null,
-              isIs ? h('th', null, 'Rasio') : null,
-              !isVierordt ? h('th', null, 'Tailing') : null,
-              !isVierordt ? h('th', null, 'Plates') : null,
+              !isVierordt ? h('th', { class: 'ctr' }, 'RT (mnt)') : null,
+              h('th', { class: 'num' }, isVierordt ? `Abs λ1 (${vCfg.lambda1 || '243'})` : (isSum ? 'Total Area' : 'Area Standar')),
+              isVierordt ? h('th', { class: 'num' }, `Abs λ2 (${vCfg.lambda2 || '222'})`) : null,
+              isIs ? h('th', { class: 'num' }, 'Area IS') : null,
+              isIs ? h('th', { class: 'num' }, 'Rasio') : null,
+              !isVierordt ? h('th', { class: 'ctr' }, 'Tailing') : null,
+              !isVierordt ? h('th', { class: 'ctr' }, 'Plates') : null,
               h('th', { class: 'ctr' }, 'Aksi')
             )),
             h('tbody', null, s.stdRows.map((r, i) => h('tr', null,
               h('td', { class: 'ctr' }, i + 1),
-              h('td', null, r.name),
+              h('td', { class: 'lft' }, h('input', { type: 'text', value: r.name || '', style: 'width:100%;min-width:160px', onchange: e => { updateRowEdit(r.rowKey, 'name', e.target.value); rebuild(); } })),
               isCalib ? h('td', { class: 'ctr' }, h('span', { class: 'badge small' }, extractCalibLevelKey(r.name).label)) : null,
-              !isVierordt ? h('td', { class: 'ctr' }, isFinite(r.rt) ? fmt(r.rt, 3) : '–') : null,
+              !isVierordt ? h('td', { class: 'ctr' }, h('span', { class: 'small muted' }, isFinite(r.rt) ? fmt(r.rt, 3) : '–')) : null,
               h('td', { class: 'num' }, h('input', {
-                type: 'text', inputmode: 'decimal', class: 'num', style: 'width:105px',
+                type: 'text', inputmode: 'decimal', class: 'num', style: 'width:110px',
                 value: isFinite(toNum(r.area)) ? String(r.area) : '',
                 oninput: e => { updateRowEdit(r.rowKey, 'area', toNum(e.target.value)); }
               })),
               isVierordt ? h('td', { class: 'num' }, h('input', {
-                type: 'text', inputmode: 'decimal', class: 'num', style: 'width:105px',
+                type: 'text', inputmode: 'decimal', class: 'num', style: 'width:110px',
                 value: isFinite(toNum(r.area2)) ? String(r.area2) : '',
                 oninput: e => { updateRowEdit(r.rowKey, 'area2', toNum(e.target.value)); }
               })) : null,
@@ -7984,7 +8124,7 @@ function renderCheck() {
               isIs ? h('td', { class: 'num' }, isFinite(r.respVal) ? fmt(r.respVal, 4) : '–') : null,
               !isVierordt ? h('td', { class: 'ctr' }, isFinite(r.tail) ? fmt(r.tail, 2) : '–') : null,
               !isVierordt ? h('td', { class: 'ctr' }, isFinite(r.plates) ? fmt(r.plates, 0) : '–') : null,
-              h('td', { class: 'ctr' }, h('button', { type: 'button', class: 'btn small', onclick: () => removeRowByKey(r.rowKey) }, '✕'))
+              h('td', { class: 'ctr' }, h('button', { type: 'button', class: 'btn small', title: 'Hapus / abaikan baris', onclick: () => removeRowByKey(r.rowKey) }, '✕'))
             )))
           )
         )
@@ -7992,18 +8132,19 @@ function renderCheck() {
     );
   });
 
-  // Vessel & Timepoint Cards
+  // Vessel & Timepoint Cards (matching BU/CU & Assay single-line mhead + clean alignment)
   (viewGroups || []).forEach(g => {
+    const repTotal = (g.points || []).reduce((a, pt) => a + pt.reps.length, 0);
     box.append(
       h('div', { class: 'card review-card is-sample' },
-        h('div', { class: 'mhead', style: 'flex-wrap:wrap;gap:8px' },
-          h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;align-items:center' },
-            h('span', { class: 'badge test' }, 'KELOMPOK'),
+        h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:8px' },
+          h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center' },
+            h('span', { class: 'badge test small' }, `*${g.name.toUpperCase()}`),
             h('input', {
               type: 'text',
               value: g.name,
               'aria-label': `Nama kelompok ${g.name}`,
-              style: 'font-weight:700;font-size:13px;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);min-width:190px',
+              style: 'font-weight:700;font-size:12.5px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);width:200px',
               onchange: e => {
                 const v = (e.target.value || '').trim();
                 S.groupNameOverrides = S.groupNameOverrides || {};
@@ -8012,41 +8153,45 @@ function renderCheck() {
                 rebuild();
               }
             }),
-            h('span', { class: 'small muted' }, `${g.points.length} titik waktu`),
+            (viewStdSets && viewStdSets.length > 1) ? h('label', { class: 'row small muted', style: 'gap:4px;align-items:center;margin:0' },
+              'Acuan:',
+              h('select', {
+                style: 'font-size:11.5px;padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:var(--surface);max-width:210px',
+                onchange: e => {
+                  S.groupStdMap = S.groupStdMap || {};
+                  S.groupStdMap[g.id] = e.target.value;
+                  rebuild();
+                }
+              }, viewStdSets.map(st => h('option', { value: st.id, selected: g.stdId === st.id }, st.name)))
+            ) : null,
+            h('span', { class: 'small muted' }, `${g.points.length} titik waktu · ${repTotal} vessel`),
             ...pdfBtnsFor(g.sourceFiles || [g.file])
-          ),
-          (viewStdSets && viewStdSets.length > 1) ? h('label', { class: 'row small muted', style: 'gap:5px;align-items:center' },
-            'Acuan:',
-            h('select', {
-              style: 'font-size:11.5px;padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:var(--surface)',
-              onchange: e => {
-                S.groupStdMap = S.groupStdMap || {};
-                S.groupStdMap[g.id] = e.target.value;
-                rebuild();
-              }
-            }, viewStdSets.map(st => h('option', { value: st.id, selected: g.stdId === st.id }, st.name)))
-          ) : null
+          )
         ),
         g.points.map(pt => h('div', { style: 'margin-bottom:10px' },
-          h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:4px' },
-            h('strong', { style: 'font-size:12.5px' }, `${pt.name} ${pt.phase === 'acid' ? '(Acid)' : (pt.phase === 'buffer' ? '(Buffer)' : '')}`),
+          g.points.length > 1 || pt.name !== 'Utama' ? h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:4px;padding:2px 2px 0' },
+            h('strong', { style: 'font-size:12.5px' }, `${pt.name}${pt.phase === 'acid' ? ' (Acid)' : (pt.phase === 'buffer' ? ' (Buffer)' : '')}`),
             h('span', { class: 'small muted' }, `${pt.reps.length} vessel`)
-          ),
-          h('div', { class: 'tblwrap' },
+          ) : null,
+          h('div', { class: 'tblwrap', style: 'margin:0' },
             h('table', { class: 'tbl tbl-compact' },
               h('thead', null, h('tr', null,
-                h('th', { class: 'ctr' }, 'Vessel'),
-                h('th', { class: 'lft' }, 'Nama Injeksi'),
-                !isVierordt ? h('th', null, 'RT') : null,
-                h('th', null, isVierordt ? `Abs λ1 (${vCfg.lambda1 || '243'})` : (isSum ? 'Total Area' : 'Area Sampel')),
-                isVierordt ? h('th', null, `Abs λ2 (${vCfg.lambda2 || '222'})`) : null,
-                isIs ? h('th', null, 'Area IS') : null,
-                h('th', { class: 'ctr' }, 'Aksi')
+                h('th', { class: 'ctr', style: 'width:68px' }, 'Vessel'),
+                h('th', { class: 'lft' }, 'Nama di Instrumen'),
+                !isVierordt ? h('th', { class: 'ctr', style: 'width:90px' }, 'RT (mnt)') : null,
+                h('th', { class: 'num', style: 'width:130px' }, isVierordt ? `Abs λ1 (${vCfg.lambda1 || '243'})` : (isSum ? 'Total Area' : 'Area Sampel')),
+                isVierordt ? h('th', { class: 'num', style: 'width:130px' }, `Abs λ2 (${vCfg.lambda2 || '222'})`) : null,
+                isIs ? h('th', { class: 'num', style: 'width:110px' }, 'Area IS') : null,
+                h('th', { class: 'lft', style: 'width:190px' }, 'Berkas Sumber'),
+                h('th', { class: 'ctr', style: 'width:52px' }, 'Aksi')
               )),
               h('tbody', null, pt.reps.map((r, ri) => h('tr', null,
                 h('td', { class: 'ctr' }, h('b', null, `V${r.repNo || ri + 1}`)),
-                h('td', null, r.name),
-                !isVierordt ? h('td', { class: 'ctr' }, isFinite(r.rt) ? fmt(r.rt, 3) : '–') : null,
+                h('td', { class: 'lft' }, h('input', {
+                  type: 'text', value: r.name || '', style: 'width:100%;min-width:170px',
+                  onchange: e => { updateRowEdit(r.rowKey, 'name', e.target.value); rebuild(); }
+                })),
+                !isVierordt ? h('td', { class: 'ctr' }, h('span', { class: 'small muted' }, isFinite(r.rt) ? fmt(r.rt, 3) : '–')) : null,
                 h('td', { class: 'num' }, h('input', {
                   type: 'text', inputmode: 'decimal', class: 'num', style: 'width:110px',
                   value: isFinite(toNum(r.area)) ? String(r.area) : '',
@@ -8058,7 +8203,8 @@ function renderCheck() {
                   oninput: e => { updateRowEdit(r.rowKey, 'area2', toNum(e.target.value)); }
                 })) : null,
                 isIs ? h('td', { class: 'num' }, isFinite(r.isArea) ? fmt(r.isArea, 4) : '–') : null,
-                h('td', { class: 'ctr' }, h('button', { type: 'button', class: 'btn small', onclick: () => removeRowByKey(r.rowKey) }, '✕'))
+                h('td', { class: 'lft' }, h('span', { class: 'small muted' }, r.file || 'Manual')),
+                h('td', { class: 'ctr' }, h('button', { type: 'button', class: 'btn small', title: 'Hapus / abaikan baris', onclick: () => removeRowByKey(r.rowKey) }, '✕'))
               )))
             )
           )
@@ -8072,12 +8218,12 @@ function renderCheck() {
       h('div', { class: 'card' },
         h('h3', { style: 'margin-top:0' }, `Baris Belum Terpetakan (${model.unassigned.length})`),
         h('div', { class: 'tblwrap' },
-          h('table', { class: 'tbl' },
-            h('thead', null, h('tr', null, h('th', null, 'Nama'), h('th', null, 'Area'), h('th', null, 'Tetapkan'))),
+          h('table', { class: 'tbl tbl-compact' },
+            h('thead', null, h('tr', null, h('th', { class: 'lft' }, 'Nama'), h('th', { class: 'num' }, 'Area'), h('th', { class: 'lft' }, 'Tetapkan'))),
             h('tbody', null, model.unassigned.map(r => h('tr', null,
-              h('td', null, r.name),
+              h('td', { class: 'lft' }, r.name),
               h('td', { class: 'num' }, fmt(r.area, 4)),
-              h('td', null,
+              h('td', { class: 'lft' },
                 h('button', { type: 'button', class: 'btn small', onclick: () => { S.sessionAiNameMap[`${r.file}::${r.name}`] = { type: 'std', stdName: 'Standar Disolusi' }; rebuild(); } }, 'Standar'),
                 ' ',
                 h('button', { type: 'button', class: 'btn small', onclick: () => { S.sessionAiNameMap[`${r.file}::${r.name}`] = { type: 'sample', groupName: 'Disolusi', pointName: 'Utama', repNo: 1 }; rebuild(); } }, 'Vessel'),
@@ -8485,14 +8631,83 @@ function buildMethodDbCard() {
   const id = getMethodDbId();
   const hits = searchMethodDb(S._methodDbQuery || '');
   const crossItems = [...(CROSS_DB_CACHE.udt || []), ...(CROSS_DB_CACHE.assay || [])];
+  const statusTxt = METHOD_DB.busy ? 'Menyimpan…'
+    : (METHOD_DB.status === 'loading' ? 'Memuat…'
+      : (METHOD_DB.status === 'ready' ? `${METHOD_DB.items.length} metode`
+        : (id ? 'Terhubung' : 'Belum terhubung')));
 
-  return h('div', { class: 'card review-card is-uks' },
-    h('div', { class: 'mhead' },
-      h('div', { class: 'mhead-title' },
-        h('span', { class: 'sec-chip uks' }, 'DATABASE METODE'),
-        h('h2', { style: 'margin:0' }, 'Master Metode Disolusi & Tarik UDT / Assay')
+  const listBox = h('div');
+  if (METHOD_DB.status === 'ready' && (S._methodDbQuery || '').trim()) {
+    if (!hits.length) {
+      listBox.append(h('div', { class: 'small muted', style: 'margin-top:6px' }, 'Tidak ada metode disolusi yang cocok.'));
+    } else {
+      listBox.append(h('div', { class: 'stddb-list', style: 'margin-top:6px' },
+        h('table', null,
+          h('thead', null, h('tr', null,
+            h('th', null, 'Nama Produk'), h('th', null, 'Zat Aktif'), h('th', null, 'Tipe'),
+            h('th', null, 'L (mg)'), h('th', null, 'Vm / Vs'), h('th', null, 'Q (%)')
+          )),
+          h('tbody', null, hits.slice(0, 15).map(it => h('tr', {
+            class: 'pick', title: 'Klik untuk auto-fill parameter metode',
+            onclick: () => applyMethodDbItem(it)
+          },
+            h('td', null, h('b', null, it.productName)),
+            h('td', null, it.stdName || '–'),
+            h('td', null, it.releaseType || 'IR'),
+            h('td', null, it.labelClaim || '–'),
+            h('td', null, `${it.volMedia || '–'} / ${it.volSampling || '–'}`),
+            h('td', null, it.qLimit || '–')
+          )))
+        )
+      ));
+    }
+  }
+
+  let settingsEl = null;
+  if (S._methodDbSettingsOpen) {
+    const linkInp = h('input', {
+      id: 'inpMethodDbLink',
+      type: 'text',
+      value: id ? `https://docs.google.com/spreadsheets/d/${id}/edit` : '',
+      placeholder: 'Tempel URL / ID Spreadsheet Database Master Metode Disolusi…',
+      style: 'font-family:monospace;font-size:11.5px;flex:1;min-width:220px'
+    });
+    settingsEl = h('div', { style: 'margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)' },
+      h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;align-items:center' },
+        linkInp,
+        h('button', {
+          type: 'button', class: 'btn small primary',
+          onclick: () => {
+            const raw = (linkInp.value || '').trim();
+            const m = raw.match(/\/d\/([a-zA-Z0-9_-]{20,})/);
+            const nid = m ? m[1] : raw;
+            if (!nid) return;
+            try { setMethodDbId(nid); loadMethodDb(true); } catch (e) { METHOD_DB.error = e.message; renderParams(); }
+          }
+        }, 'Hubungkan DB'),
+        !id ? h('button', { type: 'button', class: 'btn small', disabled: METHOD_DB.busy, onclick: () => createMethodDbSheet() }, '+ Buat DB Metode') : null,
+        id ? h('button', { type: 'button', class: 'btn small', disabled: METHOD_DB.busy, onclick: () => saveCurrentMethodToDb() }, 'Simpan ke DB Disolusi') : null,
+        id ? h('a', { href: `https://docs.google.com/spreadsheets/d/${id}/edit`, target: '_blank', rel: 'noopener', class: 'link small' }, 'Sheet ↗') : null,
+        id ? h('button', { type: 'button', class: 'link small', onclick: () => { setMethodDbId(''); renderParams(); } }, 'Putus Link') : null
+      )
+    );
+  }
+
+  return h('div', { class: 'card p3-method-bar', style: 'padding:9px 14px;margin-bottom:10px' },
+    h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between' },
+      h('div', { class: 'row', style: 'gap:8px;flex:1;min-width:240px;align-items:center' },
+        h('span', { class: 'sec-chip uks', style: 'font-size:10px' }, 'METODE'),
+        h('input', {
+          type: 'text',
+          placeholder: id ? 'Auto-fill produk tersimpan (Master Metode Disolusi)…' : 'Hubungkan Database Metode di tombol ⚙ atau tarik dari UDT / Assay…',
+          value: S._methodDbQuery || '',
+          style: 'flex:1;min-width:190px;padding:5px 9px;font-size:12.5px',
+          onfocus: () => { if (id && METHOD_DB.status === 'idle') loadMethodDb(false); },
+          oninput: e => { S._methodDbQuery = e.target.value; renderParams(); }
+        })
       ),
-      h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+      h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;align-items:center' },
+        h('span', { class: 'small muted' }, statusTxt),
         h('div', { class: 'diss-cross-wrap' },
           h('button', {
             type: 'button', class: 'btn small',
@@ -8503,7 +8718,7 @@ function buildMethodDbCard() {
             }
           }, 'Tarik UDT / Assay ▾'),
           S._crossImportOpen ? h('div', { class: 'diss-cross-menu', onclick: e => e.stopPropagation() },
-            !id ? h('div', { class: 'small muted', style: 'padding:6px' }, 'Hubungkan ID Database Metode terlebih dahulu.')
+            !id ? h('div', { class: 'small muted', style: 'padding:6px' }, 'Hubungkan ID Database Metode terlebih dahulu (ikon ⚙).')
               : (CROSS_DB_CACHE.status === 'loading' ? h('div', { class: 'small muted', style: 'padding:8px' }, 'Memuat UDT & Assay…')
                 : (CROSS_DB_CACHE.error ? h('div', { class: 'small', style: 'color:var(--err);padding:6px' }, CROSS_DB_CACHE.error)
                   : (!crossItems.length ? h('div', { class: 'small muted', style: 'padding:8px' }, 'Tidak ada entri di tab Master Metode UDT / Assay.')
@@ -8522,41 +8737,14 @@ function buildMethodDbCard() {
               )
           ) : null
         ),
-        id ? h('button', { type: 'button', class: 'btn primary small', disabled: METHOD_DB.busy, onclick: () => saveCurrentMethodToDb() }, 'Simpan ke DB Disolusi')
-          : h('button', { type: 'button', class: 'btn primary small', disabled: METHOD_DB.busy, onclick: () => createMethodDbSheet() }, '+ Buat DB Metode')
+        id ? h('button', { type: 'button', class: 'btn small', title: 'Muat ulang Database Metode', onclick: () => loadMethodDb(true) }, '↻') : null,
+        h('button', { type: 'button', class: 'btn small', title: 'Pengaturan Database Metode', onclick: () => { S._methodDbSettingsOpen = !S._methodDbSettingsOpen; renderParams(); } }, '⚙')
       )
     ),
-    !id ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:4px' },
-      h('input', { id: 'inpMethodDbLink', type: 'text', placeholder: 'Tempel URL / ID Spreadsheet Database Master Metode…', style: 'flex:1;min-width:220px' }),
-      h('button', {
-        type: 'button', class: 'btn small',
-        onclick: () => {
-          const raw = ($('#inpMethodDbLink')?.value || '').trim();
-          const m = raw.match(/\/d\/([a-zA-Z0-9_-]{20,})/);
-          const nid = m ? m[1] : raw;
-          if (!nid) return;
-          try { setMethodDbId(nid); loadMethodDb(true); } catch (e) { METHOD_DB.error = e.message; renderParams(); }
-        }
-      }, 'Hubungkan DB')
-    ) : h('div', { style: 'margin-top:4px' },
-      h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-bottom:6px' },
-        h('input', {
-          type: 'text', placeholder: 'Cari metode disolusi tersimpan…', value: S._methodDbQuery || '', style: 'flex:1;min-width:190px',
-          onfocus: () => loadMethodDb(false),
-          oninput: e => { S._methodDbQuery = e.target.value; renderParams(); }
-        }),
-        h('button', { type: 'button', class: 'btn small', onclick: () => loadMethodDb(true) }, '↻ Muat'),
-        h('button', { type: 'button', class: 'link small', onclick: () => { setMethodDbId(''); renderParams(); } }, 'Putus Link')
-      ),
-      hits.length ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
-        hits.slice(0, 12).map(it => h('button', {
-          type: 'button', class: 'btn small',
-          onclick: () => applyMethodDbItem(it)
-        }, `${it.productName} (${it.releaseType || 'IR'})`))
-      ) : h('span', { class: 'small muted' }, METHOD_DB.status === 'loading' ? 'Memuat Master Metode Disolusi…' : 'Belum ada data metode Disolusi tersimpan.')
-    ),
-    METHOD_DB.notice ? h('div', { class: 'banner ok', style: 'margin-top:8px;padding:6px 10px' }, METHOD_DB.notice) : null,
-    METHOD_DB.error ? h('div', { class: 'banner err', style: 'margin-top:8px;padding:6px 10px' }, METHOD_DB.error) : null
+    settingsEl,
+    listBox,
+    METHOD_DB.notice ? h('div', { class: 'banner ok', style: 'margin-top:8px;padding:6px 10px;font-size:12px' }, METHOD_DB.notice) : null,
+    METHOD_DB.error ? h('div', { class: 'banner err', style: 'margin-top:8px;padding:6px 10px;font-size:12px' }, METHOD_DB.error) : null
   );
 }
 
@@ -8623,90 +8811,84 @@ function renderParams() {
   const p = S.params || (S.params = createBlankParams());
   const diss = ensureDissCfg(p);
 
-  // Sync analytes list cleanly for FDC
   const isFdc = Boolean(model.isFdc && Array.isArray(p.analytes) && p.analytes.length >= 2);
   const activeIdx = isFdc ? Math.min(S._activeAnalyteIdx || 0, p.analytes.length - 1) : 0;
   const tgt = isFdc ? p.analytes[activeIdx] : p;
 
-  const missingStd = !String(tgt.stdName || '').trim() || !isFinite(toNum(tgt.stdPotency));
+  const missingStd = !String(p.sampleName || '').trim() || !isFinite(toNum(tgt.stdPotency));
   const missingMedia = !isFinite(toNum(diss.volMedia)) || !isFinite(toNum(tgt.labelClaim || p.labelClaim));
-  const missingWsDs = !(model.stdSets || []).some(s => isFinite(toNum(getStdParamObj(s.id).ws)) && isFinite(toNum(getStdParamObj(s.id).ds || tgt.ds || p.defaultDs)));
+  const missingWsDs = p.quantMode === 'external_std' && !(model.stdSets || []).some(s => isFinite(toNum(getStdParamObj(s.id).ws)) && isFinite(toNum(getStdParamObj(s.id).ds || tgt.ds || p.defaultDs)));
+  const allPts = (model.groups || []).flatMap(g => g.points.map(pt => ({ gName: g.name, pt })));
 
-  // Focus strip (without duplicate Reset button)
-  box.append(
-    h('div', { class: 'p3-status-strip' },
-      h('div', { class: 'p3-status-items' },
-        h('span', { class: 'p3-focus-chip ' + (missingStd ? 'is-warn' : 'is-ok') }, (missingStd ? '○ ' : '✓ ') + '1. Standar & Sampel'),
-        h('span', { class: 'p3-focus-chip is-ok' }, `✓ 2. ${diss.releaseType} (${diss.apparatus} · ${diss.rpm} rpm)`),
-        h('span', { class: 'p3-focus-chip ' + (missingMedia || missingWsDs ? 'is-warn' : 'is-ok') }, (missingMedia || missingWsDs ? '○ ' : '✓ ') + '3. Media Vm/Vs & Ws/Ds'),
-        h('span', { class: 'p3-focus-chip is-ok' }, '✓ 4. SST & Kriteria Q')
-      )
-    )
-  );
-
-  // Card 0: Database Metode Disolusi + Tarik UDT / Assay
+  // Kartu 0: Compact 1-line METODE toolbar
   box.append(buildMethodDbCard());
 
-  // Card 1: Standar (RS/WS DB + CoA WS + AI PubChem BM1/BM2) & Info Sampel + Progressive Disclosure
-  const card1 = h('div', { class: 'card review-card is-std p3-compact-form' },
-    h('div', { class: 'mhead' },
-      h('div', { class: 'mhead-title' },
-        h('span', { class: 'sec-chip std' }, 'LANGKAH 3.1'),
-        h('h2', { style: 'margin:0' }, 'Informasi Standar & Identitas Sampel')
-      ),
-      isFdc ? h('div', { class: 'sst-tabs' }, p.analytes.map((a, idx) => h('button', {
-        type: 'button', class: 'sst-tab' + (activeIdx === idx ? ' on' : ''),
-        onclick: () => { S._activeAnalyteIdx = idx; renderParams(); }
-      }, a.name || `Komponen ${idx + 1}`))) : null
-    )
-  );
-  card1.append(buildStdDbPicker());
-  card1.append(
-    h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(175px,1fr))' },
+  // Strip Fokus Interaktif 4 Chip + status kanan (matching BU/CU & Assay)
+  const scrollToSec = id => (typeof document !== 'undefined' && document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }));
+  const sstCntNow = (p.sstRules || []).length;
+  const qBadgeTxt = diss.releaseType === 'ER'
+    ? `4. ER ${(diss.erSpecs || []).length} titik · ${sstCntNow} SST`
+    : ((diss.releaseType === 'DR_A' || diss.releaseType === 'DR_B')
+      ? `4. Acid≤${diss.drAcidMax || '10'}% · Buf Q=${diss.drBufferQ || '75'}% · ${sstCntNow} SST`
+      : `4. Q=${(isFdc ? tgt.qLimit : diss.qLimit) || '80'}% · ${sstCntNow} SST`);
+  const idOk = !missingStd;
+  const calcOk = !missingMedia && !missingWsDs;
+
+  box.append(h('div', { class: 'p3-status-strip' },
+    h('div', { class: 'p3-status-items' },
+      h('button', { type: 'button', class: 'p3-focus-chip ' + (idOk ? 'is-ok' : 'is-warn'), onclick: () => scrollToSec('p3Sec1') }, (idOk ? '✓ ' : '') + '1. Identitas & P%'),
+      h('button', { type: 'button', class: 'p3-focus-chip ' + (calcOk ? 'is-ok' : 'is-warn'), onclick: () => scrollToSec('p3Sec2') }, (calcOk ? '✓ ' : '') + `2. ${diss.releaseType} · Vm/Ws`),
+      h('button', { type: 'button', class: 'p3-focus-chip is-ok', onclick: () => scrollToSec('p3Sec3') }, `✓ 3. Titik Waktu (${allPts.length})`),
+      h('button', { type: 'button', class: 'p3-focus-chip', onclick: () => scrollToSec('p3Sec4') }, qBadgeTxt)
+    ),
+    h('span', { class: 'badge small ' + (idOk && calcOk ? 'ok' : 'warn') }, idOk && calcOk ? '✓ Siap ke Langkah 4' : 'Lengkapi Kolom')
+  ));
+
+  // ==================== KARTU 1: IDENTITAS & STANDAR (2 KOLOM ALA BU/CU & ASSAY) ====================
+  const analyteSubtabs = isFdc ? h('div', { class: 'subtab-bar', style: 'margin-bottom:8px' },
+    p.analytes.map((a, idx) => h('button', {
+      type: 'button', class: 'subtab-pill' + (activeIdx === idx ? ' active' : ''),
+      onclick: () => { S._activeAnalyteIdx = idx; renderParams(); }
+    }, `${a.name || `Komponen ${idx + 1}`}${a.stdPotency ? ` (${a.stdPotency}%)` : ''}`))
+  ) : null;
+
+  const stdBox = h('div', { style: 'padding:10px 12px;border:1px solid var(--ref-line,var(--line));border-radius:10px;background:var(--surface)' },
+    h('div', { style: 'font-size:12px;font-weight:700;margin-bottom:6px;color:var(--fg)' }, 'Standar · RS / WS'),
+    buildStdDbPicker(),
+    h('div', { class: 'grid', style: 'grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px' },
       h('label', { class: 'f' }, 'Nama Standar (API)',
-        h('input', { type: 'text', placeholder: 'Misal: Paracetamol WS', value: tgt.stdName || '', oninput: e => { tgt.stdName = e.target.value; if (tgt === p) p.stdName = e.target.value; } })
+        h('input', { type: 'text', placeholder: 'Nama zat aktif', value: tgt.stdName || '', oninput: e => { tgt.stdName = e.target.value; if (tgt === p) p.stdName = e.target.value; } })
       ),
-      h('label', { class: 'f' }, 'No. LSA / Lot / Batch',
+      h('label', { class: 'f' }, 'No. LSA / Lot',
         h('input', { type: 'text', placeholder: 'Misal: LSA-25-001', value: tgt.stdLsa || '', oninput: e => { tgt.stdLsa = e.target.value; } })
       ),
-      h('label', { class: 'f' }, 'Potensi (%)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Misal: 99.8', value: tgt.stdPotency || '', oninput: e => { tgt.stdPotency = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Basis Potensi',
-        h('select', { onchange: e => { tgt.stdBasis = e.target.value; renderParams(); } },
-          h('option', { value: 'as is basis', selected: (tgt.stdBasis || 'as is basis') === 'as is basis' }, 'as is basis'),
-          h('option', { value: 'anhydrous basis', selected: tgt.stdBasis === 'anhydrous basis' }, 'anhydrous basis (koreksi KA)')
-        )
-      ),
-      tgt.stdBasis === 'anhydrous basis' ? h('label', { class: 'f' }, 'Kadar Air Standar (%)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Misal: 0.5', value: tgt.stdWaterContent || '', oninput: e => { tgt.stdWaterContent = e.target.value; } })
-      ) : null,
-      h('label', { class: 'f' }, 'Nama Produk / Sampel',
-        h('input', { type: 'text', placeholder: 'Misal: Tablet X 500 mg', value: p.sampleName || '', oninput: e => { p.sampleName = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Nomor Batch',
-        h('input', { type: 'text', placeholder: 'Misal: B26001', value: p.sampleBatch || '', oninput: e => { p.sampleBatch = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Tanggal Analisa',
-        h('input', { type: 'text', placeholder: 'Misal: 18 Desember 2026', value: p.analysisDate || '', oninput: e => { p.analysisDate = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Scientist AD',
-        h('input', { type: 'text', placeholder: 'Nama Analyst / Scientist', value: p.scientist || '', oninput: e => { p.scientist = e.target.value; } })
+      h('label', { class: 'f' }, 'Potensi P (%) *',
+        h('input', { type: 'text', inputmode: 'decimal', class: (!isFinite(toNum(tgt.stdPotency)) ? 'miss' : ''), placeholder: '99.8', value: tgt.stdPotency || '', oninput: e => { tgt.stdPotency = e.target.value; } })
       )
     ),
-    // Koreksi Bobot Molekul BM1 & BM2 langsung di Card Standar + tombol AI PubChem
-    h('div', { style: 'margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line)' },
-      h('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap;gap:8px' },
-        h('label', { class: 'chk' },
+    tgt.stdBasis === 'anhydrous basis' ? h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr;gap:8px;margin-top:8px' },
+      h('label', { class: 'f' }, 'Basis Potensi',
+        h('select', { onchange: e => { tgt.stdBasis = e.target.value; renderParams(); } },
+          h('option', { value: 'as is basis', selected: false }, 'as is basis'),
+          h('option', { value: 'anhydrous basis', selected: true }, 'anhydrous basis (koreksi KA)')
+        )
+      ),
+      h('label', { class: 'f' }, 'Kadar Air Standar (%)',
+        h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Misal: 0.5', value: tgt.stdWaterContent || '', oninput: e => { tgt.stdWaterContent = e.target.value; } })
+      )
+    ) : null,
+    h('div', { style: 'margin-top:9px;padding-top:8px;border-top:1px dashed var(--ref-line,var(--line))' },
+      h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap' },
+        h('label', { class: 'checkline', style: 'font-weight:600' },
           h('input', { type: 'checkbox', checked: Boolean(tgt.useMr), onchange: e => { tgt.useMr = e.target.checked; renderParams(); } }),
-          h('b', { style: 'font-size:12px' }, 'Koreksi Bobot Molekul (BM1 / BM2)')
+          h('span', null, 'Koreksi Bobot Molekul (BM1 / BM2)')
         ),
         h('button', {
           type: 'button', class: 'btn small', disabled: S._bmAiBusy,
           onclick: () => autoFillBmFromPubChem(tgt)
-        }, S._bmAiBusy ? 'Mencari BM1 & BM2…' : '✨ Isi Otomatis BM1 & BM2 (PubChem)')
+        }, S._bmAiBusy ? 'Mencari BM1 & BM2…' : '✨ Auto BM1 & BM2 (PubChem)')
       ),
-      tgt.useMr ? h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:8px' },
+      tgt.useMr ? h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr;gap:8px;margin-top:8px' },
         h('label', { class: 'f' }, 'BM1 (Bentuk Aktif / Klaim)',
           h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Misal: 408.88', value: tgt.mrActive || '', oninput: e => { tgt.mrActive = e.target.value; } })
         ),
@@ -8715,38 +8897,122 @@ function renderParams() {
         )
       ) : null,
       S._bmAiStatus && S._bmAiStatus.msg ? h('div', { class: 'small muted', style: 'margin-top:4px' }, S._bmAiStatus.msg) : null
+    )
+  );
+
+  const sampleBox = h('div', { style: 'padding:10px 12px;border:1px solid var(--smp-line,var(--line));border-radius:10px;background:var(--surface)' },
+    h('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px' },
+      h('span', { style: 'font-size:12px;font-weight:700;color:var(--fg)' }, 'Sampel & Analisa'),
+      p.sampleBatch ? h('span', { class: 'badge small info' }, p.sampleBatch) : null
     ),
-    h('details', { style: 'margin-top:10px' },
-      h('summary', { class: 'small muted', style: 'cursor:pointer;font-weight:600' }, 'Detail Sekunder (ED, Manufacturer, Tgl Produksi, Proyek, Ref. Metode)'),
-      h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr));margin-top:8px' },
+    h('div', { class: 'grid', style: 'grid-template-columns:repeat(3,minmax(0,1fr));gap:8px' },
+      h('label', { class: 'f' }, 'Nama Produk *',
+        h('input', { type: 'text', class: (!String(p.sampleName || '').trim() ? 'miss' : ''), placeholder: 'Nama produk / sediaan', value: p.sampleName || '', oninput: e => { p.sampleName = e.target.value; } })
+      ),
+      h('label', { class: 'f' }, 'Nomor Batch',
+        h('input', { type: 'text', placeholder: 'Misal: B26001', value: p.sampleBatch || '', oninput: e => { p.sampleBatch = e.target.value; } })
+      ),
+      h('label', { class: 'f' }, 'Tanggal Analisa',
+        h('input', { type: 'text', placeholder: '18 Desember 2026', value: p.analysisDate || '', oninput: e => { p.analysisDate = e.target.value; } })
+      )
+    ),
+    h('div', { class: 'grid', style: 'grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px' },
+      h('label', { class: 'f' }, 'Scientist AD',
+        h('input', { type: 'text', placeholder: 'Nama Scientist AD', value: p.scientist || '', oninput: e => { p.scientist = e.target.value; } })
+      )
+    )
+  );
+
+  const card1 = h('div', { id: 'p3Sec1', class: 'card review-card is-std p3-compact-form' },
+    h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
+      h('div', { class: 'mhead-title' },
+        h('span', { class: 'p3-step-num' }, '1'),
+        h('h2', { style: 'margin:0' }, 'Identitas & Standar')
+      ),
+      h('div', { class: 'row', style: 'gap:6px' },
+        h('span', { class: 'badge small ' + (idOk ? 'ok' : 'warn') }, idOk ? '✓ Lengkap' : 'Lengkapi Nama / P%'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => { S._idCollapsed = !S._idCollapsed; renderParams(); } }, S._idCollapsed ? 'Buka ▾' : 'Lipat ▲')
+      )
+    ),
+    !S._idCollapsed ? h('div', null,
+      analyteSubtabs,
+      h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px' }, stdBox, sampleBox),
+      h('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)' },
+        h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+          h('span', { class: 'badge small' }, 'HPLC'),
+          h('button', {
+            type: 'button', class: 'badge small', style: 'cursor:pointer;border:1px solid var(--line)',
+            onclick: () => { tgt.stdBasis = (tgt.stdBasis === 'anhydrous basis') ? 'as is basis' : 'anhydrous basis'; renderParams(); }
+          }, (tgt.stdBasis || 'as is basis'))
+        ),
+        h('button', { type: 'button', class: 'btn small', onclick: () => { S._detailReportOpen = !S._detailReportOpen; renderParams(); } }, S._detailReportOpen ? '− Tutup Detail Laporan ▲' : '+ Detail Laporan (ED, Mfg, Manufacturer, Basis) ▼')
+      ),
+      S._detailReportOpen ? h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)' },
+        h('label', { class: 'f' }, 'Basis Potensi',
+          h('select', { onchange: e => { tgt.stdBasis = e.target.value; renderParams(); } },
+            h('option', { value: 'as is basis', selected: (tgt.stdBasis || 'as is basis') === 'as is basis' }, 'as is basis'),
+            h('option', { value: 'anhydrous basis', selected: tgt.stdBasis === 'anhydrous basis' }, 'anhydrous basis (koreksi KA)')
+          )
+        ),
         h('label', { class: 'f' }, 'ED Standar', h('input', { type: 'text', placeholder: 'Misal: Des 2027', value: tgt.stdEd || '', oninput: e => { tgt.stdEd = e.target.value; } })),
         h('label', { class: 'f' }, 'Manufacturer Standar', h('input', { type: 'text', placeholder: 'Misal: USP / BP / Pharos', value: tgt.stdManufacturer || '', oninput: e => { tgt.stdManufacturer = e.target.value; } })),
         h('label', { class: 'f' }, 'Tgl Produksi (Mfg Date)', h('input', { type: 'text', placeholder: 'Misal: Jan 2026', value: p.sampleMfgDate || '', oninput: e => { p.sampleMfgDate = e.target.value; } })),
         h('label', { class: 'f' }, 'ED Sampel', h('input', { type: 'text', placeholder: 'Misal: Jan 2028', value: p.sampleEd || '', oninput: e => { p.sampleEd = e.target.value; } })),
-        h('label', { class: 'f' }, 'Manufacturer Sampel', h('input', { type: 'text', placeholder: 'Misal: PT Pharos Indonesia', value: p.sampleManufacturer || '', oninput: e => { p.sampleManufacturer = e.target.value; } })),
+        h('label', { class: 'f' }, 'Manufacturer Sampel', h('input', { type: 'text', placeholder: 'PT Pharos Indonesia', value: p.sampleManufacturer || '', oninput: e => { p.sampleManufacturer = e.target.value; } })),
         h('label', { class: 'f' }, 'Nama Proyek', h('input', { type: 'text', placeholder: 'Opsional', value: p.projectName || '', oninput: e => { p.projectName = e.target.value; } })),
-        h('label', { class: 'f' }, 'Referensi Metode', h('input', { type: 'text', placeholder: 'Misal: USP / Monograph', value: p.methodRef || '', oninput: e => { p.methodRef = e.target.value; } }))
-      )
-    )
+        h('label', { class: 'f' }, 'Referensi Metode', h('input', { type: 'text', placeholder: 'USP / Monograph', value: p.methodRef || '', oninput: e => { p.methodRef = e.target.value; } }))
+      ) : null
+    ) : h('div', { class: 'small muted' }, `${p.sampleName || 'Produk belum diisi'} · Batch ${p.sampleBatch || '–'} · Standar ${tgt.stdName || '–'} (${tgt.stdPotency || '–'}%)`)
   );
   box.append(card1);
 
-  // Card 2: Mode Disolusi, Peak Mode, Calib Linear / Vierordt Config
-  const card2 = h('div', { class: 'card review-card is-uks p3-compact-form' },
-    h('div', { class: 'mhead' },
-      h('div', { class: 'mhead-title' },
-        h('span', { class: 'sec-chip uks' }, 'LANGKAH 3.2'),
-        h('h2', { style: 'margin:0' }, 'Profil Uji Disolusi, Peak Mode & Metode Kuantifikasi')
+  // ==================== KARTU 2: PARAMETER HITUNG & STANDAR (2 KOLOM ALA BU/CU) ====================
+  const vmNum = toNum(diss.volMedia) || 900;
+  const fpParsed = parseDilutionExpr(tgt.fpSample || diss.fpSample || '1');
+  const duAutoVal = vmNum * (fpParsed.valid ? fpParsed.value : 1);
+
+  const leftCalcCol = h('div', { style: 'display:flex;flex-direction:column;gap:10px' },
+    h('div', null,
+      h('div', { style: 'font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px' }, 'Tipe Pelepasan (USP <711>)'),
+      h('div', { class: 'diss-seg', style: 'width:100%' },
+        [
+          { id: 'IR', label: 'IR (S1–S3)' },
+          { id: 'DR_A', label: 'DR Method A' },
+          { id: 'DR_B', label: 'DR Method B' },
+          { id: 'ER', label: 'ER (L1–L3)' }
+        ].map(o => h('button', {
+          type: 'button', style: 'flex:1',
+          class: diss.releaseType === o.id ? 'on' : '',
+          onclick: () => { diss.releaseType = o.id; renderParams(); }
+        }, o.label))
       )
     ),
-    h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(175px,1fr))' },
-      h('label', { class: 'f' }, 'Tipe Pelepasan (USP <711>)',
-        h('select', { onchange: e => { diss.releaseType = e.target.value; renderParams(); } },
-          h('option', { value: 'IR', selected: diss.releaseType === 'IR' }, 'Immediate Release (IR: S1–S3)'),
-          h('option', { value: 'DR_A', selected: diss.releaseType === 'DR_A' }, 'Delayed Release Method A (Acid + Buffer)'),
-          h('option', { value: 'DR_B', selected: diss.releaseType === 'DR_B' }, 'Delayed Release Method B (Drain + Buffer)'),
-          h('option', { value: 'ER', selected: diss.releaseType === 'ER' }, 'Extended Release (ER: Multi-Waktu L1–L3)')
-        )
+    h('div', null,
+      h('div', { style: 'font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px' }, 'Metode Kuantifikasi Instrumen'),
+      h('div', { class: 'diss-seg', style: 'width:100%' },
+        [
+          { id: 'external_std', label: '1-Titik Eksternal' },
+          { id: 'calib_linear', label: 'Kurva Kalibrasi' },
+          { id: 'vierordt', label: 'UV-Vis 2λ' }
+        ].map(o => h('button', {
+          type: 'button', style: 'flex:1',
+          class: p.quantMode === o.id ? 'on' : '',
+          onclick: () => { p.quantMode = o.id; rebuild(); }
+        }, o.label))
+      )
+    ),
+    h('div', { class: 'grid', style: 'grid-template-columns:repeat(3,minmax(0,1fr));gap:8px' },
+      h('label', { class: 'f' }, 'Klaim Label L (mg/unit) *',
+        h('input', { type: 'text', inputmode: 'decimal', placeholder: '500', value: (isFdc ? tgt.labelClaim : p.labelClaim) || '', oninput: e => { if (isFdc) tgt.labelClaim = e.target.value; else p.labelClaim = e.target.value; } })
+      ),
+      (diss.releaseType === 'DR_A' || diss.releaseType === 'DR_B')
+        ? h('label', { class: 'f' }, 'Vol. Media Acid (mL)', h('input', { type: 'text', inputmode: 'decimal', placeholder: '750', value: diss.drAcidVol || '750', oninput: e => { diss.drAcidVol = e.target.value; } }))
+        : h('label', { class: 'f' }, 'Vol. Media Vm (mL) *', h('input', { type: 'text', inputmode: 'decimal', placeholder: '900', value: diss.volMedia || '900', oninput: e => { diss.volMedia = e.target.value; } })),
+      (diss.releaseType === 'DR_A' || diss.releaseType === 'DR_B')
+        ? h('label', { class: 'f' }, 'Vol. Media Buffer (mL)', h('input', { type: 'text', inputmode: 'decimal', placeholder: '1000', value: diss.drBufferVol || '1000', oninput: e => { diss.drBufferVol = e.target.value; } }))
+        : h('label', { class: 'f' }, 'Vol. Aliquot Vs (mL)', h('input', { type: 'text', inputmode: 'decimal', placeholder: '10', value: diss.volSampling || '10', oninput: e => { diss.volSampling = e.target.value; } })),
+      h('label', { class: 'f' }, 'FP Sampel Tambahan',
+        h('input', { type: 'text', placeholder: '1', value: (isFdc ? tgt.fpSample : diss.fpSample) || '1', oninput: e => { if (isFdc) tgt.fpSample = e.target.value; else diss.fpSample = e.target.value; } })
       ),
       h('label', { class: 'f' }, 'Apparatus USP',
         h('select', { onchange: e => { diss.apparatus = e.target.value; } },
@@ -8755,17 +9021,63 @@ function renderParams() {
           )
         )
       ),
-      h('label', { class: 'f' }, 'Kecepatan Putar (RPM)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Misal: 50', value: diss.rpm || '50', oninput: e => { diss.rpm = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Mode Kuantifikasi Instrumen',
-        h('select', { onchange: e => { p.quantMode = e.target.value; rebuild(); } },
-          h('option', { value: 'external_std', selected: p.quantMode === 'external_std' }, 'Standar Eksternal (Ws / Ds)'),
-          h('option', { value: 'calib_linear', selected: p.quantMode === 'calib_linear' }, 'Kurva Kalibrasi Linear (y = ax + b)'),
-          h('option', { value: 'vierordt', selected: p.quantMode === 'vierordt' }, 'Spektrofotometri UV-Vis 2λ (Vierordt)')
-        )
+      h('label', { class: 'f' }, 'Kecepatan (RPM)',
+        h('input', { type: 'text', inputmode: 'decimal', placeholder: '50', value: diss.rpm || '50', oninput: e => { diss.rpm = e.target.value; } })
       )
     ),
+    h('label', { class: 'f' }, 'Koreksi Volume Multi-Titik',
+      h('select', { onchange: e => { diss.replaceMode = e.target.value; } },
+        h('option', { value: 'replace', selected: diss.replaceMode === 'replace' }, 'Ganti Media Baru (+ Vs × ΣPrior/Vm)'),
+        h('option', { value: 'no_replace', selected: diss.replaceMode === 'no_replace' }, 'Tidak Diganti (Volume Berkurang Vm − k·Vs)'),
+        h('option', { value: 'none', selected: diss.replaceMode === 'none' }, 'Single-Point / Tanpa Koreksi Volume')
+      )
+    )
+  );
+
+  const rightStdCol = h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
+    (p.quantMode === 'external_std' && (model.stdSets || []).length)
+      ? (model.stdSets || []).map((s, si) => {
+          const sp = getStdParamObj(s.id);
+          return h('div', { style: 'padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)' },
+            h('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;flex-wrap:wrap' },
+              h('div', { class: 'row', style: 'gap:6px;align-items:center' },
+                h('span', { class: 'badge small info' }, '*STANDAR'),
+                h('b', { style: 'font-size:12px' }, s.name),
+                h('span', { class: 'small muted' }, `(${s.stdRows.length} inj)`)
+              ),
+              (si === 0 && model.stdSets.length > 1) ? h('button', {
+                type: 'button', class: 'link small',
+                onclick: () => {
+                  const base = getStdParamObj(s.id);
+                  model.stdSets.forEach(st2 => { S.stdParams[st2.id] = { ws: base.ws || '', ds: base.ds || '' }; });
+                  renderParams();
+                }
+              }, 'Samakan ke semua') : null
+            ),
+            h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr;gap:8px' },
+              h('label', { class: 'f' }, 'Ws (mg) *',
+                h('input', { type: 'text', inputmode: 'decimal', placeholder: '50.0', value: sp.ws || '', oninput: e => { S.stdParams[s.id] = { ...(S.stdParams[s.id] || {}), ws: e.target.value }; } })
+              ),
+              h('label', { class: 'f' }, 'Ds (mL) *',
+                h('input', { type: 'text', placeholder: '100*10/2', value: sp.ds || p.defaultDs || '', oninput: e => { S.stdParams[s.id] = { ...(S.stdParams[s.id] || {}), ds: e.target.value }; if (!p.defaultDs) p.defaultDs = e.target.value; } })
+              )
+            )
+          );
+        })
+      : h('div', { style: 'padding:12px;border:1px dashed var(--line);border-radius:10px;background:var(--surface)', class: 'small muted' },
+          p.quantMode === 'calib_linear' ? 'Mode Kurva Kalibrasi aktif — isi kadar deret standar pada panel di bawah.'
+            : (p.quantMode === 'vierordt' ? 'Mode UV-Vis 2λ aktif — isi parameter X/Y pada panel di bawah.' : 'Belum ada set standar terdeteksi.'))
+  );
+
+  const card2 = h('div', { id: 'p3Sec2', class: 'card review-card is-uks p3-compact-form' },
+    h('div', { class: 'mhead', style: 'margin-bottom:10px;flex-wrap:wrap;gap:6px' },
+      h('div', { class: 'mhead-title' },
+        h('span', { class: 'p3-step-num' }, '2'),
+        h('h2', { style: 'margin:0' }, 'Parameter Hitung & Standar')
+      ),
+      h('span', { class: 'badge small ' + (calcOk ? 'ok' : 'warn') }, calcOk ? '✓ Lengkap' : 'Lengkapi Parameter')
+    ),
+    h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:14px;align-items:start' }, leftCalcCol, rightStdCol),
     model.detectedCompounds && model.detectedCompounds.length >= 2 ? h('div', { style: 'margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line)' },
       h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(175px,1fr))' },
         h('label', { class: 'f' }, 'Perlakuan Multi-Senyawa',
@@ -8781,7 +9093,7 @@ function renderParams() {
             model.detectedCompounds.map(cn => h('option', { value: cn, selected: (p.isCompoundName || model.isCompoundName) === cn }, cn))
           )
         ) : null,
-        (p.peakMode === 'sum_peaks' || model.sumActive) ? h('label', { class: 'chk', style: 'margin-top:16px' },
+        (p.peakMode === 'sum_peaks' || model.sumActive) ? h('label', { class: 'checkline', style: 'margin-top:16px' },
           h('input', { type: 'checkbox', checked: Boolean(p.showIsomerRatio), onchange: e => { p.showIsomerRatio = e.target.checked; } }),
           h('span', null, 'Tampilkan proporsi % isomer di laporan')
         ) : null
@@ -8790,7 +9102,7 @@ function renderParams() {
     p.quantMode === 'calib_linear' ? (() => {
       const cCfg = (isFdc && tgt.calib) ? tgt.calib : (p.calib || (p.calib = createDefaultCalibConfig()));
       if (model.stdSets[0]) syncCalibLevelsFromStdRows(cCfg, model.stdSets[0], model.isActive);
-      return h('div', { style: 'margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--accent-soft);border:1px solid var(--accent-line)' },
+      return h('div', { style: 'margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--accent-soft);border:1px solid var(--accent-line)' },
         h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin-bottom:8px' },
           h('label', { class: 'f' }, 'Input Kadar Deret',
             h('select', { onchange: e => { cCfg.mode = e.target.value; renderParams(); } },
@@ -8813,15 +9125,15 @@ function renderParams() {
         ),
         (cCfg.levels || []).length ? h('div', { class: 'tblwrap' },
           h('table', { class: 'tbl tbl-compact' },
-            h('thead', null, h('tr', null, h('th', null, 'Level'), h('th', null, 'n'), h('th', null, cCfg.mode === 'ws_ds' ? 'Ws (mg)' : `Conc (${cCfg.unit})`), cCfg.mode === 'ws_ds' ? h('th', null, 'Ds (mL)') : null, h('th', null, 'Mean Respons'))),
+            h('thead', null, h('tr', null, h('th', { class: 'lft' }, 'Level'), h('th', { class: 'ctr' }, 'n'), h('th', { class: 'lft' }, cCfg.mode === 'ws_ds' ? 'Ws (mg)' : `Conc (${cCfg.unit})`), cCfg.mode === 'ws_ds' ? h('th', { class: 'lft' }, 'Ds (mL)') : null, h('th', { class: 'num' }, 'Mean Respons'))),
             h('tbody', null, cCfg.levels.map(lv => h('tr', null,
-              h('td', null, lv.label),
+              h('td', { class: 'lft' }, lv.label),
               h('td', { class: 'ctr' }, lv.nInj || 1),
               cCfg.mode === 'ws_ds'
-                ? h('td', null, h('input', { type: 'text', value: lv.ws || '', style: 'width:90px', oninput: e => { lv.ws = e.target.value; } }))
-                : h('td', null, h('input', { type: 'text', value: lv.conc || '', style: 'width:90px', oninput: e => { lv.conc = e.target.value; } })),
+                ? h('td', { class: 'lft' }, h('input', { type: 'text', value: lv.ws || '', style: 'width:90px', oninput: e => { lv.ws = e.target.value; } }))
+                : h('td', { class: 'lft' }, h('input', { type: 'text', value: lv.conc || '', style: 'width:90px', oninput: e => { lv.conc = e.target.value; } })),
               cCfg.mode === 'ws_ds'
-                ? h('td', null, h('input', { type: 'text', value: lv.ds || '', style: 'width:90px', oninput: e => { lv.ds = e.target.value; } }))
+                ? h('td', { class: 'lft' }, h('input', { type: 'text', value: lv.ds || '', style: 'width:90px', oninput: e => { lv.ds = e.target.value; } }))
                 : null,
               h('td', { class: 'num' }, isFinite(lv.meanResp) ? fmt(lv.meanResp, 2) : '–')
             )))
@@ -8839,11 +9151,11 @@ function renderParams() {
           h('label', { class: 'f' }, 'L (mg)', h('input', { type: 'text', value: sub.labelClaim || '', oninput: e => { sub.labelClaim = e.target.value; } })),
           v.absSource === 'manual_a1pct' ? null : h('label', { class: 'f' }, 'Ws Std (mg)', h('input', { type: 'text', value: sub.ws || '', oninput: e => { sub.ws = e.target.value; } })),
           v.absSource === 'manual_a1pct' ? null : h('label', { class: 'f' }, 'Ds Std (mL)', h('input', { type: 'text', value: sub.ds || '', oninput: e => { sub.ds = e.target.value; } })),
-          v.absSource === 'manual_a1pct' ? null : h('label', { class: 'f' }, `Abs λ1`, h('input', { type: 'text', value: sub.a1 || '', oninput: e => { sub.a1 = e.target.value; } })),
-          v.absSource === 'manual_a1pct' ? null : h('label', { class: 'f' }, `Abs λ2`, h('input', { type: 'text', value: sub.a2 || '', oninput: e => { sub.a2 = e.target.value; } }))
+          v.absSource === 'manual_a1pct' ? null : h('label', { class: 'f' }, 'Abs λ1', h('input', { type: 'text', value: sub.a1 || '', oninput: e => { sub.a1 = e.target.value; } })),
+          v.absSource === 'manual_a1pct' ? null : h('label', { class: 'f' }, 'Abs λ2', h('input', { type: 'text', value: sub.a2 || '', oninput: e => { sub.a2 = e.target.value; } }))
         )
       );
-      return h('div', { style: 'margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--accent-soft);border:1px solid var(--accent-line)' },
+      return h('div', { style: 'margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--accent-soft);border:1px solid var(--accent-line)' },
         h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:8px' },
           h('label', { class: 'f' }, 'Metode UV-Vis 2λ',
             h('select', { onchange: e => { v.subMode = e.target.value; } },
@@ -8876,164 +9188,134 @@ function renderParams() {
   );
   box.append(card2);
 
-  // Card 3: Parameter Volume Media, Volume Sampling, Koreksi Volume, FP Sampel, Label Claim L, & Bobot Standar
-  const vmNum = toNum(diss.volMedia) || 900;
-  const fpParsed = parseDilutionExpr(tgt.fpSample || diss.fpSample || '1');
-  const duAutoVal = vmNum * (fpParsed.valid ? fpParsed.value : 1);
-  const allPts = (model.groups || []).flatMap(g => g.points.map(pt => ({ gName: g.name, pt })));
-
-  const card3 = h('div', { class: 'card review-card is-sample p3-compact-form' },
-    h('div', { class: 'mhead' },
+  // ==================== KARTU 3: TITIK WAKTU & OVERRIDE DU (RINGKAS ALA BU/CU) ====================
+  const card3 = h('div', { id: 'p3Sec3', class: 'card review-card is-sample p3-compact-form' },
+    h('div', { class: 'mhead', style: 'flex-wrap:wrap;gap:6px' },
       h('div', { class: 'mhead-title' },
-        h('span', { class: 'sec-chip smp' }, 'LANGKAH 3.3'),
-        h('h2', { style: 'margin:0' }, 'Media Disolusi, Koreksi Volume, Standar Ws/Ds & Klaim Label (L)')
+        h('span', { class: 'p3-step-num' }, '3'),
+        h('h2', { style: 'margin:0' }, 'Pengenceran & Titik Waktu Disolusi')
       ),
-      h('div', { class: 'row', style: 'gap:6px' },
-        h('span', { class: 'p3-formula-pill' }, `Du efektif = ${fmtSmartNum(vmNum)} × ${fpParsed.valid ? fmtSmartNum(fpParsed.value, 3) : '1'} = ${fmtSmartNum(duAutoVal, 2)} mL`),
-        h('button', { type: 'button', class: 'btn small', onclick: () => openPasteWeightsModal() }, 'Tempel Du Titik')
+      h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+        h('span', { class: 'badge small ok' }, `Du efektif = ${fmtSmartNum(vmNum)} × ${fpParsed.valid ? fmtSmartNum(fpParsed.value, 3) : '1'} = ${fmtSmartNum(duAutoVal, 2)} mL`),
+        h('button', { type: 'button', class: 'btn small', onclick: () => openPasteWeightsModal() }, 'Tempel Du Titik'),
+        allPts.length ? h('button', { type: 'button', class: 'btn small', onclick: () => { S._overrideDuOpen = !S._overrideDuOpen; renderParams(); } }, S._overrideDuOpen ? 'Tutup Override ▲' : 'Override Du / Titik ▾') : null
       )
     ),
-    h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr))' },
-      h('label', { class: 'f' }, 'Klaim Label L (mg/unit)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Misal: 500', value: (isFdc ? tgt.labelClaim : p.labelClaim) || '', oninput: e => { if (isFdc) tgt.labelClaim = e.target.value; else p.labelClaim = e.target.value; } })
-      ),
-      diss.releaseType === 'DR_A' || diss.releaseType === 'DR_B' ? h('label', { class: 'f' }, 'Vol. Media Acid (mL)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: '750 / 1000', value: diss.drAcidVol || '750', oninput: e => { diss.drAcidVol = e.target.value; } })
-      ) : h('label', { class: 'f' }, 'Vol. Media Utama Vm (mL)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Misal: 900', value: diss.volMedia || '900', oninput: e => { diss.volMedia = e.target.value; } })
-      ),
-      diss.releaseType === 'DR_A' || diss.releaseType === 'DR_B' ? h('label', { class: 'f' }, 'Vol. Media Buffer (mL)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: '1000', value: diss.drBufferVol || '1000', oninput: e => { diss.drBufferVol = e.target.value; } })
-      ) : null,
-      h('label', { class: 'f' }, 'Vol. Aliquot Sampling Vs (mL)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Misal: 10', value: diss.volSampling || '10', oninput: e => { diss.volSampling = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Koreksi Volume Multi-Titik',
-        h('select', { onchange: e => { diss.replaceMode = e.target.value; } },
-          h('option', { value: 'replace', selected: diss.replaceMode === 'replace' }, 'Ganti Media Baru (+ Vs × ΣPrior/Vm)'),
-          h('option', { value: 'no_replace', selected: diss.replaceMode === 'no_replace' }, 'Tidak Diganti (Volume Berkurang Vm − k·Vs)'),
-          h('option', { value: 'none', selected: diss.replaceMode === 'none' }, 'Single-Point / Tanpa Koreksi Volume')
-        )
-      ),
-      h('label', { class: 'f' }, 'FP Sampel Tambahan (misal 1 atau 10/5)',
-        h('input', { type: 'text', placeholder: 'Default: 1', value: (isFdc ? tgt.fpSample : diss.fpSample) || '1', oninput: e => { if (isFdc) tgt.fpSample = e.target.value; else diss.fpSample = e.target.value; } })
-      )
-    ),
-    p.quantMode === 'external_std' && (model.stdSets || []).length ? h('div', { style: 'margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)' },
-      h('strong', { style: 'font-size:12px;display:block;margin-bottom:6px' }, 'Penimbangan & Pengenceran Standar (Ws & Ds)'),
-      h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(240px,1fr))' },
-        (model.stdSets || []).map(s => {
-          const sp = getStdParamObj(s.id);
-          return h('div', { style: 'padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface)' },
-            h('div', { style: 'font-size:12px;font-weight:700;margin-bottom:6px' }, s.name),
-            h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr;gap:6px' },
-              h('label', { class: 'f' }, 'Ws Standar (mg)',
-                h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Misal: 50.0', value: sp.ws || '', oninput: e => { S.stdParams[s.id] = { ...(S.stdParams[s.id] || {}), ws: e.target.value }; } })
-              ),
-              h('label', { class: 'f' }, 'Ds (mL, boleh 100*10/2)',
-                h('input', { type: 'text', placeholder: 'Misal: 100*10/2', value: sp.ds || p.defaultDs || '', oninput: e => { S.stdParams[s.id] = { ...(S.stdParams[s.id] || {}), ds: e.target.value }; if (!p.defaultDs) p.defaultDs = e.target.value; } })
-              )
-            )
-          );
-        })
-      )
-    ) : null,
-    allPts.length ? h('details', { style: 'margin-top:10px' },
-      h('summary', { class: 'small muted', style: 'cursor:pointer;font-weight:600' }, `Override Du per Titik Waktu (${allPts.length} titik — opsional jika berbeda antar tahap)`),
-      h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:8px' },
-        allPts.map(({ gName, pt }) => {
-          const pp = getPointParamObj(pt.id);
-          return h('label', { class: 'f' }, `${gName}: ${pt.name}`,
-            h('input', { type: 'text', placeholder: `Otomatis: ${fmtSmartNum(duAutoVal)} mL`, value: pp.du || '', oninput: e => { S.pointParams[pt.id] = { ...(S.pointParams[pt.id] || {}), du: e.target.value }; } })
-          );
-        })
-      )
-    ) : null
+    !S._overrideDuOpen ? h('div', { class: 'small muted', style: 'margin-top:4px' },
+      allPts.length
+        ? `${(model.groups || []).length} kelompok · ${allPts.length} titik waktu memakai Du otomatis ${fmtSmartNum(duAutoVal, 2)} mL (klik "Override Du / Titik" jika berbeda antar tahap).`
+        : 'Belum ada kelompok vessel terpetakan.'
+    ) : h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:8px' },
+      allPts.map(({ gName, pt }) => {
+        const pp = getPointParamObj(pt.id);
+        return h('label', { class: 'f' }, `${gName}: ${pt.name}`,
+          h('input', { type: 'text', placeholder: `Otomatis: ${fmtSmartNum(duAutoVal)} mL`, value: pp.du || '', oninput: e => { S.pointParams[pt.id] = { ...(S.pointParams[pt.id] || {}), du: e.target.value }; } })
+        );
+      })
+    )
   );
   box.append(card3);
 
-  // Card 4: Kriteria Penerimaan Disolusi (Q / DR / ER) & Aturan SST Dinamis (NO presets!)
-  const card4 = h('div', { class: 'card review-card is-crit p3-compact-form' },
-    h('div', { class: 'mhead' },
+  // ==================== KARTU 4: KRITERIA USP <711> & SST (SUMMARY CHIPS + TOGGLE ALA BU/CU) ====================
+  const critChips = [];
+  if (diss.releaseType === 'IR') {
+    critChips.push(`Q = ${(isFdc ? tgt.qLimit : diss.qLimit) || '80'}%`, `T = ${diss.samplingTimes || '45'} mnt`, `Stage: ${diss.stageOverride || 'auto'}`);
+  } else if (diss.releaseType === 'DR_A' || diss.releaseType === 'DR_B') {
+    critChips.push(`Acid ≤ ${diss.drAcidMax || '10'}%`, `Buffer Q = ${diss.drBufferQ || '75'}%`);
+  } else {
+    critChips.push(`ER ${(diss.erSpecs || []).length} titik waktu`);
+  }
+  (p.sstRules || []).forEach(r => {
+    const meta = SST_PARAM_META[r.param] || { label: r.param };
+    const opTxt = r.op === 'max' ? `≤ ${r.max}` : (r.op === 'min' ? `≥ ${r.min}` : `${r.min}–${r.max}`);
+    critChips.push(`${r.source === 'uks' ? 'UKS' : 'Std'} ${meta.label} ${opTxt}`);
+  });
+
+  const card4 = h('div', { id: 'p3Sec4', class: 'card review-card is-crit p3-compact-form' },
+    h('div', { class: 'mhead', style: 'flex-wrap:wrap;gap:6px' },
       h('div', { class: 'mhead-title' },
-        h('span', { class: 'sec-chip crt' }, 'LANGKAH 3.4'),
-        h('h2', { style: 'margin:0' }, 'Kriteria Penerimaan USP <711> & Syarat SST')
-      )
+        h('span', { class: 'p3-step-num' }, '4'),
+        h('h2', { style: 'margin:0' }, 'Kriteria Disolusi USP <711> & SST')
+      ),
+      h('button', { type: 'button', class: 'btn small', onclick: () => { S._critOpen = !S._critOpen; renderParams(); } }, S._critOpen ? 'Lipat Kriteria ▲' : 'Ubah Kriteria ▾')
     ),
-    diss.releaseType === 'IR' ? h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr))' },
-      h('label', { class: 'f' }, 'Batas Disolusi Q (%)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: '80', value: (isFdc ? tgt.qLimit : diss.qLimit) || '80', oninput: e => { if (isFdc) tgt.qLimit = e.target.value; else diss.qLimit = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Waktu Sampling T (menit)',
-        h('input', { type: 'text', placeholder: 'Misal: 15, 30, 45', value: diss.samplingTimes || '45', oninput: e => { diss.samplingTimes = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Tahap Evaluasi (Stage)',
-        h('select', { onchange: e => { diss.stageOverride = e.target.value; } },
-          h('option', { value: 'auto', selected: diss.stageOverride === 'auto' }, 'Otomatis (n≤6 S1, n≤12 S2, n>12 S3)'),
-          h('option', { value: 'S1', selected: diss.stageOverride === 'S1' }, 'Paksa Evaluasi S1'),
-          h('option', { value: 'S2', selected: diss.stageOverride === 'S2' }, 'Paksa Evaluasi S2'),
-          h('option', { value: 'S3', selected: diss.stageOverride === 'S3' }, 'Paksa Evaluasi S3')
+    !S._critOpen ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:6px' },
+      critChips.map(tx => h('span', { class: 'badge small', style: 'background:var(--surface);border:1px solid var(--line);font-weight:600' }, tx))
+    ) : h('div', { style: 'margin-top:10px' },
+      diss.releaseType === 'IR' ? h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr))' },
+        h('label', { class: 'f' }, 'Batas Disolusi Q (%)',
+          h('input', { type: 'text', inputmode: 'decimal', placeholder: '80', value: (isFdc ? tgt.qLimit : diss.qLimit) || '80', oninput: e => { if (isFdc) tgt.qLimit = e.target.value; else diss.qLimit = e.target.value; } })
+        ),
+        h('label', { class: 'f' }, 'Waktu Sampling T (menit)',
+          h('input', { type: 'text', placeholder: 'Misal: 15, 30, 45', value: diss.samplingTimes || '45', oninput: e => { diss.samplingTimes = e.target.value; } })
+        ),
+        h('label', { class: 'f' }, 'Tahap Evaluasi (Stage)',
+          h('select', { onchange: e => { diss.stageOverride = e.target.value; } },
+            h('option', { value: 'auto', selected: diss.stageOverride === 'auto' }, 'Otomatis (n≤6 S1, n≤12 S2, n>12 S3)'),
+            h('option', { value: 'S1', selected: diss.stageOverride === 'S1' }, 'Paksa Evaluasi S1'),
+            h('option', { value: 'S2', selected: diss.stageOverride === 'S2' }, 'Paksa Evaluasi S2'),
+            h('option', { value: 'S3', selected: diss.stageOverride === 'S3' }, 'Paksa Evaluasi S3')
+          )
         )
+      ) : null,
+      (diss.releaseType === 'DR_A' || diss.releaseType === 'DR_B') ? h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr))' },
+        h('label', { class: 'f' }, 'Batas Maks Tahap Acid (%)',
+          h('input', { type: 'text', inputmode: 'decimal', placeholder: '10', value: diss.drAcidMax || '10', oninput: e => { diss.drAcidMax = e.target.value; } })
+        ),
+        h('label', { class: 'f' }, 'Waktu Acid (menit)',
+          h('input', { type: 'text', inputmode: 'decimal', placeholder: '120', value: diss.drAcidTime || '120', oninput: e => { diss.drAcidTime = e.target.value; } })
+        ),
+        h('label', { class: 'f' }, 'Batas Q Tahap Buffer (%)',
+          h('input', { type: 'text', inputmode: 'decimal', placeholder: '75', value: diss.drBufferQ || '75', oninput: e => { diss.drBufferQ = e.target.value; } })
+        ),
+        h('label', { class: 'f' }, 'Waktu Buffer (menit)',
+          h('input', { type: 'text', inputmode: 'decimal', placeholder: '45', value: diss.drBufferTime || '45', oninput: e => { diss.drBufferTime = e.target.value; } })
+        )
+      ) : null,
+      diss.releaseType === 'ER' ? h('div', null,
+        h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:6px' },
+          h('strong', { style: 'font-size:12px' }, 'Spesifikasi Multi-Titik Extended Release (L1 / L2 / L3)'),
+          h('button', { type: 'button', class: 'btn small', onclick: () => { diss.erSpecs.push({ time: '720', label: '12 jam', min: '85', max: '' }); renderParams(); } }, '+ Tambah Titik ER')
+        ),
+        diss.erSpecs.map((sp, si) => h('div', { class: 'diss-er-spec-row' },
+          h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Waktu (mnt)', value: sp.time || '', oninput: e => { sp.time = e.target.value; } }),
+          h('input', { type: 'text', placeholder: 'Label (mis. 1 jam)', value: sp.label || '', oninput: e => { sp.label = e.target.value; } }),
+          h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Min (%)', value: sp.min || '', oninput: e => { sp.min = e.target.value; } }),
+          h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Max (kosong=NLT)', value: sp.max || '', oninput: e => { sp.max = e.target.value; } }),
+          h('button', { type: 'button', class: 'btn small', onclick: () => { if (diss.erSpecs.length > 1) { diss.erSpecs.splice(si, 1); renderParams(); } } }, '✕')
+        ))
+      ) : null,
+      h('div', { style: 'margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)' },
+        h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:6px' },
+          h('strong', { style: 'font-size:12px' }, 'Kriteria Kesesuaian Sistem (SST)'),
+          h('button', {
+            type: 'button', class: 'btn small',
+            onclick: () => {
+              p.sstRules = p.sstRules || [];
+              p.sstRules.push({ id: `sst_${Date.now()}`, source: 'std', sourceMatch: '', param: 'rsd', op: 'max', min: '', max: '2.0', manualVal: '', customLabel: '' });
+              renderParams();
+            }
+          }, '+ Aturan SST')
+        ),
+        (p.sstRules || []).map((rule, ri) => h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-bottom:5px' },
+          h('select', { style: 'width:110px', onchange: e => { rule.source = e.target.value; renderParams(); } },
+            h('option', { value: 'std', selected: rule.source === 'std' }, 'Standar'),
+            h('option', { value: 'uks', selected: rule.source === 'uks' }, 'UKS'),
+            h('option', { value: 'manual', selected: rule.source === 'manual' }, 'Manual')
+          ),
+          h('select', { style: 'width:140px', onchange: e => { rule.param = e.target.value; renderParams(); } },
+            Object.entries(SST_PARAM_META).map(([k, m]) => h('option', { value: k, selected: rule.param === k }, m.label))
+          ),
+          h('select', { style: 'width:90px', onchange: e => { rule.op = e.target.value; renderParams(); } },
+            h('option', { value: 'max', selected: rule.op === 'max' }, 'NMT (≤)'),
+            h('option', { value: 'min', selected: rule.op === 'min' }, 'NLT (≥)'),
+            h('option', { value: 'range', selected: rule.op === 'range' }, 'Rentang')
+          ),
+          rule.op !== 'max' ? h('input', { type: 'text', placeholder: 'Min', style: 'width:75px', value: rule.min || '', oninput: e => { rule.min = e.target.value; } }) : null,
+          rule.op !== 'min' ? h('input', { type: 'text', placeholder: 'Max', style: 'width:75px', value: rule.max || '', oninput: e => { rule.max = e.target.value; } }) : null,
+          h('button', { type: 'button', class: 'btn small', onclick: () => { p.sstRules.splice(ri, 1); renderParams(); } }, '✕')
+        ))
       )
-    ) : null,
-    (diss.releaseType === 'DR_A' || diss.releaseType === 'DR_B') ? h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr))' },
-      h('label', { class: 'f' }, 'Batas Maks Tahap Acid (%)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: '10', value: diss.drAcidMax || '10', oninput: e => { diss.drAcidMax = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Waktu Acid (menit)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: '120', value: diss.drAcidTime || '120', oninput: e => { diss.drAcidTime = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Batas Q Tahap Buffer (%)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: '75', value: diss.drBufferQ || '75', oninput: e => { diss.drBufferQ = e.target.value; } })
-      ),
-      h('label', { class: 'f' }, 'Waktu Buffer (menit)',
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: '45', value: diss.drBufferTime || '45', oninput: e => { diss.drBufferTime = e.target.value; } })
-      )
-    ) : null,
-    diss.releaseType === 'ER' ? h('div', null,
-      h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:6px' },
-        h('strong', { style: 'font-size:12px' }, 'Spesifikasi Multi-Titik Extended Release (L1 / L2 / L3)'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => { diss.erSpecs.push({ time: '720', label: '12 jam', min: '85', max: '' }); renderParams(); } }, '+ Tambah Titik ER')
-      ),
-      diss.erSpecs.map((sp, si) => h('div', { class: 'diss-er-spec-row' },
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Waktu (mnt)', value: sp.time || '', oninput: e => { sp.time = e.target.value; } }),
-        h('input', { type: 'text', placeholder: 'Label (mis. 1 jam)', value: sp.label || '', oninput: e => { sp.label = e.target.value; } }),
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Min (%)', value: sp.min || '', oninput: e => { sp.min = e.target.value; } }),
-        h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Max (kosong=NLT)', value: sp.max || '', oninput: e => { sp.max = e.target.value; } }),
-        h('button', { type: 'button', class: 'btn small', onclick: () => { if (diss.erSpecs.length > 1) { diss.erSpecs.splice(si, 1); renderParams(); } } }, '✕')
-      ))
-    ) : null,
-    // Dynamic SST Rules Editor
-    h('div', { style: 'margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)' },
-      h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:6px' },
-        h('strong', { style: 'font-size:12px' }, 'Kriteria Kesesuaian Sistem (SST)'),
-        h('button', {
-          type: 'button', class: 'btn small',
-          onclick: () => {
-            p.sstRules = p.sstRules || [];
-            p.sstRules.push({ id: `sst_${Date.now()}`, source: 'std', sourceMatch: '', param: 'rsd', op: 'max', min: '', max: '2.0', manualVal: '', customLabel: '' });
-            renderParams();
-          }
-        }, '+ Aturan SST')
-      ),
-      (p.sstRules || []).map((rule, ri) => h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-bottom:5px' },
-        h('select', { style: 'width:110px', onchange: e => { rule.source = e.target.value; renderParams(); } },
-          h('option', { value: 'std', selected: rule.source === 'std' }, 'Standar'),
-          h('option', { value: 'uks', selected: rule.source === 'uks' }, 'UKS'),
-          h('option', { value: 'manual', selected: rule.source === 'manual' }, 'Manual')
-        ),
-        h('select', { style: 'width:140px', onchange: e => { rule.param = e.target.value; renderParams(); } },
-          Object.entries(SST_PARAM_META).map(([k, m]) => h('option', { value: k, selected: rule.param === k }, m.label))
-        ),
-        h('select', { style: 'width:90px', onchange: e => { rule.op = e.target.value; renderParams(); } },
-          h('option', { value: 'max', selected: rule.op === 'max' }, 'NMT (≤)'),
-          h('option', { value: 'min', selected: rule.op === 'min' }, 'NLT (≥)'),
-          h('option', { value: 'range', selected: rule.op === 'range' }, 'Rentang')
-        ),
-        rule.op !== 'max' ? h('input', { type: 'text', placeholder: 'Min', style: 'width:75px', value: rule.min || '', oninput: e => { rule.min = e.target.value; } }) : null,
-        rule.op !== 'min' ? h('input', { type: 'text', placeholder: 'Max', style: 'width:75px', value: rule.max || '', oninput: e => { rule.max = e.target.value; } }) : null,
-        h('button', { type: 'button', class: 'btn small', onclick: () => { p.sstRules.splice(ri, 1); renderParams(); } }, '✕')
-      ))
     )
   );
   box.append(card4);
@@ -9267,29 +9549,50 @@ function renderResults() {
   const p = S.params || createBlankParams();
   const diss = ensureDissCfg(p);
   const analyteList = (Array.isArray(res.analyteResults) && res.analyteResults.length) ? res.analyteResults : [res];
+  const isMultiAnalyte = analyteList.length > 1;
   const activeIdx = Math.min(S._activeP4AnalyteIdx || 0, analyteList.length - 1);
   const ar = analyteList[activeIdx] || res;
 
-  // Action Bar
-  box.append(
-    h('div', { class: 'card', style: 'padding:10px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px' },
-      h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
-        analyteList.length > 1 ? h('div', { class: 'sst-tabs' }, analyteList.map((a, idx) => h('button', {
-          type: 'button', class: 'sst-tab' + (activeIdx === idx ? ' on' : ''),
-          onclick: () => { S._activeP4AnalyteIdx = idx; renderResults(); }
-        }, a.analyteName))) : h('b', null, `${p.sampleName || 'Profil Disolusi'} (${diss.releaseType})`)
-      ),
-      h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
-        h('button', { type: 'button', class: 'btn small', onclick: () => { const blob = new Blob([buildDelimitedExport(',')], { type: 'text/csv;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Disolusi_${(p.sampleName || 'Produk').replace(/[^A-Za-z0-9_-]+/g, '_')}.csv`; a.click(); } }, 'Ekspor CSV'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => { if (navigator.clipboard) navigator.clipboard.writeText(buildDelimitedExport('\t')); } }, 'Salin TSV'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => printReportWindow() }, 'Cetak / Print'),
-        h('button', { type: 'button', class: 'btn primary small', onclick: () => exportPDF() }, 'Ekspor PDF'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => go(5) }, 'Kirim ke Sheets →')
-      )
-    )
-  );
+  // 1. Action Toolbar (.row.p4-actions matching Assay & BU/CU)
+  box.append(h('div', { class: 'row p4-actions', style: 'justify-content:space-between;margin-bottom:12px;flex-wrap:wrap' },
+    h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+      h('button', { type: 'button', class: 'btn primary small', onclick: () => exportPDF() }, 'Unduh Laporan (PDF)'),
+      h('button', { type: 'button', class: 'btn small', onclick: () => printReportWindow() }, 'Pratinjau Cetak (Print)'),
+      h('button', { type: 'button', class: 'btn small', onclick: () => { const blob = new Blob(['\uFEFF' + buildDelimitedExport(',')], { type: 'text/csv;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Disolusi_${(p.sampleName || 'Produk').replace(/[^A-Za-z0-9_-]+/g, '_')}.csv`; a.click(); } }, 'Unduh CSV Hasil'),
+      h('button', { type: 'button', class: 'btn small', onclick: () => { if (navigator.clipboard) navigator.clipboard.writeText(buildDelimitedExport('\t')); } }, 'Salin sebagai Tabel (TSV)')
+    ),
+    h('span', { class: 'small muted' }, APP_VERSION)
+  ));
 
-  // Hero Summary Card + Interactive Dissolution Curve
+  // 2. Multi-Analyte Sub-tabs
+  if (isMultiAnalyte) {
+    box.append(h('div', { class: 'card', style: 'margin-bottom:12px;padding:10px 14px' },
+      h('div', { class: 'mhead', style: 'margin-bottom:6px;flex-wrap:wrap;gap:6px' },
+        h('strong', { style: 'font-size:12.5px' }, res.isVierordt ? 'Ringkasan Multi-Komponen UV-Vis 2λ' : `Ringkasan Multi-Analit FDC (${analyteList.length} Zat Aktif)`),
+        h('span', { class: 'badge ' + (res.allPass ? 'ok' : 'err') }, res.allPass ? 'Semua MS' : 'Ada TMS')
+      ),
+      h('div', { class: 'subtab-bar' },
+        analyteList.map((a, idx) => h('button', {
+          type: 'button', class: 'subtab-pill' + (activeIdx === idx ? ' active' : ''),
+          onclick: () => { S._activeP4AnalyteIdx = idx; renderResults(); }
+        }, `${a.analyteName} `, h('span', { class: 'badge small ' + (a.allPass ? 'ok' : 'err'), style: 'margin-left:4px' }, isFinite(a.overallPct) ? `${fmt(a.overallPct, 1)}%` : '–')))
+      )
+    ));
+  }
+
+  // Helpers matching BU/CU & Assay
+  const makeSummaryPill = (label, list) => {
+    if (!list.length) return null;
+    const passCnt = list.filter(c => c.pass === true).length;
+    const failCnt = list.filter(c => c.pass === false).length;
+    const cls = failCnt > 0 ? 'err' : (passCnt === list.length ? 'ok' : 'warn');
+    return h('span', { class: 'badge ' + cls }, `${label}: ${passCnt}/${list.length} MS`);
+  };
+  const makeStatusBadge = pass => pass === true
+    ? h('span', { class: 'badge ok' }, '✓ Memenuhi Syarat')
+    : (pass === false ? h('span', { class: 'badge err' }, '✕ Tidak Memenuhi Syarat') : h('span', { class: 'badge warn' }, 'Belum Lengkap'));
+
+  // 3. Executive Hero Grid (.p4-hero-grid matching BU/CU & Assay)
   const se = ar.stageEval || {};
   const badgeCls = se.pass === true ? 'ok' : (se.pass === false ? 'err' : 'warn');
   const gResults = ar.groupResults || [];
@@ -9297,59 +9600,139 @@ function renderResults() {
     && gResults.some(gr => gr.tpRows.length && gr.tpRows.every(t => t.phase === 'acid'))
     && gResults.some(gr => gr.tpRows.length && gr.tpRows.every(t => t.phase !== 'acid'));
   const shortLabels = shortDissGroupLabels(gResults);
-  box.append(
-    h('div', { class: 'card review-card is-sample' },
-      h('div', { class: 'p4-hero-grid' },
-        h('div', null,
-          h('div', { class: 'row', style: 'gap:8px;margin-bottom:6px;flex-wrap:wrap' },
-            h('span', { class: `diss-stage-badge ${badgeCls}` }, se.stage || 'S1'),
-            h('span', { class: `badge ${badgeCls}` }, se.statusText || 'Menunggu Data')
-          ),
-          se.nextStep ? h('div', { class: 'small', style: 'color:var(--warn);font-weight:600;margin-bottom:6px' }, `Saran USP <711>: ${se.nextStep}`) : null,
-          h('div', { class: 'p4-kpi-strip' },
-            h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, gResults.length >= 2 && !isPairedAB ? 'Rata-rata Gabungan' : 'Rata-rata Akhir'), h('div', { class: `k-val ${badgeCls}` }, isFinite(ar.overallPct) ? `${fmt(ar.overallPct, 1)}%` : '–')),
-            h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, 'Min – Max'), h('div', { class: 'k-val' }, (isFinite(ar.overallMin) && isFinite(ar.overallMax)) ? `${fmt(ar.overallMin, 1)}–${fmt(ar.overallMax, 1)}%` : '–')),
-            h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, '%RSD'), h('div', { class: 'k-val' }, isFinite(ar.overallRsd) ? `${fmt(ar.overallRsd, 2)}%` : '–'))
-          ),
-          (gResults.length >= 2 && !isPairedAB) ? h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px' },
-            gResults.map((gr, gi) => {
-              const gse = gr.stageEval || {};
-              const gCls = gse.pass === true ? 'ok' : (gse.pass === false ? 'err' : 'warn');
-              return h('div', { style: 'display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface);font-size:11.5px' },
-                h('b', null, shortLabels[gi] || gr.group.name),
-                h('span', { class: 'muted' }, isFinite(gse.avg) ? `${fmt(gse.avg, 1)}%` : '–'),
-                h('span', { class: `badge small ${gCls}` }, `${gse.stage || 'S1'}${gse.pass === true ? ' · MS' : (gse.pass === false ? ' · TMS' : '')}`)
-              );
-            })
-          ) : null,
-          ar.pot?.displayStr ? h('div', { class: 'small muted', style: 'margin-top:8px' }, `Potensi Standar: ${ar.pot.displayStr} · L = ${fmtSmartNum(toNum((ar.profile && ar.profile.labelClaim) || p.labelClaim))} mg`) : null
-        ),
-        h('div', { html: buildAssaySvgChart(ar) })
-      )
-    )
-  );
+  const heroHeadline = se.pass === true ? 'MEMENUHI SYARAT DISOLUSI'
+    : (se.pass === false ? 'TIDAK MEMENUHI SYARAT' : 'MENUNGGU KELENGKAPAN DATA');
+  const prodHeader = (p.sampleName || 'Produk Uji') + (p.sampleBatch ? ` (${p.sampleBatch})` : '');
 
-  // Per-Group Timepoint Matrix Tables
+  box.append(h('div', { class: 'p4-hero-grid' },
+    h('div', { class: 'f2-box ' + badgeCls },
+      h('div', null,
+        h('div', { style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);margin-bottom:2px' },
+          `Evaluasi Profil Disolusi USP <711> (${diss.releaseType})`),
+        h('div', { class: 'f2-score-val' }, heroHeadline),
+        h('div', { class: 'small muted', style: 'margin-top:2px' }, `${prodHeader} · ${se.statusText || se.stage || 'S1'}`),
+        se.nextStep ? h('div', { class: 'small', style: 'color:var(--warn);font-weight:600;margin-top:4px' }, `Saran USP <711>: ${se.nextStep}`) : null,
+        h('div', { class: 'p4-kpi-strip' },
+          h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, gResults.length >= 2 && !isPairedAB ? 'Rata-rata Gabungan' : 'Rata-rata Akhir'), h('div', { class: `k-val ${badgeCls}` }, isFinite(ar.overallPct) ? `${fmt(ar.overallPct, 1)}%` : '–')),
+          h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, 'Min – Max'), h('div', { class: 'k-val' }, (isFinite(ar.overallMin) && isFinite(ar.overallMax)) ? `${fmt(ar.overallMin, 1)}–${fmt(ar.overallMax, 1)}%` : '–')),
+          h('div', { class: 'p4-kpi-cell' }, h('div', { class: 'k-lbl' }, '%RSD'), h('div', { class: 'k-val' }, isFinite(ar.overallRsd) ? `${fmt(ar.overallRsd, 2)}%` : '–'))
+        ),
+        (gResults.length >= 2 && !isPairedAB) ? h('div', { style: 'display:flex;flex-direction:column;gap:4px;margin-top:8px' },
+          gResults.map((gr, gi) => {
+            const gse = gr.stageEval || {};
+            const gCls = gse.pass === true ? 'ok' : (gse.pass === false ? 'err' : 'warn');
+            return h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;background:var(--surface);border:1px solid var(--line);font-size:11.5px' },
+              h('span', { class: 'row', style: 'gap:6px;font-weight:600' },
+                h('span', { class: `badge small ${gCls}` }, gse.stage || 'S1'),
+                shortLabels[gi] || gr.group.name
+              ),
+              h('span', { style: 'font-weight:700' }, isFinite(gse.avg) ? `${fmt(gse.avg, 1)}% · ${gse.pass === true ? 'MS' : (gse.pass === false ? 'TMS' : '–')}` : '–')
+            );
+          })
+        ) : null,
+        ar.pot?.displayStr ? h('div', { class: 'small muted', style: 'margin-top:8px' }, `Potensi Standar: ${ar.pot.displayStr} · L = ${fmtSmartNum(toNum((ar.profile && ar.profile.labelClaim) || p.labelClaim))} mg`) : null
+      ),
+      h('div', { class: 'p4-hero-meta' }, h('span', null, `Tanggal: ${p.analysisDate || '–'}`), h('span', null, `Scientist AD: ${p.scientist || '–'}`))
+    ),
+    h('div', { class: 'card', style: 'margin:0;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between' },
+      h('div', { class: 'mhead', style: 'margin-bottom:6px' },
+        h('b', { style: 'font-size:12.5px' }, 'Kurva Profil Disolusi (% Terlarut)'),
+        h('span', { class: `diss-stage-badge ${badgeCls}` }, se.stage || 'S1')
+      ),
+      h('div', { html: buildAssaySvgChart(ar) })
+    )
+  ));
+
+  // 4. Unified SST Card RIGHT AFTER Hero Grid (matching Assay & BU/CU order)
+  const stdSetsView = (S.model?.isFdc && S.model?.analyteModels?.[activeIdx]) ? S.model.analyteModels[activeIdx].stdSets : (S.model?.stdSets || []);
+  const uksSetsView = S.model?.uksSets || [];
+  const sstOnlyRows = (ar.criteriaRows || []).filter(c => !String(c.kind || '').startsWith('diss_'));
+  if (stdSetsView.length || uksSetsView.length) {
+    box.append(
+      h('div', { class: 'card review-card is-std' },
+        h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
+          h('div', { class: 'mhead-title' },
+            h('span', { class: 'sec-chip std' }, 'SST'),
+            h('h2', { style: 'margin:0' }, 'Uji Kesesuaian Sistem (*STANDAR)')
+          ),
+          makeSummaryPill('SST', sstOnlyRows)
+        ),
+        stdSetsView.map(s => {
+          const st = ar.stdStatsMap[s.id];
+          if (!st) return null;
+          return h('div', { style: 'margin-bottom:10px' },
+            h('div', { class: 'sst-subhead' }, h('span', null, `*STANDAR — ${s.name}`), h('span', { class: 'submeta' }, `Ws: ${fmtSmartNum(st.ws)} mg · Ds: ${st.dsRaw || fmtSmartNum(st.ds)} mL · Avg: ${fmt(st.meanArea, 4)} · %RSD: ${fmt(st.rsdArea, 2)}%`)),
+            h('div', { class: 'tblwrap', style: 'margin:0' },
+              h('table', { class: 'tbl tbl-compact' },
+                h('thead', null, h('tr', null, h('th', { class: 'ctr', style: 'width:56px' }, 'No.'), h('th', { class: 'lft' }, 'Nama'), h('th', { class: 'num' }, 'Area'), h('th', { class: 'ctr' }, 'Tailing'), h('th', { class: 'ctr' }, 'Plates'))),
+                h('tbody', null, s.stdRows.map((r, ri) => h('tr', null,
+                  h('td', { class: 'ctr' }, ri + 1),
+                  h('td', { class: 'lft' }, r.name),
+                  h('td', { class: 'num' }, isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '–'),
+                  h('td', { class: 'ctr' }, isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '–'),
+                  h('td', { class: 'ctr' }, isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '–')
+                )))
+              )
+            )
+          );
+        }),
+        uksSetsView.map(u => {
+          const ust = res.uksStatsMap && res.uksStatsMap[u.id];
+          return h('div', { style: 'margin-bottom:10px' },
+            h('div', { class: 'sst-subhead' }, h('span', null, `*${u.name.toUpperCase()}`), h('span', { class: 'submeta' }, ust ? `n=${ust.n} · Avg ${fmt(ust.meanArea, 4)} · %RSD ${fmt(ust.rsdArea, 2)}%` : '')),
+            h('div', { class: 'tblwrap', style: 'margin:0' },
+              h('table', { class: 'tbl tbl-compact' },
+                h('thead', null, h('tr', null, h('th', { class: 'ctr', style: 'width:56px' }, 'No.'), h('th', { class: 'lft' }, 'Injeksi UKS'), h('th', { class: 'ctr' }, 'RT'), h('th', { class: 'num' }, 'Area'), h('th', { class: 'ctr' }, 'Tailing'), h('th', { class: 'ctr' }, 'Plates'))),
+                h('tbody', null, u.rows.map((r, ui) => h('tr', null,
+                  h('td', { class: 'ctr' }, ui + 1),
+                  h('td', { class: 'lft' }, r.name),
+                  h('td', { class: 'ctr' }, isFinite(toNum(r.rt)) ? fmt(toNum(r.rt), 3) : '–'),
+                  h('td', { class: 'num' }, isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '–'),
+                  h('td', { class: 'ctr' }, isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '–'),
+                  h('td', { class: 'ctr' }, isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '–')
+                )))
+              )
+            )
+          );
+        }),
+        sstOnlyRows.length ? h('div', { class: 'sst-crit-divider' },
+          h('div', { class: 'sst-crit-divider-head' }, h('b', null, 'Evaluasi Kriteria SST'), makeSummaryPill('Total SST', sstOnlyRows)),
+          h('div', { class: 'tblwrap', style: 'margin:0' },
+            h('table', { class: 'tbl tbl-compact tbl-crit' },
+              h('thead', null, h('tr', null, h('th', { class: 'lft' }, 'Komponen'), h('th', { class: 'lft' }, 'Parameter'), h('th', { class: 'ctr' }, 'Hasil'), h('th', { class: 'ctr' }, 'Kriteria Penerimaan'), h('th', { class: 'ctr' }, 'Kesimpulan'))),
+              h('tbody', null, sstOnlyRows.map(cr => h('tr', null,
+                h('td', { class: 'lft', style: 'font-weight:700' }, cr.component || cr.componentGroup || ''),
+                h('td', { class: 'lft' }, cr.parameter || ''),
+                h('td', { class: 'ctr crit-val ' + (cr.pass === false ? 'bad' : (cr.pass === true ? 'ok-cell' : '')) }, cr.resultText || '–'),
+                h('td', { class: 'ctr' }, cr.criteriaText || '–'),
+                h('td', { class: 'ctr' }, makeStatusBadge(cr.pass))
+              )))
+            )
+          )
+        ) : null
+      )
+    );
+  }
+
+  // 5. Per-Group Timepoint Matrix Tables
   gResults.forEach(gr => {
     const tps = gr.tpRows || [];
     if (!tps.length) return;
-    // Collect distinct sorted vessel numbers across all timepoints in this group
     const vNos = [...new Set(tps.flatMap(t => t.vesselCells.map(c => c.vesselNo)))].sort((a, b) => a - b);
     const hasCorrDiff = tps.some(t => t.vesselCells.some(c => isFinite(c.cumCorr) && c.cumCorr > 0.001));
     const gse = gr.stageEval;
     const gCls = gse?.pass === true ? 'ok' : (gse?.pass === false ? 'err' : 'warn');
 
     box.append(
-      h('div', { class: 'card review-card is-std' },
-        h('div', { class: 'mhead', style: 'flex-wrap:wrap;gap:6px' },
+      h('div', { class: 'card review-card is-sample' },
+        h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
           h('div', { class: 'mhead-title' },
             h('span', { class: 'sec-chip smp' }, `*${gr.group.name.toUpperCase()}`),
-            h('h3', { style: 'margin:0' }, `Tabel Profil Disolusi (% Terlarut)`),
-            h('span', { class: 'small muted' }, hasCorrDiff ? `Terkoreksi Volume (${diss.replaceMode === 'replace' ? 'Ganti Media ' : 'Non-Replace '}Vs=${diss.volSampling} mL)` : 'Langsung / Single-Point')
+            h('span', { class: 'small muted' }, hasCorrDiff ? `Terkoreksi Volume (${diss.replaceMode === 'replace' ? 'Ganti Media ' : 'Non-Replace '}Vs=${diss.volSampling} mL)` : `${vNos.length} vessel · Langsung / Single-Point`)
           ),
           gse ? h('span', { class: `badge small ${gCls}` }, `${gse.stage || 'S1'} · ${gse.pass === true ? 'MS' : (gse.pass === false ? 'TMS' : 'Belum Lengkap')}`) : null
         ),
-        h('div', { class: 'tblwrap' },
+        h('div', { class: 'tblwrap', style: 'margin:0' },
           h('table', { class: 'diss-tp-matrix' },
             h('thead', null,
               h('tr', null,
@@ -9394,7 +9777,7 @@ function renderResults() {
     );
   });
 
-  // Similarity f2 Comparison if multi-batch curves exist
+  // 6. Similarity f2 Comparison if multi-batch curves exist
   if (ar.f2Comparisons && ar.f2Comparisons.length) {
     box.append(
       h('div', { class: 'card review-card is-uks' },
@@ -9408,7 +9791,7 @@ function renderResults() {
     );
   }
 
-  // Calibration Curve Card (if calib_linear)
+  // 7. Calibration Curve Card (if calib_linear)
   if (ar.quantMode === 'calib_linear' && ar.calibResult) {
     const cr = ar.calibResult;
     const calUrl = (typeof drawCalibCanvasChart === 'function') ? drawCalibCanvasChart(ar, cr, 580, 185) : '';
@@ -9423,9 +9806,9 @@ function renderResults() {
         calUrl ? h('img', { src: calUrl, alt: 'Kurva Kalibrasi', style: 'max-width:100%;border:1px solid var(--line);border-radius:8px;margin-bottom:8px' }) : null,
         (cr.points || []).length ? h('div', { class: 'tblwrap' },
           h('table', { class: 'tbl tbl-compact' },
-            h('thead', null, h('tr', null, h('th', { class: 'lft' }, 'Level'), h('th', null, 'n'), h('th', null, `Conc (${cr.unit})`), h('th', null, 'Mean Respons'), h('th', null, 'Back-Calc'), h('th', null, '%Recovery'))),
+            h('thead', null, h('tr', null, h('th', { class: 'lft' }, 'Level'), h('th', { class: 'ctr' }, 'n'), h('th', { class: 'ctr' }, `Conc (${cr.unit})`), h('th', { class: 'num' }, 'Mean Respons'), h('th', { class: 'ctr' }, 'Back-Calc'), h('th', { class: 'ctr' }, '%Recovery'))),
             h('tbody', null, cr.points.map(pt => h('tr', null,
-              h('td', null, pt.label || pt.level?.key || ''),
+              h('td', { class: 'lft' }, pt.label || pt.level?.key || ''),
               h('td', { class: 'ctr' }, pt.level?.nInj || 1),
               h('td', { class: 'ctr' }, fmtSmartNum(pt.x, 4)),
               h('td', { class: 'num' }, fmt(pt.y, 4)),
@@ -9438,7 +9821,7 @@ function renderResults() {
     );
   }
 
-  // Vierordt 2λ Matrix Card
+  // 8. Vierordt 2λ Matrix Card
   if (res.isVierordt && res.vierordtMatrix) {
     const vm = res.vierordtMatrix;
     box.append(
@@ -9446,7 +9829,7 @@ function renderResults() {
         h('h3', { style: 'margin-top:0' }, `Matriks Absorptivitas UV-Vis 2λ (${vm.subMode === 'q_abs' ? 'Q-Absorbance' : 'Simultaneous Equations'})`),
         h('div', { class: 'tblwrap' },
           h('table', { class: 'tbl tbl-compact' },
-            h('thead', null, h('tr', null, h('th', null, 'λ1'), h('th', null, 'λ2'), h('th', null, 'b (cm)'), h('th', null, 'aX @ λ1'), h('th', null, 'aX @ λ2'), h('th', null, 'aY @ λ1'), h('th', null, 'aY @ λ2'))),
+            h('thead', null, h('tr', null, h('th', { class: 'ctr' }, 'λ1'), h('th', { class: 'ctr' }, 'λ2'), h('th', { class: 'ctr' }, 'b (cm)'), h('th', { class: 'ctr' }, 'aX @ λ1'), h('th', { class: 'ctr' }, 'aX @ λ2'), h('th', { class: 'ctr' }, 'aY @ λ1'), h('th', { class: 'ctr' }, 'aY @ λ2'))),
             h('tbody', null, h('tr', null,
               h('td', { class: 'ctr' }, vm.lambda1),
               h('td', { class: 'ctr' }, vm.lambda2),
@@ -9462,91 +9845,45 @@ function renderResults() {
     );
   }
 
-  // Unified SST Card (Standar + UKS + Inline Kriteria SST)
-  const stdSetsView = (S.model?.isFdc && S.model?.analyteModels?.[activeIdx]) ? S.model.analyteModels[activeIdx].stdSets : (S.model?.stdSets || []);
-  const uksSetsView = S.model?.uksSets || [];
-  const sstOnlyRows = (ar.criteriaRows || []).filter(c => !String(c.kind || '').startsWith('diss_'));
-  if (stdSetsView.length || uksSetsView.length) {
-    box.append(
-      h('div', { class: 'card review-card is-std' },
-        h('div', { class: 'mhead' },
-          h('div', { class: 'mhead-title' },
-            h('span', { class: 'sec-chip std' }, 'KESESUAIAN SISTEM'),
-            h('h3', { style: 'margin:0' }, 'Data Standar, UKS & Evaluasi SST')
-          )
-        ),
-        stdSetsView.map(s => {
-          const st = ar.stdStatsMap[s.id];
-          if (!st) return null;
-          return h('div', { style: 'margin-bottom:10px' },
-            h('div', { class: 'sst-subhead' }, h('span', null, `*STANDAR — ${s.name}`), h('span', { class: 'submeta' }, `Ws: ${fmtSmartNum(st.ws)} mg · Ds: ${st.dsRaw || fmtSmartNum(st.ds)} mL · Avg: ${fmt(st.meanArea, 4)} · %RSD: ${fmt(st.rsdArea, 2)}%`)),
-            h('div', { class: 'tblwrap' },
-              h('table', { class: 'tbl tbl-compact' },
-                h('thead', null, h('tr', null, h('th', { class: 'ctr' }, 'No.'), h('th', { class: 'lft' }, 'Nama'), h('th', null, 'Area'), h('th', null, 'Tailing'), h('th', null, 'Plates'))),
-                h('tbody', null, s.stdRows.map((r, ri) => h('tr', null,
-                  h('td', { class: 'ctr' }, ri + 1),
-                  h('td', null, r.name),
-                  h('td', { class: 'num' }, isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '–'),
-                  h('td', { class: 'ctr' }, isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '–'),
-                  h('td', { class: 'ctr' }, isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '–')
-                )))
-              )
-            )
-          );
-        }),
-        uksSetsView.map(u => {
-          const ust = res.uksStatsMap && res.uksStatsMap[u.id];
-          return h('div', { style: 'margin-bottom:10px' },
-            h('div', { class: 'sst-subhead' }, h('span', null, `*${u.name.toUpperCase()}`), h('span', { class: 'submeta' }, ust ? `n=${ust.n} · Avg ${fmt(ust.meanArea, 4)} · %RSD ${fmt(ust.rsdArea, 2)}%` : '')),
-            h('div', { class: 'tblwrap' },
-              h('table', { class: 'tbl tbl-compact' },
-                h('thead', null, h('tr', null, h('th', { class: 'ctr' }, 'No.'), h('th', { class: 'lft' }, 'Injeksi UKS'), h('th', null, 'RT'), h('th', null, 'Area'), h('th', null, 'Tailing'), h('th', null, 'Plates'))),
-                h('tbody', null, u.rows.map((r, ui) => h('tr', null,
-                  h('td', { class: 'ctr' }, ui + 1),
-                  h('td', null, r.name),
-                  h('td', { class: 'ctr' }, isFinite(toNum(r.rt)) ? fmt(toNum(r.rt), 3) : '–'),
-                  h('td', { class: 'num' }, isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '–'),
-                  h('td', { class: 'ctr' }, isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '–'),
-                  h('td', { class: 'ctr' }, isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '–')
-                )))
-              )
-            )
-          );
-        }),
-        sstOnlyRows.length ? h('div', { class: 'sst-crit-divider' },
-          h('div', { class: 'sst-crit-divider-head' }, h('b', null, 'Evaluasi Langsung Kriteria SST')),
-          h('div', { class: 'tblwrap' },
-            h('table', { class: 'tbl tbl-compact' },
-              h('thead', null, h('tr', null, h('th', { class: 'lft' }, 'Sumber'), h('th', { class: 'lft' }, 'Parameter'), h('th', { class: 'ctr' }, 'Hasil'), h('th', { class: 'ctr' }, 'Syarat'), h('th', { class: 'ctr' }, 'Status'))),
-              h('tbody', null, sstOnlyRows.map(cr => h('tr', null,
-                h('td', null, cr.component || cr.componentGroup || ''),
-                h('td', null, cr.parameter || ''),
-                h('td', { class: 'ctr' }, cr.resultText || '–'),
-                h('td', { class: 'ctr' }, cr.criteriaText || '–'),
-                h('td', { class: 'ctr' }, cr.pass === null ? h('span', { class: 'badge small' }, 'N/A') : h('span', { class: 'badge small ' + (cr.pass ? 'ok' : 'err') }, cr.pass ? 'Memenuhi' : 'TMS'))
-              )))
-            )
-          )
-        ) : null
-      )
-    );
+  // 9. Bottom Unified RINGKASAN Criteria Card (matching Assay & BU/CU with row-merging)
+  const critRows = ar.criteriaRows || [];
+  const cTbody = h('tbody');
+  let ci = 0, seenDiss = false;
+  while (ci < critRows.length) {
+    const curGrp = critRows[ci].componentGroup || critRows[ci].component || '';
+    let span = 1;
+    while (curGrp && ci + span < critRows.length && (critRows[ci + span].componentGroup || '') === curGrp && !critRows[ci + span].component) span++;
+    for (let k = 0; k < span; k++) {
+      const cr = critRows[ci + k];
+      const isSep = !seenDiss && String(cr.kind || '').startsWith('diss_') && ci > 0;
+      if (isSep) seenDiss = true;
+      const tr = h('tr', { class: isSep ? 'crit-sep' : '' });
+      if (k === 0) tr.append(h('td', { rowSpan: span, class: span > 1 ? 'merged-cell lft' : 'lft', style: 'font-weight:700' }, curGrp));
+      tr.append(
+        h('td', { class: 'lft' }, cr.parameter || ''),
+        h('td', { class: 'ctr crit-val ' + (cr.pass === false ? 'bad' : (cr.pass === true ? 'ok-cell' : '')) }, cr.resultText || '–'),
+        h('td', { class: 'ctr' }, cr.criteriaText || '–'),
+        h('td', { class: 'ctr' }, makeStatusBadge(cr.pass))
+      );
+      cTbody.append(tr);
+    }
+    ci += span;
   }
 
-  // Unified SST & Acceptance Criteria Table
   box.append(
     h('div', { class: 'card review-card is-crit' },
-      h('div', { class: 'mhead' }, h('h3', { style: 'margin:0' }, 'Ringkasan Kriteria Penerimaan SST & Uji Disolusi')),
-      h('div', { class: 'tblwrap' },
-        h('table', { class: 'tbl tbl-crit' },
-          h('thead', null, h('tr', null, h('th', { class: 'lft' }, 'Komponen'), h('th', { class: 'lft' }, 'Parameter'), h('th', { class: 'ctr' }, 'Hasil'), h('th', { class: 'ctr' }, 'Syarat'), h('th', { class: 'ctr' }, 'Status'))),
-          h('tbody', null, (ar.criteriaRows || []).map(cr => h('tr', null,
-            h('td', null, h('b', null, cr.component || '')),
-            h('td', null, cr.parameter || ''),
-            h('td', { class: 'ctr crit-val' }, cr.resultText || '–'),
-            h('td', { class: 'ctr' }, cr.criteriaText || '–'),
-            h('td', { class: 'ctr' }, cr.pass === null ? h('span', { class: 'badge small' }, 'N/A')
-              : h('span', { class: 'badge small ' + (cr.pass ? 'ok' : 'err') }, cr.pass ? 'Memenuhi' : 'TMS'))
-          )))
+      h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
+        h('div', { class: 'mhead-title' },
+          h('span', { class: 'sec-chip crt' }, 'RINGKASAN'),
+          h('h2', { style: 'margin:0' }, 'Kriteria Penerimaan & Kesimpulan Evaluasi')
+        ),
+        makeSummaryPill('Kriteria', critRows)
+      ),
+      h('div', { class: 'tblwrap', style: 'margin:0' },
+        h('table', { class: 'tbl tbl-compact tbl-crit' },
+          h('colgroup', null, h('col', { style: 'width:22%' }), h('col', { style: 'width:26%' }), h('col', { style: 'width:20%' }), h('col', { style: 'width:15%' }), h('col', { style: 'width:17%' })),
+          h('thead', null, h('tr', null, h('th', { class: 'lft' }, 'Komponen'), h('th', { class: 'lft' }, 'Parameter'), h('th', { class: 'ctr' }, 'Hasil'), h('th', { class: 'ctr' }, 'Kriteria Penerimaan'), h('th', { class: 'ctr' }, 'Kesimpulan'))),
+          cTbody
         )
       )
     )
@@ -9672,27 +10009,57 @@ function renderSend() {
   const sendBox = $('#sendList');
   if (!sendBox) return;
   sendBox.innerHTML = '';
+  if (typeof renderFolderStatus === 'function') renderFolderStatus();
   const p = S.params || createBlankParams();
   const diss = ensureDissCfg(p);
   const res = computeAssayResults();
-  const tpTotal = (res.groupResults || []).reduce((a, g) => a + g.tpRows.length, 0);
+  const baseGroups = res.groupResults || [];
+
+  if (!baseGroups.length) {
+    sendBox.append(h('div', { style: 'padding:16px;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:13px' },
+      'Data Disolusi belum tersedia. Lengkapi pada Langkah 1–3 terlebih dahulu.'));
+    if ($('#btnExportNewSheet')) $('#btnExportNewSheet').disabled = true;
+    if ($('#btnExportExistingSheet')) $('#btnExportExistingSheet').disabled = true;
+    return;
+  }
+
+  S.includeGroup = S.includeGroup || {};
+  baseGroups.forEach(gr => {
+    if (S.includeGroup[gr.group.id] === undefined) S.includeGroup[gr.group.id] = true;
+  });
+  const selectedGroups = baseGroups.filter(gr => S.includeGroup[gr.group.id]);
 
   sendBox.append(
-    h('div', { class: 'card' },
-      h('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap;gap:8px' },
-        h('div', null,
-          h('strong', null, `Target Master Template: Tab 'Disolusi' (${diss.releaseType})`),
-          h('div', { class: 'small muted' }, `${(res.groupResults || []).length} kelompok · ${tpTotal} blok titik waktu · Rata-rata akhir ${isFinite(res.overallPct) ? fmt(res.overallPct, 1) + '%' : '–'}`)
-        ),
-        h('span', { class: `badge ${res.stageEval?.pass === true ? 'ok' : (res.stageEval?.pass === false ? 'err' : 'warn')}` }, res.stageEval?.stage || 'S1')
-      )
+    h('div', { class: 'mhead', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px' },
+      h('b', { style: 'font-size:13.5px' }, `Kelompok Disolusi ke Tab 'Disolusi' (${selectedGroups.length}/${baseGroups.length} · ${diss.releaseType})`),
+      res.stageEval?.pass === true
+        ? h('span', { class: 'badge ok' }, 'Parameter Lengkap')
+        : (res.stageEval?.pass === false ? h('span', { class: 'badge err' }, 'Ada Kelompok TMS') : h('span', { class: 'badge warn' }, 'Periksa Data'))
+    ),
+    h('div', { style: 'display:flex;flex-direction:column;gap:6px' },
+      baseGroups.map(gr => {
+        const gse = gr.stageEval || res.stageEval || {};
+        const vCount = (gr.tpRows || []).reduce((a, tp) => a + (tp.vesselCells || []).length, 0);
+        const cls = gse.pass === true ? 'ok' : (gse.pass === false ? 'err' : 'warn');
+        const lblVal = isFinite(gse.avg) ? `Avg ${fmt(gse.avg, 1)}% · ${gse.stage || 'S1'}` : (gse.stage || 'S1');
+        return h('label', { style: 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer;flex-wrap:wrap' },
+          h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+            h('input', { type: 'checkbox', checked: Boolean(S.includeGroup[gr.group.id]), onchange: e => { S.includeGroup[gr.group.id] = e.target.checked; renderSend(); } }),
+            h('span', { class: 'badge small info' }, gse.stage || 'S1'),
+            h('b', null, gr.group.name),
+            h('span', { class: 'small muted' }, `(${gr.tpRows.length} titik · ${vCount} vessel)`)
+          ),
+          h('span', { class: `badge small ${cls}` }, lblVal)
+        );
+      })
     )
   );
-  // Keep Export Buttons Enabled Safely (Opsi 1 without extra keepAll/Cover checkboxes!)
+
   const btnNew = $('#btnExportNewSheet');
   if (btnNew) btnNew.textContent = 'Buat Spreadsheet Baru (Tab Disolusi)';
   const btnEx = $('#btnExportExistingSheet');
   if (btnEx) btnEx.textContent = 'Perbarui Tab Disolusi & Cover pada File Terhubung';
+  if (typeof renderExportedList === 'function') renderExportedList();
 }
 
 function makeSheetFormulaHelpers(sheetLocale) {

@@ -351,6 +351,26 @@ const MODULES = {
     p5ExTitle: 'Isi Tab Disolusi pada Spreadsheet yang Ada',
     p5ExDesc: 'Tempel tautan atau ID Google Spreadsheet laporan produk yang sudah ada untuk memperbarui tab <b>Disolusi</b> (dan otomatis menyinkronkan ringkasan pada tab <b>Cover</b> bila tersedia).',
     p5ExBtn: 'Perbarui Tab Disolusi pada File Ini',
+    p1SopHtml: `<details class="card">
+      <summary>Panduan Format Penamaan Sekuens Disolusi (SOP)</summary>
+      <div class="sop-box" style="line-height:1.55">
+        <p style="margin:0 0 8px">Parser otomatis mengenali output <b>Agilent OpenLab CDS</b>, <b>Waters Empower</b>, <b>Shimadzu LabSolutions</b>, dan <b>Agilent Cary 60 UV-Vis</b> (termasuk ekstraksi <code>Area</code>, <code>RT</code>, <code>Tailing Factor</code>, <code>Resolution</code>, <code>p/v</code>, dan <code>Theoretical Plates</code>, serta dukungan <b>Gemini AI</b>).</p>
+        <div style="overflow-x:auto">
+          <table class="sop-tbl">
+            <thead>
+              <tr><th>Kategori Baris</th><th>Contoh Nama di Instrumen</th><th>Pemetaan Otomatis</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><b>Blanko / Media Kosong</b></td><td><code>Blank</code>, <code>Blangko</code>, <code>Pelarut</code>, <code>Media Kosong</code></td><td>Otomatis diabaikan dari perhitungan</td></tr>
+              <tr><td><b>UKS &amp; Standar (SST)</b></td><td><code>UKS 1</code>, <code>SST</code> · <code>Standar 1..5</code>, <code>Std Acid</code>, <code>Std Buffer</code></td><td>Kartu terpisah <code>*UKS (SST)</code> &amp; <code>*STANDAR</code> (Mean, SD, %RSD, TF, Plates)</td></tr>
+              <tr><td><b>Bracketing Standard</b></td><td><code>BS Tengah</code>, <code>BS Mid</code>, <code>BS Akhir</code>, <code>BS End</code></td><td>Evaluasi <code>% Recovery</code> terhadap rata-rata standar</td></tr>
+              <tr><td><b>Vessel &amp; Titik Waktu</b></td><td><code>V1 15 mnt</code>, <code>Vessel 1 T30</code>, <code>Acid V1</code>, <code>Buffer V1</code></td><td>Dikelompokkan per batch/zona dan titik waktu untuk evaluasi USP &lt;711&gt; (S1–S3 / A1–B3 / L1–L3)</td></tr>
+              <tr><td><b>Zona Sampling</b></td><td><code>Awal 1..6</code>, <code>Tengah 1..6</code>, <code>Akhir 1..6</code>, <code>Atas</code>, <code>Bawah</code></td><td>Otomatis dipisah menjadi kelompok tersendiri sesuai urutan zona</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>`,
     aliasKey: 'andev_diss_aliases',
     sheetsKey: 'andev_diss_sheets',
     overrideFns: SHARED_OVERRIDES
