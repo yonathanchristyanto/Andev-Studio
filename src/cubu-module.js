@@ -35,8 +35,7 @@ const BU_POSITIONS = [
   { key: 'Tengah Kanan', row: 1, col: 2, rank: 7, short: 'TKn' },
   { key: 'Bawah Kiri', row: 2, col: 0, rank: 8, short: 'BK' },
   { key: 'Bawah Tengah', row: 2, col: 1, rank: 9, short: 'BT' },
-  { key: 'Bawah Kanan', row: 2, col: 2, rank: 10, short: 'BKn' },
-  { key: 'Dead-spot', row: 3, col: 0, rank: 11, short: 'DS' }
+  { key: 'Bawah Kanan', row: 2, col: 2, rank: 10, short: 'BKn' }
 ];
 
 function createDefaultCubuConfig() {
@@ -207,9 +206,6 @@ function createBlankParams() {
 function detectBuPosition(nameStr) {
   const n = String(nameStr || '').trim();
   const low = n.toLowerCase();
-  if (/\b(?:dead\s*[-_]?\s*spot|sudut|blind)\b/i.test(low) || /\bds\b/i.test(low)) {
-    return BU_POSITIONS[10];
-  }
   const hasAtas = /\b(?:atas|top|upper|u)\b/i.test(low) || /\bat\b/i.test(low);
   const hasBawah = /\b(?:bawah|bottom|lower|bot)\b/i.test(low) || /\bbw\b/i.test(low);
   const hasTengahV = /\b(?:tengah|mid|middle|center)\b/i.test(low);
@@ -1277,7 +1273,7 @@ function renderScenarioBarStep1() {
             h('button', { type: 'button', class: cubu.cuMethod === 'wv' ? 'on' : '', onclick: () => { cubu.cuMethod = 'wv'; rebuild(); } }, 'Weight Variation (WV)')
           ),
           cubu.cuMethod === 'wv' ? h('button', { type: 'button', class: 'btn primary small', onclick: () => go(3) }, 'Isi Bobot WV Langsung →') : null
-        ) : h('span', { class: 'small muted' }, 'Otomatis memetakan 10 posisi mixer 3×3 + Dead-spot (Mixing Awal & Akhir)')
+        ) : h('span', { class: 'small muted' }, 'Otomatis memetakan 10 posisi Bin Blender (Mixing Awal & Akhir)')
       ),
       cubu.cuMethod !== 'wv' ? h('div', { style: 'width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap' },
         h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
@@ -1336,9 +1332,8 @@ function openEmptyStructureModal() {
   let stdCount = 5;
 
   const presets = [
-    { id: 'bu_awal', label: 'BU · Mixing Awal (10 Posisi Mixer)', mode: 'BU', cuM: 'cu_assay' },
+    { id: 'bu_awal', label: 'BU · Mixing Awal (10 Posisi Bin Blender)', mode: 'BU', cuM: 'cu_assay' },
     { id: 'bu_awal_akhir', label: 'BU · Mixing Awal + Mixing Akhir (2 × 10 Posisi)', mode: 'BU', cuM: 'cu_assay' },
-    { id: 'bu_deadspot', label: 'BU · Mixing Awal + Dead-spot (11 Posisi)', mode: 'BU', cuM: 'cu_assay' },
     { id: 'cu_core_10', label: 'CU · Sampel Core — Tahap 1 (10 Unit)', mode: 'CU', cuM: 'cu_assay' },
     { id: 'cu_core_coat', label: 'CU · Sampel Core + Coat (2 × 10 Unit)', mode: 'CU', cuM: 'cu_assay' },
     { id: 'cu_core_30', label: 'CU · Tahap 2 Lengkap (30 Unit)', mode: 'CU', cuM: 'cu_assay' },
@@ -1406,7 +1401,6 @@ function openEmptyStructureModal() {
               S.customGroups = [];
               if (preset === 'bu_awal') S.customGroups.push(mkBu('Mixing Awal', 10));
               else if (preset === 'bu_awal_akhir') S.customGroups.push(mkBu('Mixing Awal', 10), mkBu('Mixing Akhir', 10));
-              else if (preset === 'bu_deadspot') S.customGroups.push(mkBu('Mixing Awal', 11));
               else if (preset === 'cu_core_coat') S.customGroups.push(mkCu('Sampel Core', 10), mkCu('Sampel Coat', 10));
               else if (preset === 'cu_core_30') S.customGroups.push(mkCu('Sampel Core', 30));
               else S.customGroups.push(mkCu('Sampel Core', 10));
@@ -1910,7 +1904,7 @@ function renderCheck() {
           type: 'button', class: 'btn small',
           onclick: () => {
             const nextNo = reps.length + 1;
-            const posM = isBu ? (BU_POSITIONS[nextNo - 1] || BU_POSITIONS[10]) : null;
+            const posM = isBu ? (BU_POSITIONS[nextNo - 1] || BU_POSITIONS[BU_POSITIONS.length - 1]) : null;
             const nm = isBu ? `${g.origName} ${posM ? posM.key : nextNo}` : `${g.origName} Unit ${nextNo}`;
             let mf = S.files.find(x => x && x.name === 'Input Manual');
             if (!mf) { mf = { id: 'manual_f', kind: 'text', name: 'Input Manual', rows: [], meta: {} }; S.files.push(mf); }
@@ -3355,50 +3349,110 @@ function renderParams() {
   updateFocusBar();
 }
 
-// ==================== STEP 4: CHARTS (BU 3x3 HEATMAP / CU USP <905> DISTRIBUTION) & HASIL ====================
+// ==================== STEP 4: CHARTS (BU BIN BLENDER HEATMAP / CU USP <905> DISTRIBUTION) & HASIL ====================
+const BIN_BLENDER_NODES = [
+  { key: 'Atas Kiri',       cx: 188, cy: 82,  w: 92, h: 38 },
+  { key: 'Atas Tengah',     cx: 308, cy: 82,  w: 92, h: 38 },
+  { key: 'Atas Kanan',      cx: 428, cy: 82,  w: 92, h: 38 },
+  { key: 'Tengah Kiri',     cx: 163, cy: 148, w: 80, h: 38 },
+  { key: 'Tengah Tengah 1', cx: 258, cy: 148, w: 94, h: 38 },
+  { key: 'Tengah Tengah 2', cx: 358, cy: 148, w: 94, h: 38 },
+  { key: 'Tengah Kanan',    cx: 453, cy: 148, w: 80, h: 38 },
+  { key: 'Bawah Kiri',      cx: 200, cy: 208, w: 88, h: 38 },
+  { key: 'Bawah Tengah',    cx: 308, cy: 224, w: 92, h: 38 },
+  { key: 'Bawah Kanan',     cx: 416, cy: 208, w: 88, h: 38 }
+];
+
 function buildAssaySvgChart(ar, groupIdx = 0) {
   const gr = (ar.groupResults && (ar.groupResults[groupIdx] || ar.groupResults[0])) || null;
   if (ar.cubuMode === 'BU') {
-    const W = 520, H = 212, cw = 154, ch = 46, gap = 8;
+    const W = 560, H = 296;
     const cells = gr ? gr.unitCells : [];
     const crit = S.params?.cubu?.buCrit || {};
     const lo = crit.useIndiv ? (toNum(crit.indivMin) || 85) : (toNum(crit.meanMin) || 90);
     const hi = crit.useIndiv ? (toNum(crit.indivMax) || 115) : (toNum(crit.meanMax) || 110);
-    const colorOf = v => !isFinite(v) ? { fill: '#f8fafc', stroke: '#cbd5e1', txt: '#64748b' }
-      : (v >= lo && v <= hi ? { fill: '#dcfce7', stroke: '#22c55e', txt: '#14532d' } : { fill: '#fee2e2', stroke: '#ef4444', txt: '#7f1d1d' });
+    const colorOf = v => !isFinite(v) ? { fill: '#f8fafc', stroke: '#94a3b8', txt: '#64748b' }
+      : (v >= lo && v <= hi ? { fill: '#dcfce7', stroke: '#16a34a', txt: '#14532d' } : { fill: '#fee2e2', stroke: '#dc2626', txt: '#7f1d1d' });
 
-    const gridSlots = [
-      { label: 'Atas Kiri', x: 14, y: 10 }, { label: 'Atas Tengah', x: 14 + cw + gap, y: 10 }, { label: 'Atas Kanan', x: 14 + 2 * (cw + gap), y: 10 },
-      { label: 'Tengah Kiri', x: 14, y: 64 }, { label: 'Tengah Tengah', x: 14 + cw + gap, y: 64 }, { label: 'Tengah Kanan', x: 14 + 2 * (cw + gap), y: 64 },
-      { label: 'Bawah Kiri', x: 14, y: 118 }, { label: 'Bawah Tengah', x: 14 + cw + gap, y: 118 }, { label: 'Bawah Kanan', x: 14 + 2 * (cw + gap), y: 118 },
-      { label: 'Dead-spot', x: 14, y: 172, w: 3 * cw + 2 * gap, h: 32 }
-    ];
-    let rects = '';
-    gridSlots.forEach(sl => {
-      const rw = sl.w || cw, rh = sl.h || ch;
-      if (sl.label === 'Tengah Tengah') {
-        const c1 = cells.find(c => /tengah\s*tengah\s*1/i.test(c.posKey));
-        const c2 = cells.find(c => /tengah\s*tengah\s*2/i.test(c.posKey));
-        const v1 = c1?.pctKadar, v2 = c2?.pctKadar;
-        const st1 = colorOf(v1), st2 = colorOf(v2);
-        const hw = (rw - 4) / 2;
-        rects += `<rect x="${sl.x}" y="${sl.y}" width="${hw}" height="${rh}" rx="6" fill="${st1.fill}" stroke="${st1.stroke}" stroke-width="1.2"/>`;
-        rects += `<text x="${sl.x + hw / 2}" y="${sl.y + 17}" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">TT1</text>`;
-        rects += `<text x="${sl.x + hw / 2}" y="${sl.y + 34}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${st1.txt}">${isFinite(v1) ? fmt(v1, 1) + '%' : '–'}</text>`;
-        const x2 = sl.x + hw + 4;
-        rects += `<rect x="${x2}" y="${sl.y}" width="${hw}" height="${rh}" rx="6" fill="${st2.fill}" stroke="${st2.stroke}" stroke-width="1.2"/>`;
-        rects += `<text x="${x2 + hw / 2}" y="${sl.y + 17}" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">TT2</text>`;
-        rects += `<text x="${x2 + hw / 2}" y="${sl.y + 34}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${st2.txt}">${isFinite(v2) ? fmt(v2, 1) + '%' : '–'}</text>`;
-      } else {
-        const hit = cells.find(c => String(c.posKey || '').toLowerCase() === sl.label.toLowerCase());
-        const v = hit?.pctKadar;
-        const st = colorOf(v);
-        rects += `<rect x="${sl.x}" y="${sl.y}" width="${rw}" height="${rh}" rx="6" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.2"/>`;
-        rects += `<text x="${sl.x + rw / 2}" y="${sl.y + (sl.h ? 13 : 17)}" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">${sl.label}</text>`;
-        rects += `<text x="${sl.x + rw / 2}" y="${sl.y + (sl.h ? 26 : 35)}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${st.txt}">${isFinite(v) ? fmt(v, 1) + '%' : '–'}</text>`;
-      }
+    const defs = `<defs>
+      <linearGradient id="bbMetal" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#94a3b8"/>
+        <stop offset="16%" stop-color="#e2e8f0"/>
+        <stop offset="36%" stop-color="#f8fafc"/>
+        <stop offset="52%" stop-color="#ffffff"/>
+        <stop offset="76%" stop-color="#cbd5e1"/>
+        <stop offset="100%" stop-color="#64748b"/>
+      </linearGradient>
+      <linearGradient id="bbCone" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#8593a7"/>
+        <stop offset="22%" stop-color="#d4dce6"/>
+        <stop offset="48%" stop-color="#eef2f6"/>
+        <stop offset="78%" stop-color="#b6c2d1"/>
+        <stop offset="100%" stop-color="#5d6b7f"/>
+      </linearGradient>
+      <linearGradient id="bbFrame" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#64748b"/>
+        <stop offset="50%" stop-color="#cbd5e1"/>
+        <stop offset="100%" stop-color="#475569"/>
+      </linearGradient>
+      <filter id="bbNodeShadow" x="-12%" y="-18%" width="124%" height="145%">
+        <feDropShadow dx="0" dy="1.4" stdDeviation="1.6" flood-color="#0f172a" flood-opacity="0.18"/>
+      </filter>
+    </defs>`;
+
+    const chassis = `
+      <ellipse cx="308" cy="284" rx="196" ry="6" fill="#0f172a" fill-opacity="0.11"/>
+      <rect x="114" y="268" width="388" height="6" rx="2" fill="#94a3b8" fill-opacity="0.55"/>
+      <rect x="102" y="136" width="12" height="142" rx="2" fill="url(#bbFrame)" stroke="#475569" stroke-width="0.9"/>
+      <rect x="94" y="276" width="28" height="7" rx="2" fill="#64748b" stroke="#334155" stroke-width="0.8"/>
+      <rect x="114" y="136" width="20" height="9" rx="1.5" fill="url(#bbFrame)" stroke="#475569" stroke-width="0.8"/>
+      <rect x="502" y="136" width="12" height="142" rx="2" fill="url(#bbFrame)" stroke="#475569" stroke-width="0.9"/>
+      <rect x="494" y="276" width="28" height="7" rx="2" fill="#64748b" stroke="#334155" stroke-width="0.8"/>
+      <rect x="482" y="136" width="20" height="9" rx="1.5" fill="url(#bbFrame)" stroke="#475569" stroke-width="0.8"/>
+      <rect x="270" y="16" width="76" height="10" fill="url(#bbMetal)" stroke="#475569" stroke-width="1.1"/>
+      <rect x="263" y="11" width="90" height="6" rx="3" fill="url(#bbFrame)" stroke="#334155" stroke-width="1"/>
+      <polygon points="270,26 346,26 484,56 132,56" fill="url(#bbMetal)" stroke="#475569" stroke-width="1.3" stroke-linejoin="round"/>
+      <rect x="132" y="56" width="352" height="88" fill="url(#bbMetal)" stroke="#475569" stroke-width="1.3"/>
+      <polygon points="132,144 484,144 342,262 274,262" fill="url(#bbCone)" stroke="#475569" stroke-width="1.3" stroke-linejoin="round"/>
+      <line x1="132" y1="144" x2="484" y2="144" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.75"/>
+      <line x1="134" y1="56.8" x2="482" y2="56.8" stroke="#ffffff" stroke-width="1.2" stroke-opacity="0.6"/>
+      <rect x="274" y="262" width="68" height="7" fill="url(#bbMetal)" stroke="#475569" stroke-width="1.1"/>
+      <rect x="266" y="269" width="84" height="6" rx="3" fill="url(#bbFrame)" stroke="#334155" stroke-width="1"/>
+    `;
+
+    const guides = `
+      <g stroke="#334155" stroke-opacity="0.35" stroke-width="1" stroke-dasharray="3.5 3">
+        <line x1="98" y1="82" x2="496" y2="82"/>
+        <line x1="98" y1="148" x2="496" y2="148"/>
+        <line x1="98" y1="208" x2="496" y2="208"/>
+        <polyline points="188,82 163,148 200,208" fill="none"/>
+        <line x1="308" y1="26" x2="308" y2="262"/>
+        <polyline points="428,82 453,148 416,208" fill="none"/>
+      </g>
+      <g font-size="9" font-weight="700" fill="#64748b" text-anchor="end">
+        <text x="92" y="85">Lapisan Atas</text>
+        <text x="92" y="151">Lapisan Tengah</text>
+        <text x="92" y="211">Lapisan Bawah</text>
+      </g>
+    `;
+
+    let nodes = '';
+    BIN_BLENDER_NODES.forEach(nd => {
+      const hit = cells.find(c => String(c.posKey || '').trim().toLowerCase() === nd.key.toLowerCase());
+      const v = hit?.pctKadar;
+      const st = colorOf(v);
+      const x = nd.cx - nd.w / 2;
+      const y = nd.cy - nd.h / 2;
+      const valTxt = isFinite(v) ? `${fmt(v, 1)}%` : '–';
+      nodes += `<g filter="url(#bbNodeShadow)">
+        <title>${escHtml(nd.key)}: ${valTxt}</title>
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${nd.w}" height="${nd.h}" rx="9" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.5"/>
+        <text x="${nd.cx}" y="${(y + 14.5).toFixed(1)}" text-anchor="middle" font-size="8.4" font-weight="700" fill="#334155">${escHtml(nd.key)}</text>
+        <text x="${nd.cx}" y="${(y + 30.5).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${st.txt}">${valTxt}</text>
+      </g>`;
     });
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Heatmap 3x3 Posisi Mixer BU">${rects}</svg>`;
+
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Heatmap Posisi Mixer Bin Blender BU">${defs}${chassis}${guides}${nodes}</svg>`;
   }
 
   // CU / WV USP <905> Distribution Plot (Mean, 100%, L2 Zone & Outliers)
@@ -3443,7 +3497,7 @@ function buildAssaySvgChart(ar, groupIdx = 0) {
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grafik Distribusi Unit CU">${svg}</svg>`;
 }
 
-function drawAssayCanvasChart(ar, W = 620, H = 200, groupIdx = 0) {
+function drawAssayCanvasChart(ar, W = 620, H = 260, groupIdx = 0) {
   if (typeof document === 'undefined') return '';
   const cvs = document.createElement('canvas');
   cvs.width = W * 2; cvs.height = H * 2;
@@ -3455,38 +3509,94 @@ function drawAssayCanvasChart(ar, W = 620, H = 200, groupIdx = 0) {
   const cells = gr ? gr.unitCells : [];
 
   if (ar.cubuMode === 'BU') {
-    const cw = 180, ch = 36, gap = 8, startX = (W - (3 * cw + 2 * gap)) / 2;
+    const VW = 560, VH = 296;
+    const scale = Math.min(W / VW, H / VH);
+    const offX = (W - VW * scale) / 2;
+    const offY = (H - VH * scale) / 2;
     const crit = S.params?.cubu?.buCrit || {};
     const lo = crit.useIndiv ? (toNum(crit.indivMin) || 85) : (toNum(crit.meanMin) || 90);
     const hi = crit.useIndiv ? (toNum(crit.indivMax) || 115) : (toNum(crit.meanMax) || 110);
-    const slots = [
-      { l: 'Atas Kiri', x: startX, y: 12 }, { l: 'Atas Tengah', x: startX + cw + gap, y: 12 }, { l: 'Atas Kanan', x: startX + 2 * (cw + gap), y: 12 },
-      { l: 'Tengah Kiri', x: startX, y: 54 }, { l: 'Tengah Tengah', x: startX + cw + gap, y: 54 }, { l: 'Tengah Kanan', x: startX + 2 * (cw + gap), y: 54 },
-      { l: 'Bawah Kiri', x: startX, y: 96 }, { l: 'Bawah Tengah', x: startX + cw + gap, y: 96 }, { l: 'Bawah Kanan', x: startX + 2 * (cw + gap), y: 96 },
-      { l: 'Dead-spot', x: startX, y: 138, w: 3 * cw + 2 * gap, h: 32 }
-    ];
-    const boxDraw = (x, y, w, hBox, title, val) => {
-      const ok = isFinite(val) && val >= lo && val <= hi;
-      ctx.fillStyle = !isFinite(val) ? '#f8fafc' : (ok ? '#dcfce7' : '#fee2e2');
-      ctx.strokeStyle = !isFinite(val) ? '#cbd5e1' : (ok ? '#22c55e' : '#ef4444');
-      ctx.lineWidth = 1;
-      ctx.fillRect(x, y, w, hBox); ctx.strokeRect(x, y, w, hBox);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#475569'; ctx.font = 'bold 8.5px sans-serif'; ctx.fillText(title, x + w / 2, y + 12);
-      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 10.5px sans-serif'; ctx.fillText(isFinite(val) ? fmt(val, 1) + '%' : '–', x + w / 2, y + hBox - 7);
+
+    const rr = (x, y, w, hBox, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.arc(x + w - r, y + r, r, -Math.PI / 2, 0);
+      ctx.lineTo(x + w, y + hBox - r);
+      ctx.arc(x + w - r, y + hBox - r, r, 0, Math.PI / 2);
+      ctx.lineTo(x + r, y + hBox);
+      ctx.arc(x + r, y + hBox - r, r, Math.PI / 2, Math.PI);
+      ctx.lineTo(x, y + r);
+      ctx.arc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+      ctx.closePath();
     };
-    slots.forEach(sl => {
-      if (sl.l === 'Tengah Tengah') {
-        const c1 = cells.find(c => /tengah\s*tengah\s*1/i.test(c.posKey));
-        const c2 = cells.find(c => /tengah\s*tengah\s*2/i.test(c.posKey));
-        const hw = (cw - 4) / 2;
-        boxDraw(sl.x, sl.y, hw, ch, 'TT1', c1?.pctKadar);
-        boxDraw(sl.x + hw + 4, sl.y, hw, ch, 'TT2', c2?.pctKadar);
-      } else {
-        const hit = cells.find(c => String(c.posKey || '').toLowerCase() === sl.l.toLowerCase());
-        boxDraw(sl.x, sl.y, sl.w || cw, sl.h || ch, sl.l, hit?.pctKadar);
-      }
+
+    ctx.save();
+    ctx.translate(offX, offY);
+    ctx.scale(scale, scale);
+
+    // Rear crossbar & legs
+    ctx.fillStyle = 'rgba(148,163,184,0.55)'; ctx.fillRect(114, 268, 388, 6);
+    ctx.fillStyle = '#94a3b8'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1;
+    ctx.fillRect(102, 136, 12, 142); ctx.strokeRect(102, 136, 12, 142);
+    ctx.fillRect(94, 276, 28, 7); ctx.strokeRect(94, 276, 28, 7);
+    ctx.fillRect(114, 136, 20, 9); ctx.strokeRect(114, 136, 20, 9);
+    ctx.fillRect(502, 136, 12, 142); ctx.strokeRect(502, 136, 12, 142);
+    ctx.fillRect(494, 276, 28, 7); ctx.strokeRect(494, 276, 28, 7);
+    ctx.fillRect(482, 136, 20, 9); ctx.strokeRect(482, 136, 20, 9);
+
+    // Bin Blender body (top flange, dome, cylinder, cone, discharge flange)
+    const metalGrad = (ctx.createLinearGradient && ctx.createLinearGradient(132, 0, 484, 0)) || null;
+    if (metalGrad && metalGrad.addColorStop) {
+      metalGrad.addColorStop(0, '#94a3b8');
+      metalGrad.addColorStop(0.2, '#e2e8f0');
+      metalGrad.addColorStop(0.5, '#ffffff');
+      metalGrad.addColorStop(0.8, '#cbd5e1');
+      metalGrad.addColorStop(1, '#64748b');
+    }
+    ctx.fillStyle = metalGrad || '#e2e8f0';
+    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.3;
+    ctx.fillRect(270, 16, 76, 10); ctx.strokeRect(270, 16, 76, 10);
+    ctx.fillStyle = '#64748b'; ctx.fillRect(263, 11, 90, 6); ctx.strokeRect(263, 11, 90, 6);
+    ctx.fillStyle = metalGrad || '#e2e8f0';
+    ctx.beginPath(); ctx.moveTo(270, 26); ctx.lineTo(346, 26); ctx.lineTo(484, 56); ctx.lineTo(132, 56); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillRect(132, 56, 352, 88); ctx.strokeRect(132, 56, 352, 88);
+    ctx.beginPath(); ctx.moveTo(132, 144); ctx.lineTo(484, 144); ctx.lineTo(342, 262); ctx.lineTo(274, 262); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillRect(274, 262, 68, 7); ctx.strokeRect(274, 262, 68, 7);
+    ctx.fillStyle = '#64748b'; ctx.fillRect(266, 269, 84, 6); ctx.strokeRect(266, 269, 84, 6);
+
+    // Dashed guide lines & layer labels
+    ctx.strokeStyle = 'rgba(51,65,85,0.35)'; ctx.lineWidth = 1;
+    if (ctx.setLineDash) ctx.setLineDash([3.5, 3]);
+    [82, 148, 208].forEach(gy => { ctx.beginPath(); ctx.moveTo(98, gy); ctx.lineTo(496, gy); ctx.stroke(); });
+    ctx.beginPath(); ctx.moveTo(188, 82); ctx.lineTo(163, 148); ctx.lineTo(200, 208); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(308, 26); ctx.lineTo(308, 262); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(428, 82); ctx.lineTo(453, 148); ctx.lineTo(416, 208); ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([]);
+
+    ctx.textAlign = 'right'; ctx.fillStyle = '#475569'; ctx.font = 'bold 9px sans-serif';
+    ctx.fillText('Lapisan Atas', 92, 85);
+    ctx.fillText('Lapisan Tengah', 92, 151);
+    ctx.fillText('Lapisan Bawah', 92, 211);
+
+    // 10 rounded position nodes with exact original names
+    BIN_BLENDER_NODES.forEach(nd => {
+      const hit = cells.find(c => String(c.posKey || '').trim().toLowerCase() === nd.key.toLowerCase());
+      const v = hit?.pctKadar;
+      const ok = isFinite(v) && v >= lo && v <= hi;
+      ctx.fillStyle = !isFinite(v) ? '#f8fafc' : (ok ? '#dcfce7' : '#fee2e2');
+      ctx.strokeStyle = !isFinite(v) ? '#94a3b8' : (ok ? '#16a34a' : '#dc2626');
+      ctx.lineWidth = 1.4;
+      const x = nd.cx - nd.w / 2, y = nd.cy - nd.h / 2;
+      rr(x, y, nd.w, nd.h, 9); ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#334155'; ctx.font = 'bold 8.4px sans-serif'; ctx.fillText(nd.key, nd.cx, y + 14.5);
+      ctx.fillStyle = !isFinite(v) ? '#64748b' : (ok ? '#14532d' : '#7f1d1d');
+      ctx.font = 'bold 11.5px sans-serif';
+      ctx.fillText(isFinite(v) ? fmt(v, 1) + '%' : '–', nd.cx, y + 30.5);
     });
+
+    ctx.restore();
     return cvs.toDataURL('image/png');
   }
 
@@ -3646,7 +3756,7 @@ function renderResults() {
     ),
     h('div', { class: 'p4-chart-panel' },
       h('div', { class: 'mhead', style: 'margin-bottom:6px;gap:6px;flex-wrap:wrap' },
-        h('b', { style: 'font-size:12.5px' }, isBu ? `Heatmap 3×3 Posisi Mixer (${chartGr?.group?.name || 'BU'})` : `Distribusi Unit % Kadar (${chartGr?.group?.name || 'CU'})`),
+        h('b', { style: 'font-size:12.5px' }, isBu ? `Heatmap Posisi Mixer — Bin Blender (${chartGr?.group?.name || 'BU'})` : `Distribusi Unit % Kadar (${chartGr?.group?.name || 'CU'})`),
         (ar.groupResults || []).length > 1 ? h('div', { class: 'sst-tabs' },
           ar.groupResults.map((gr, gi) => h('button', { type: 'button', class: 'sst-tab' + (chartGroupIdx === gi ? ' on' : ''), onclick: () => { S._p4ChartGroupIdx = gi; renderResults(); } }, gr.group.name))
         ) : h('span', { class: 'small muted' }, isBu ? 'Hijau = Dalam Batas · Merah = Di Luar Batas' : '— X̄ Biru · Zona Hijau = Batas L2')
@@ -3975,7 +4085,7 @@ function printReportWindow() {
   const w = window.open('', '_blank', 'width=980,height=760');
   if (!w) return;
   const printDate = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
-  const chartUrl = drawAssayCanvasChart(analyteList[0], 620, 190);
+  const chartUrl = drawAssayCanvasChart(analyteList[0], 620, isBu ? 260 : 190);
   const secHtml = analyteList.map((ar, ai) => {
     const titlePrefix = analyteList.length > 1 ? `<div class="sec-title">ANALIT ${ai + 1}: ${escHtml(ar.analyteName)}</div>` : '';
     const grpHtml = (ar.groupResults || []).map(gr => {
@@ -4050,8 +4160,8 @@ function exportPDF() {
   });
 
   let curY = doc.lastAutoTable.finalY + 5;
-  const chartImg = drawAssayCanvasChart(res, 620, 185);
-  if (chartImg && typeof doc.addImage === 'function') { doc.addImage(chartImg, 'PNG', 14, curY, 182, 52); curY += 56; }
+  const chartImg = drawAssayCanvasChart(res, 620, isBu ? 260 : 185);
+  if (chartImg && typeof doc.addImage === 'function') { doc.addImage(chartImg, 'PNG', 14, curY, 182, isBu ? 76 : 52); curY += isBu ? 80 : 56; }
   (res.groupResults || []).forEach(gr => {
     const st = isBu ? gr.buRes : gr.avRes;
     doc.autoTable({

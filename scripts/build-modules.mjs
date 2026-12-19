@@ -360,7 +360,7 @@ const MODULES = {
     cssFile: 'src/cubu-overlay.css',
     jsFile: 'src/cubu-module.js',
     title: 'BU dan CU Studio — Blend & Content Uniformity | Analytical Development - Pharos Indonesia',
-    description: 'Aplikasi perhitungan Blend Uniformity (Mixing Awal/Akhir + Heatmap 3x3) dan Content Uniformity / Weight Variation (USP <905> AV) untuk Analytical Development.',
+    description: 'Aplikasi perhitungan Blend Uniformity (Mixing Awal/Akhir + Heatmap Bin Blender) dan Content Uniformity / Weight Variation (USP <905> AV) untuk Analytical Development.',
     themeColor: '#1d4ed8',
     appName: 'BU dan CU Studio',
     appSub: 'Blend &amp; Content Uniformity USP &lt;905&gt; · Analytical Development · Pharos Indonesia',
@@ -370,10 +370,10 @@ const MODULES = {
     p1Desc: 'Pilih mode Blend Uniformity (BU) atau Content Uniformity (CU / Weight Variation), lalu unggah sekuens hasil instrumen (atau buat kerangka kosong / isi bobot WV langsung).',
     dropHint: 'Dapat berupa 1 file sekuens gabungan atau beberapa file per tahap (Mixing Awal, Mixing Akhir, Core, Coat) — atau gunakan Mode Weight Variation (WV)',
     pastePlaceholder: 'Label sumber (mis. Sekuens BU / CU)',
-    p2Desc: 'Periksa hasil pembacaan injeksi Standar (SST), Bracketing, serta pemetaan Posisi Mixer BU (10 titik + Dead-spot) atau Unit CU (10/30 unit).',
+    p2Desc: 'Periksa hasil pembacaan injeksi Standar (SST), Bracketing, serta pemetaan Posisi Mixer BU (10 posisi Bin Blender) atau Unit CU (10/30 unit).',
     p3Desc: 'Isi kolom bertanda merah (*) untuk menghitung <code>%Kadar</code> BU atau Nilai <code>AV</code> USP &lt;905&gt; (CU / WV).',
     p4Title: 'Review Hasil &amp; Evaluasi Uniformity (BU dan CU)',
-    p4Desc: 'Ringkasan kesesuaian sistem (SST), Heatmap posisi mixer 3×3 (BU) atau rincian Acceptance Value USP &lt;905&gt; (CU / WV), tabel detail, dan evaluasi kriteria penerimaan.',
+    p4Desc: 'Ringkasan kesesuaian sistem (SST), Heatmap posisi mixer Bin Blender (BU) atau rincian Acceptance Value USP &lt;905&gt; (CU / WV), tabel detail, dan evaluasi kriteria penerimaan.',
     p5Title: 'Ekspor ke Google Sheets (Master Template — BU dan CU / AV)',
     p5Desc: 'Buat spreadsheet baru khusus tab <b>Mixing Awal/Akhir</b> (BU) atau <b>Content Uniformity + AV</b> (CU), atau perbarui file Laporan Pemeriksaan Produk di Google Drive.',
     p5NewTitle: 'Buat Spreadsheet Baru (Tab BU / CU &amp; AV)',
@@ -395,7 +395,7 @@ const MODULES = {
               <tr><td><b>Blanko / Pelarut</b></td><td><code>Blank</code>, <code>Blangko</code>, <code>Pelarut</code>, <code>Diluent</code>, <code>Placebo</code></td><td>Otomatis diabaikan dari perhitungan</td></tr>
               <tr><td><b>UKS &amp; Standar (SST)</b></td><td><code>UKS 1</code>, <code>SST</code> · <code>Standar 1..5</code>, <code>Std BU 1..5</code>, <code>Std CU 1..5</code></td><td>Kartu terpisah <code>*UKS (SST)</code> &amp; <code>*STANDAR</code> (Mean, SD, %RSD, TF, Plates)</td></tr>
               <tr><td><b>Bracketing Standard</b></td><td><code>BS Mid 1..2</code>, <code>BS End 1..2</code>, <code>Check Std 1..2</code></td><td>Evaluasi <code>% Recovery</code> terhadap rata-rata standar</td></tr>
-              <tr><td><b>Blend Uniformity (BU)</b></td><td><code>AK Awal</code>, <code>AT Awal</code>, <code>AKn Awal</code>, <code>TK Awal</code>, <code>TT1 Awal</code>, <code>TT2 Awal</code>, <code>TKn Awal</code>, <code>BK Awal</code>, <code>BT Awal</code>, <code>BKn Awal</code>, <code>Dead-spot Awal</code> (atau <code>Akhir</code>)</td><td>Peta posisi mixer 3×3 + Dead-spot untuk kelompok <code>Mixing Awal</code> dan <code>Mixing Akhir</code></td></tr>
+              <tr><td><b>Blend Uniformity (BU)</b></td><td><code>AK Awal</code>, <code>AT Awal</code>, <code>AKn Awal</code>, <code>TK Awal</code>, <code>TT1 Awal</code>, <code>TT2 Awal</code>, <code>TKn Awal</code>, <code>BK Awal</code>, <code>BT Awal</code>, <code>BKn Awal</code> (atau <code>Akhir</code>)</td><td>Peta 10 posisi Bin Blender untuk kelompok <code>Mixing Awal</code> dan <code>Mixing Akhir</code></td></tr>
               <tr><td><b>Content Uniformity (CU)</b></td><td><code>Core U1..U10</code>, <code>Coat U1..U30</code>, <code>Unit 1..10</code>, <code>CU 1..10</code></td><td>Dikelompokkan ke <code>*SAMPEL CORE</code> / <code>*SAMPEL COAT</code> untuk evaluasi AV USP &lt;905&gt; (L1/L2)</td></tr>
             </tbody>
           </table>
