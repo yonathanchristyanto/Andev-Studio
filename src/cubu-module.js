@@ -360,6 +360,7 @@ function buildAssayModel() {
     rows.forEach((r, idx) => {
       const rowKey = `${f.name}::${idx}`;
       const ed = (S.rowEdits && S.rowEdits[rowKey]) || {};
+      if (ed._deleted) return;
       rawRows.push({
         ...r,
         rowKey,
@@ -536,12 +537,14 @@ function buildAssayModel() {
         if (!g.pointsMap.has(ptKey)) {
           g.pointsMap.set(ptKey, { id: `${g.id}::${ptKey}`, name: ptKey, reps: [] });
         }
+        const edPos = (S.rowEdits && S.rowEdits[r.rowKey]) || {};
+        const ovPos = edPos.posKey ? (detectBuPosition(edPos.posKey) || null) : null;
         g.pointsMap.get(ptKey).reps.push({
           ...r,
-          repNo: cls.repNo || 1,
-          repLabel: cls.repLabel || `Unit ${cls.repNo || 1}`,
-          posKey: cls.posKey || cls.repLabel || `Pos ${cls.repNo || 1}`,
-          posMeta: cls.posMeta || null
+          repNo: edPos.repNo || ovPos?.rank || cls.repNo || 1,
+          repLabel: edPos.posKey || cls.repLabel || `Unit ${cls.repNo || 1}`,
+          posKey: edPos.posKey || cls.posKey || cls.repLabel || `Pos ${cls.repNo || 1}`,
+          posMeta: ovPos || cls.posMeta || null
         });
         return;
       }
@@ -1598,6 +1601,10 @@ function renderCheck() {
       h('div', { class: 'mhead' },
         h('h2', { style: 'margin:0' }, 'Ringkasan Kesiapan Data'),
         h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+          (() => {
+            const delCnt = Object.values(S.rowEdits || {}).filter(e => e && e._deleted).length;
+            return delCnt > 0 ? h('button', { type: 'button', class: 'btn small', onclick: () => restoreDeletedRows() }, `↺ Pulihkan (${delCnt})`) : null;
+          })(),
           isVierordt ? h('button', { type: 'button', class: 'btn small', onclick: () => addManualVierordtRow() }, '+ Tambah Baris 2λ') : null,
           !isVierordt ? h('button', { type: 'button', class: 'btn small', onclick: () => addCubuManualUks(null) }, '+ Tambah UKS (SST)') : null,
           h('span', { class: 'badge ' + (checks.some(c => c.lvl === 'err') ? 'err' : (checks.some(c => c.lvl === 'warn') ? 'warn' : 'ok')) },
@@ -1942,7 +1949,8 @@ function renderCheck() {
               style: 'width:155px;padding:4px 7px;font-size:12px;font-weight:600',
               onchange: e => {
                 const chosenPos = BU_POSITIONS.find(bp => bp.key === e.target.value) || BU_POSITIONS[0];
-                S.sessionAiNameMap[`${r.file}::${r.name}`] = { type: 'sample', groupName: g.origName, pointName: 'Utama', posKey: chosenPos.key, repNo: chosenPos.rank };
+                if (!S.rowEdits) S.rowEdits = {};
+                S.rowEdits[r.rowKey] = { ...(S.rowEdits[r.rowKey] || {}), posKey: chosenPos.key, repNo: chosenPos.rank };
                 rebuild();
               }
             }, BU_POSITIONS.map(bp => h('option', { value: bp.key, selected: (r.posKey || '') === bp.key }, bp.key)))

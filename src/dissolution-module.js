@@ -355,6 +355,7 @@ function buildAssayModel() {
     rows.forEach((r, idx) => {
       const rowKey = `${f.name}::${idx}`;
       const ed = (S.rowEdits && S.rowEdits[rowKey]) || {};
+      if (ed._deleted) return;
       const merged = {
         ...r,
         rowKey,
@@ -1497,6 +1498,7 @@ function renderCheck() {
   // Summary Banner
   const totalVessels = (viewGroups || []).reduce((a, g) => a + g.points.reduce((b, pt) => b + pt.reps.length, 0), 0);
   const tpCount = (viewGroups || []).reduce((a, g) => a + g.points.length, 0);
+  const deletedCount = Object.values(S.rowEdits || {}).filter(e => e && e._deleted).length;
   box.append(
     h('div', { class: 'diss-mode-banner' },
       h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
@@ -1506,6 +1508,7 @@ function renderCheck() {
         model.detectedCompounds?.length >= 2 ? h('span', { class: 'badge warn' }, `${model.detectedCompounds.length} Senyawa (${model.effectivePeakMode.toUpperCase()})`) : null
       ),
       h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+        deletedCount > 0 ? h('button', { type: 'button', class: 'btn small', onclick: () => restoreDeletedRows() }, `↺ Pulihkan (${deletedCount})`) : null,
         h('button', { type: 'button', class: 'btn small', onclick: () => addManualUksInjection() }, '+ UKS'),
         h('button', { type: 'button', class: 'btn small', onclick: () => openEmptyStructureModal() }, '+ Kerangka Vessel'),
         isVierordt ? h('button', { type: 'button', class: 'btn small', onclick: () => addManualVierordtRow() }, '+ Baris 2λ') : null,

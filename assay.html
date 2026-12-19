@@ -2592,6 +2592,7 @@ function buildAssayModel(){
     rows.forEach((r, idx) => {
       const editKey = `${f.name}::${idx}`;
       const ov = S.rowEdits[editKey] || {};
+      if (ov._deleted) return;
       const a1 = ov.area !== undefined ? ov.area : r.area;
       const a2 = ov.area2 !== undefined ? ov.area2 : (r.area2 ?? NaN);
       allRaw.push({
@@ -5251,20 +5252,24 @@ function removeRowByKey(rowKey){
       }
     }
   }
-  // Otherwise ignore via rowKey -> mark as ignored in sessionAiNameMap
-  const parts = rowKey.split('::');
-  if (parts.length === 2){
-    const f = S.files.find(x => x && x.name === parts[0]);
-    const idx = parseInt(parts[1], 10);
-    if (f){
-      const rows = fileRows(f);
-      const r = rows[idx];
-      if (r){
-        S.sessionAiNameMap[`${f.name}::${r.name}`] = { type: 'ignore' };
-        rebuild();
-      }
+  // Mark ONLY this exact rowKey as deleted so duplicate rows with identical names remain intact
+  if (!S.rowEdits) S.rowEdits = {};
+  S.rowEdits[rowKey] = { ...(S.rowEdits[rowKey] || {}), _deleted: true };
+  rebuild();
+}
+
+function restoreDeletedRows(){
+  if (!S.rowEdits) return;
+  let changed = false;
+  for (const k of Object.keys(S.rowEdits)){
+    const e = S.rowEdits[k];
+    if (e && e._deleted){
+      delete e._deleted;
+      if (!Object.keys(e).length) delete S.rowEdits[k];
+      changed = true;
     }
   }
+  if (changed) rebuild();
 }
 
 function renderCheck(){
@@ -5394,11 +5399,13 @@ function renderCheck(){
     checks.push({ lvl: 'warn', msg: `${model.unassigned.length} baris injeksi belum terpetakan (periksa kotak paling bawah atau klik Kamus & AI).` });
   }
 
+  const deletedCount = Object.values(S.rowEdits || {}).filter(e => e && e._deleted).length;
   box.append(
     h('div', { class: 'card' },
       h('div', { class: 'mhead' },
         h('h2', null, 'Ringkasan Kesiapan Data'),
         h('div', { class: 'row' },
+          deletedCount > 0 ? h('button', { type: 'button', class: 'btn small', onclick: () => restoreDeletedRows() }, `↺ Pulihkan (${deletedCount})`) : null,
           isVierordt ? h('button', { type: 'button', class: 'btn small', onclick: () => addManualVierordtRow() }, '+ Tambah Baris 2λ') : null,
           !isVierordt ? h('button', { type: 'button', class: 'btn small', onclick: () => addManualUksInjection(null) }, '+ Tambah UKS (SST)') : null,
           h('span', { class: 'badge ' + (checks.some(c => c.lvl === 'err') ? 'err' : (checks.some(c => c.lvl === 'warn') ? 'warn' : 'ok')) },
