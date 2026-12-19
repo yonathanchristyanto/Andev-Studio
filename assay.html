@@ -11809,6 +11809,97 @@ function isCommaDecimalLocale(locale){
   return COMMA_DECIMAL_LOCALE_RE.test(loc);
 }
 
+async function copySheetFromTemplate(spreadsheetId, srcSheetId){
+  if (!S.backendUrl && !S.gasUrl && typeof ensureToken === 'function'){
+    const token = await ensureToken();
+    const resp = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(CONFIG.masterTemplate)}/sheets/${encodeURIComponent(String(srcSheetId))}:copyTo`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destinationSpreadsheetId: spreadsheetId })
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(json?.error?.message || `HTTP ${resp.status}`);
+    return json;
+  }
+  return await call(SHEETS, 'copy_sheet_to', {
+    sourceSpreadsheetId: CONFIG.masterTemplate,
+    sourceSheetId: srcSheetId,
+    destinationSpreadsheetId: spreadsheetId
+  });
+}
+
+async function ensureTabFromMasterTemplate(spreadsheetId, targetSheets, masterSheetCache, matchPredicate, desiredTitle, { allowAutoCopy = true, templatePredicate = null } = {}){
+  const existing = targetSheets.find(s => matchPredicate(String((s.properties || s).title || '').trim().toLowerCase()));
+  if (existing) return { sheet: existing, created: false, fromScratch: false };
+  if (!allowAutoCopy) return null;
+
+  const tplPred = templatePredicate || matchPredicate;
+  const usedTitles = new Set(targetSheets.map(s => String((s.properties || s).title || '').trim().toLowerCase()));
+  let finalTitle = String(desiredTitle || 'Kadar').trim();
+  const keepTrailingSpace = /\s$/.test(String(desiredTitle || ''));
+  if (usedTitles.has(finalTitle.toLowerCase())){
+    finalTitle = sanitizeSheetTabName(finalTitle, usedTitles);
+  } else if (keepTrailingSpace){
+    finalTitle = String(desiredTitle);
+  }
+
+  let srcSheet = null;
+  if (CONFIG.masterTemplate){
+    if (!masterSheetCache.sheets){
+      assertTemplate(CONFIG.masterTemplate);
+      const msp = await call(SHEETS, 'get_spreadsheet', {
+        spreadsheetId: CONFIG.masterTemplate,
+        fields: ['sheets.properties(sheetId,title)']
+      });
+      masterSheetCache.sheets = msp?.sheets || [];
+    }
+    srcSheet = masterSheetCache.sheets.find(s => tplPred(String((s.properties || s).title || '').trim().toLowerCase())) || null;
+  }
+
+  if (srcSheet){
+    const srcProps = srcSheet.properties || srcSheet;
+    log(`Tab "${finalTitle.trim()}" belum ada di file tujuan — menyalin dari Master Template…`, 'i');
+    try {
+      const existingIds = new Set(targetSheets.map(s => (s.properties || s).sheetId));
+      const copied = await copySheetFromTemplate(spreadsheetId, srcProps.sheetId);
+      let newSheetId = copied?.sheetId ?? copied?.properties?.sheetId;
+      if (newSheetId == null){
+        const sp2 = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: ['sheets.properties(sheetId,title)'] });
+        const added = (sp2?.sheets || []).find(s => !existingIds.has((s.properties || s).sheetId));
+        newSheetId = added?.properties?.sheetId;
+      }
+      if (newSheetId == null) throw new Error(`Gagal mendapatkan sheetId baru saat menyalin tab "${finalTitle.trim()}".`);
+      await call(SHEETS, 'update_spreadsheet', {
+        spreadsheetId,
+        requests: [{ updateSheetProperties: { properties: { sheetId: newSheetId, title: finalTitle }, fields: 'title' } }]
+      });
+      const entry = { properties: { sheetId: newSheetId, title: finalTitle } };
+      targetSheets.push(entry);
+      return { sheet: entry, created: true, fromScratch: false };
+    } catch (err) {
+      const msg = String(err?.message || err || '');
+      const isAuthOrPermErr = /belum terhubung|unauthenticated|401|ditolak|permission|access|forbidden|403|kedaluwarsa|api_key|quota/i.test(msg);
+      const isUnsupportedCopy = /tidak dikenali|unknown|unsupported|not found|404|405/i.test(msg);
+      if (isAuthOrPermErr || !isUnsupportedCopy) throw err;
+      log(`copy_sheet_to tidak tersedia (${msg}) — membuat tab "${finalTitle.trim()}" baru…`, 'w');
+    }
+  }
+
+  const addRes = await call(SHEETS, 'update_spreadsheet', {
+    spreadsheetId,
+    requests: [{ addSheet: { properties: { title: finalTitle } } }]
+  });
+  let newSheetId = addRes?.replies?.[0]?.addSheet?.properties?.sheetId;
+  if (newSheetId == null){
+    const sp2 = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: ['sheets.properties(sheetId,title)'] });
+    const added = (sp2?.sheets || []).find(s => String((s.properties || s).title || '').trim().toLowerCase() === finalTitle.trim().toLowerCase());
+    newSheetId = added?.properties?.sheetId;
+  }
+  const entry = { properties: { sheetId: newSheetId, title: finalTitle } };
+  targetSheets.push(entry);
+  return { sheet: entry, created: true, fromScratch: true };
+}
+
 // Build formatting + cell values + live Excel formulas for Tab 'Kadar  ' (and multi-tab FDC/Vierordt/Multi-Batch) in Master Template
 async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts = {}){
   assertWritable(spreadsheetId);
@@ -11829,10 +11920,25 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     return useCommaDec ? raw.replace(/(\d)\.(\d)/g, '$1,$2') : raw;
   };
   const fValOrExpr = v => (typeof v === 'number') ? (isFinite(v) ? v : '') : (v !== '' && v != null ? fExpr(v) : '');
-  const sheets = (sp.sheets || []).map(s => s.properties);
-  let kadarSheet = sheets.find(s => /^kadar\s*$/i.test(s.title)) || sheets.find(s => /kadar|assay/i.test(s.title));
+  const sheetsRaw = [...(sp.sheets || [])];
+  const createdTabs = [];
+  const masterSheetCache = { sheets: null };
+  const ensuredKadar = await ensureTabFromMasterTemplate(
+    spreadsheetId,
+    sheetsRaw,
+    masterSheetCache,
+    t => t === 'kadar' || /kadar|assay/i.test(t),
+    'Kadar  ',
+    { allowAutoCopy: !opts.isNewCopy, templatePredicate: t => t === 'kadar' || /kadar|assay/i.test(t) }
+  );
+  const sheets = sheetsRaw.map(s => s.properties || s);
+  let kadarSheet = (ensuredKadar && (ensuredKadar.sheet.properties || ensuredKadar.sheet))
+    || sheets.find(s => /^kadar\s*$/i.test(s.title)) || sheets.find(s => /kadar|assay/i.test(s.title));
   if (!kadarSheet){
     throw new Error('Tab "Kadar" tidak ditemukan pada spreadsheet tujuan.');
+  }
+  if (ensuredKadar && ensuredKadar.created){
+    createdTabs.push(String(kadarSheet.title || 'Kadar').trim());
   }
   const kadarTab = kadarSheet.title; // Preserves trailing spaces in 'Kadar  '!
   const kadarSheetId = kadarSheet.sheetId;
@@ -11874,7 +11980,8 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     activeSstRules[2].source === 'std' && activeSstRules[2].param === 'plates'
   );
 
-  // Check if geometry matches exact Master Template native 2-group × 3-point × 2-rep + 5-std POWDER layout
+  // Preserve exact Master Template layout for standard 1-analyte powder runs (1–2 groups × 1–3 points × 2 reps, any std count >= 1)
+  // Uses insertDimension only when nStd > 5 (matching BU & CU export logic) — never wipes/unmerges the template!
   const isExactNativeGeometry = (
     !res.isFdc &&
     !res.isVierordt &&
@@ -11888,11 +11995,12 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     !uksSets.length &&
     (S.model.stdSets || []).length === 1 &&
     isNativeThreeRuleSst &&
-    nStd === 5 &&
+    nStd >= 1 &&
     !(st.bmAreas && st.bmAreas.length) &&
     !(st.beAreas && st.beAreas.length) &&
-    baseSelGroups.length === 2 &&
-    baseSelGroups.every(gr => !groupHasNoPoints(gr.group) && gr.pointResults.length === 3 && gr.pointResults.every(pr => pr.repResults.length === 2))
+    baseSelGroups.length >= 1 &&
+    baseSelGroups.length <= 2 &&
+    baseSelGroups.every(gr => !groupHasNoPoints(gr.group) && gr.pointResults.length >= 1 && gr.pointResults.length <= 3 && gr.pointResults.every(pr => pr.repResults.length === 2))
   );
 
   const writes = [];
@@ -11913,6 +12021,26 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
 
   if (isExactNativeGeometry){
     const w = (rangeA1, values) => wTab(kadarTab, rangeA1, values);
+    const stdSlots = Math.max(5, nStd);
+    const stdShift = Math.max(0, nStd - 5);
+    const stdEnd = 19 + stdSlots;
+    const stdAvgR = 25 + stdShift;
+    const g1HdrR = 27 + stdShift;
+    const g1StartR = 29 + stdShift;
+    const g2HdrR = 36 + stdShift;
+    const g2StartR = 38 + stdShift;
+    const critTitleR = 46 + stdShift;
+    const critStartR = 48 + stdShift;
+    const signNameR = 60 + stdShift;
+
+    // Insert extra standard rows preserving Master Template styling (matches BU & CU logic)
+    if (stdShift > 0){
+      await call(SHEETS, 'update_spreadsheet', {
+        spreadsheetId,
+        requests: [{ insertDimension: { range: { sheetId: kadarSheetId, dimension: 'ROWS', startIndex: 23, endIndex: 23 + stdShift }, inheritFromBefore: true } }]
+      });
+    }
+
     // 1. Header & Metadata (A1:E15)
     w('A1', [['LAPORAN ANALISA ']]);
     w('A3', [[`KADAR ${(p.sampleName || 'PRODUK').toUpperCase()}`]]);
@@ -11935,36 +12063,46 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
       [': ' + (p.sampleManufacturer || '-')]
     ]);
 
-    // Exact Native Master Template Geometry (5 Std + 2 Groups × 3 Points × 2 Reps)
-    let lastNativeTailIdx = 4;
-    for (let i = 0; i < 5; i++){
+    // Master Template Standard Table (rows 20..stdEnd)
+    let lastNativeTailIdx = Math.max(0, nStd - 1);
+    for (let i = 0; i < stdSlots; i++){
       const sr = primaryStd.stdRows[i];
-      if (isFinite(toNum(sr.tail))) lastNativeTailIdx = i;
-      w(`A${20 + i}`, [[i + 1]]);
-      w(`D${20 + i}`, [[isFinite(toNum(sr.area)) ? toNum(sr.area) : '']]);
+      if (sr && isFinite(toNum(sr.tail))) lastNativeTailIdx = i;
+      w(`A${20 + i}`, [[sr ? i + 1 : '']]);
+      w(`D${20 + i}`, [[sr && isFinite(toNum(sr.area)) ? toNum(sr.area) : '']]);
       w(`H${20 + i}:I${20 + i}`, [[
-        isFinite(toNum(sr.tail)) ? toNum(sr.tail) : '',
-        isFinite(toNum(sr.plates)) ? toNum(sr.plates) : ''
+        sr && isFinite(toNum(sr.tail)) ? toNum(sr.tail) : '',
+        sr && isFinite(toNum(sr.plates)) ? toNum(sr.plates) : ''
       ]]);
     }
     w('B20:C20', [[isFinite(st.ws) ? st.ws : '', fValOrExpr(st.dsFormula)]]);
     w('E20:G20', [[
-      `=IF(COUNT(D20:D24)>0${fArgSep}AVERAGE(D20:D24)${fArgSep}"-")`,
-      `=IF(COUNT(D20:D24)>=2${fArgSep}STDEV(D20:D24)${fArgSep}0)`,
-      `=IF(AND(COUNT(D20:D24)>=2${fArgSep}ISNUMBER(E20)${fArgSep}E20>0)${fArgSep}STDEV(D20:D24)/E20*100${fArgSep}"-")`
+      `=IF(COUNT(D20:D${stdEnd})>0${fArgSep}AVERAGE(D20:D${stdEnd})${fArgSep}"-")`,
+      `=IF(COUNT(D20:D${stdEnd})>=2${fArgSep}STDEV(D20:D${stdEnd})${fArgSep}0)`,
+      `=IF(AND(COUNT(D20:D${stdEnd})>=2${fArgSep}ISNUMBER(E20)${fArgSep}E20>0)${fArgSep}STDEV(D20:D${stdEnd})/E20*100${fArgSep}"-")`
     ]]);
-    w('H25:I25', [[
-      `=IF(COUNT(H20:H24)>0${fArgSep}AVERAGE(H20:H24)${fArgSep}"-")`,
-      `=IF(COUNT(I20:I24)>0${fArgSep}AVERAGE(I20:I24)${fArgSep}"-")`
+    w(`H${stdAvgR}:I${stdAvgR}`, [[
+      `=IF(COUNT(H20:H${stdEnd})>0${fArgSep}AVERAGE(H20:H${stdEnd})${fArgSep}"-")`,
+      `=IF(COUNT(I20:I${stdEnd})>0${fArgSep}AVERAGE(I20:I${stdEnd})${fArgSep}"-")`
     ]]);
 
     const writeNativeGroup = (gr, hdrRow, startRow) => {
+      if (!gr){
+        w(`A${hdrRow}`, [['']]);
+        w(`A${startRow}:K${startRow + 5}`, Array.from({ length: 6 }, () => Array(11).fill('')));
+        return;
+      }
       const gStd = gr.stdSt || st;
       w(`A${hdrRow}`, [[`*${gr.group.name.toUpperCase()}`]]);
       w(`C${startRow}`, [[isFinite(gStd.ws) ? gStd.ws : '']]);
-      gr.pointResults.forEach((pr, pIdx) => {
+      for (let pIdx = 0; pIdx < 3; pIdx++){
+        const pr = gr.pointResults[pIdx];
         const r1 = startRow + pIdx * 2;
         const r2 = r1 + 1;
+        if (!pr){
+          w(`A${r1}:K${r2}`, [Array(11).fill(''), Array(11).fill('')]);
+          continue;
+        }
         const rp1 = pr.repResults[0], rp2 = pr.repResults[1];
         w(`A${r1}`, [[pr.point.name]]);
         w(`B${r1}:B${r2}`, [[isFinite(rp1.area) ? rp1.area : ''], [isFinite(rp2.area) ? rp2.area : '']]);
@@ -11981,17 +12119,17 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
           [`=IF(AND(ISNUMBER(B${r2})${fArgSep}ISNUMBER(D${r2})${fArgSep}D${r2}>0${fArgSep}ISNUMBER($E$20)${fArgSep}$E$20>0)${fArgSep}(B${r2}/$E$20)*($C$${startRow}/D${r2})*($G$${r1}/$F$${r1})*($E$${r1}/$H$${r1})*$I$${r1}${fArgSep}"-")`]
         ]);
         w(`K${r1}`, [[`=IF(COUNT(J${r1}:J${r2})>0${fArgSep}AVERAGE(J${r1}:J${r2})${fArgSep}"-")`]]);
-      });
+      }
     };
 
-    writeNativeGroup(baseSelGroups[0], 27, 29);
-    writeNativeGroup(baseSelGroups[1], 36, 38);
+    writeNativeGroup(baseSelGroups[0], g1HdrR, g1StartR);
+    writeNativeGroup(baseSelGroups[1] || null, g2HdrR, g2StartR);
 
     const rsdRule = activeSstRules[0] || {};
     const tailRule = activeSstRules[1] || {};
     const platesRule = activeSstRules[2] || {};
     const rsdLim = isFinite(toNum(rsdRule.max)) ? toNum(rsdRule.max) : (toNum(p.critRsdMax) || 2.0);
-    const tailCell = p.critTailSource === 'last' ? `H${20 + lastNativeTailIdx}` : 'H25';
+    const tailCell = p.critTailSource === 'last' ? `H${20 + lastNativeTailIdx}` : `H${stdAvgR}`;
     let tailCritText = '', tailFormula = '';
     if (tailRule.op === 'max' && isFinite(toNum(tailRule.max))){
       const tfMax = toNum(tailRule.max);
@@ -12011,75 +12149,85 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     const sMin = toNum(p.specMin) || 90.0, sMax = toNum(p.specMax) || 110.0;
     const specTxt = `${fmt(sMin, 1)}-${fmt(sMax, 1)}%`;
 
-    w('D47', [['Kriteria Penerimaan']]);
-    w('C48:E50', [
+    w(`A${critTitleR}`, [['Kriteria Penerimaan']]);
+    w(`C${critStartR}:E${critStartR + 2}`, [
       [`=IF(ISNUMBER(G20)${fArgSep}G20/100${fArgSep}"-")`, `NMT ${fmt(rsdLim, 1)}%`, `=IF(ISNUMBER(G20)${fArgSep}IF(G20<=${fNum(rsdLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`],
       [`=${tailCell}`, tailCritText, tailFormula],
-      [`=I25`, `NLT ${Math.round(plMin)}`, `=IF(ISNUMBER(I25)${fArgSep}IF(I25>=${fNum(plMin)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`]
+      [`=I${stdAvgR}`, `NLT ${Math.round(plMin)}`, `=IF(ISNUMBER(I${stdAvgR})${fArgSep}IF(I${stdAvgR}>=${fNum(plMin)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`]
     ]);
 
-    const kCells = ['K29', 'K31', 'K33', 'K38', 'K40', 'K42'];
-    const compNames = [
-      ...baseSelGroups[0].pointResults.map(pr => `${baseSelGroups[0].group.name} ${pr.point.name}`),
-      ...baseSelGroups[1].pointResults.map(pr => `${baseSelGroups[1].group.name} ${pr.point.name}`)
-    ];
+    const ptEntries = [];
+    baseSelGroups.forEach((gr, gi) => {
+      const grpBase = gi === 0 ? g1StartR : g2StartR;
+      gr.pointResults.forEach((pr, pIdx) => {
+        ptEntries.push({
+          kCell: `K${grpBase + pIdx * 2}`,
+          compName: `${gr.group.name} ${pr.point.name}`
+        });
+      });
+    });
     for (let i = 0; i < 6; i++){
-      w(`A${51 + i}:E${51 + i}`, [[
-        compNames[i],
+      const pe = ptEntries[i];
+      if (!pe){
+        w(`A${critStartR + 3 + i}:E${critStartR + 3 + i}`, [['', '', '', '', '']]);
+        continue;
+      }
+      w(`A${critStartR + 3 + i}:E${critStartR + 3 + i}`, [[
+        pe.compName,
         '%Kadar',
-        `=IF(ISNUMBER(${kCells[i]})${fArgSep}${kCells[i]}/100${fArgSep}"-")`,
+        `=IF(ISNUMBER(${pe.kCell})${fArgSep}${pe.kCell}/100${fArgSep}"-")`,
         specTxt,
-        `=IF(ISNUMBER(${kCells[i]})${fArgSep}IF(AND(${kCells[i]}>=${fNum(sMin)}${fArgSep}${kCells[i]}<=${fNum(sMax)})${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`
+        `=IF(ISNUMBER(${pe.kCell})${fArgSep}IF(AND(${pe.kCell}>=${fNum(sMin)}${fArgSep}${pe.kCell}<=${fNum(sMax)})${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`
       ]]);
     }
-    w('A60', [[p.scientist || '']]);
+    w(`A${signNameR}`, [[p.scientist || '']]);
 
     const nativeReqs = [
       {
         repeatCell: {
-          range: { sheetId: kadarSheetId, startRowIndex: 47, endRowIndex: 56, startColumnIndex: 0, endColumnIndex: 5 },
+          range: { sheetId: kadarSheetId, startRowIndex: critStartR - 1, endRowIndex: critStartR + 8, startColumnIndex: 0, endColumnIndex: 5 },
           cell: { userEnteredFormat: { wrapStrategy: 'WRAP', textFormat: { fontFamily: 'Times New Roman', fontSize: 11 } } },
           fields: 'userEnteredFormat(wrapStrategy,textFormat(fontFamily,fontSize))'
         }
       },
       {
         repeatCell: {
-          range: { sheetId: kadarSheetId, startRowIndex: 47, endRowIndex: 48, startColumnIndex: 2, endColumnIndex: 3 },
+          range: { sheetId: kadarSheetId, startRowIndex: critStartR - 1, endRowIndex: critStartR, startColumnIndex: 2, endColumnIndex: 3 },
           cell: { userEnteredFormat: { numberFormat: { type: 'PERCENT', pattern: '0.00%' }, horizontalAlignment: 'CENTER' } },
           fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
         }
       },
       {
         repeatCell: {
-          range: { sheetId: kadarSheetId, startRowIndex: 48, endRowIndex: 49, startColumnIndex: 2, endColumnIndex: 3 },
+          range: { sheetId: kadarSheetId, startRowIndex: critStartR, endRowIndex: critStartR + 1, startColumnIndex: 2, endColumnIndex: 3 },
           cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '0.00' }, horizontalAlignment: 'CENTER' } },
           fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
         }
       },
       {
         repeatCell: {
-          range: { sheetId: kadarSheetId, startRowIndex: 49, endRowIndex: 50, startColumnIndex: 2, endColumnIndex: 3 },
+          range: { sheetId: kadarSheetId, startRowIndex: critStartR + 1, endRowIndex: critStartR + 2, startColumnIndex: 2, endColumnIndex: 3 },
           cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '0' }, horizontalAlignment: 'CENTER' } },
           fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
         }
       },
       {
         repeatCell: {
-          range: { sheetId: kadarSheetId, startRowIndex: 50, endRowIndex: 56, startColumnIndex: 2, endColumnIndex: 3 },
+          range: { sheetId: kadarSheetId, startRowIndex: critStartR + 2, endRowIndex: critStartR + 8, startColumnIndex: 2, endColumnIndex: 3 },
           cell: { userEnteredFormat: { numberFormat: { type: 'PERCENT', pattern: '0.0%' }, horizontalAlignment: 'CENTER' } },
           fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
         }
       },
       {
         repeatCell: {
-          range: { sheetId: kadarSheetId, startRowIndex: 28, endRowIndex: 34, startColumnIndex: 9, endColumnIndex: 11 },
+          range: { sheetId: kadarSheetId, startRowIndex: g1StartR - 1, endRowIndex: g1StartR + 5, startColumnIndex: 9, endColumnIndex: 11 },
           cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '0.0' }, horizontalAlignment: 'CENTER' } },
           fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
         }
       },
       {
         repeatCell: {
-          range: { sheetId: kadarSheetId, startRowIndex: 37, endRowIndex: 43, startColumnIndex: 9, endColumnIndex: 11 },
+          range: { sheetId: kadarSheetId, startRowIndex: g2StartR - 1, endRowIndex: g2StartR + 5, startColumnIndex: 9, endColumnIndex: 11 },
           cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '0.0' }, horizontalAlignment: 'CENTER' } },
           fields: 'userEnteredFormat(numberFormat,horizontalAlignment)'
         }
@@ -12087,7 +12235,7 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     ];
     const nativeCritRows = res.criteriaRows.filter(cr => !cr.groupId || selectedIds.has(cr.groupId));
     nativeCritRows.slice(0, 9).forEach((cr, idx) => {
-      const rIdx = 47 + idx;
+      const rIdx = (critStartR - 1) + idx;
       const bg = cr.pass === true ? { red: 0.90, green: 0.97, blue: 0.92 } : (cr.pass === false ? { red: 0.99, green: 0.91, blue: 0.91 } : { red: 1.0, green: 0.97, blue: 0.88 });
       const fg = cr.pass === true ? { red: 0.08, green: 0.45, blue: 0.22 } : (cr.pass === false ? { red: 0.68, green: 0.12, blue: 0.12 } : { red: 0.60, green: 0.40, blue: 0.05 });
       nativeReqs.push({
@@ -13067,7 +13215,7 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
 
   log(`  menulis ${writes.length} rentang sel & rumus hidup ke spreadsheet...`);
   await call(SHEETS, 'batch_update_values', { spreadsheetId, data: writes });
-  return { kadarTab };
+  return { kadarTab, createdTabs, spreadsheetTitle: (sp.properties && sp.properties.title) || '' };
 }
 
 async function executeSheetsExport(mode){
@@ -13117,11 +13265,16 @@ async function executeSheetsExport(mode){
     }
 
     updateExportProgress(65, 'Menulis data, tabel sampel, dan rumus aktif ke tab Kadar...');
-    await populateMasterKadarTab(targetId, selectedGroups, res, { isNewCopy: mode === 'new' });
+    const out = await populateMasterKadarTab(targetId, selectedGroups, res, { isNewCopy: mode === 'new' });
 
     updateExportProgress(100, 'Ekspor Google Sheets selesai!');
-    log(`SUKSES: Tab Kadar berhasil diisi → ${targetUrl}`, 'o');
+    if (out && out.createdTabs && out.createdTabs.length){
+      log(`SUKSES: Tab disalin dari Master Template (${out.createdTabs.join(', ')}) & diisi → ${targetUrl}`, 'o');
+    } else {
+      log(`SUKSES: Tab ${(out && out.kadarTab ? out.kadarTab.trim() : 'Kadar')} berhasil diisi → ${targetUrl}`, 'o');
+    }
 
+    S.exportedSheets = (S.exportedSheets || []).filter(it => it && it.id !== targetId);
     S.exportedSheets.unshift({ id: targetId, title: targetTitle, url: targetUrl, ts: Date.now() });
     S.exportedSheets = S.exportedSheets.slice(0, 10);
     try { localStorage.setItem('andev_assay_sheets', JSON.stringify(S.exportedSheets)); } catch(e){}

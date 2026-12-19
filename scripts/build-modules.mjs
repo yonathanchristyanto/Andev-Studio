@@ -424,7 +424,7 @@ const MODULES = {
     </details>`,
     aliasKey: 'andev_bucu_aliases',
     sheetsKey: 'andev_bucu_sheets',
-    overrideFns: [...SHARED_OVERRIDES, 'addManualSampleGroup', 'refreshBackendStatus']
+    overrideFns: [...SHARED_OVERRIDES, 'addManualSampleGroup', 'refreshBackendStatus', 'copySheetFromTemplate', 'ensureTabFromMasterTemplate']
   }
 };
 

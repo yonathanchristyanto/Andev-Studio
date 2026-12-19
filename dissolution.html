@@ -5709,6 +5709,97 @@ function isCommaDecimalLocale(locale){
   return COMMA_DECIMAL_LOCALE_RE.test(loc);
 }
 
+async function copySheetFromTemplate(spreadsheetId, srcSheetId){
+  if (!S.backendUrl && !S.gasUrl && typeof ensureToken === 'function'){
+    const token = await ensureToken();
+    const resp = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(CONFIG.masterTemplate)}/sheets/${encodeURIComponent(String(srcSheetId))}:copyTo`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destinationSpreadsheetId: spreadsheetId })
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(json?.error?.message || `HTTP ${resp.status}`);
+    return json;
+  }
+  return await call(SHEETS, 'copy_sheet_to', {
+    sourceSpreadsheetId: CONFIG.masterTemplate,
+    sourceSheetId: srcSheetId,
+    destinationSpreadsheetId: spreadsheetId
+  });
+}
+
+async function ensureTabFromMasterTemplate(spreadsheetId, targetSheets, masterSheetCache, matchPredicate, desiredTitle, { allowAutoCopy = true, templatePredicate = null } = {}){
+  const existing = targetSheets.find(s => matchPredicate(String((s.properties || s).title || '').trim().toLowerCase()));
+  if (existing) return { sheet: existing, created: false, fromScratch: false };
+  if (!allowAutoCopy) return null;
+
+  const tplPred = templatePredicate || matchPredicate;
+  const usedTitles = new Set(targetSheets.map(s => String((s.properties || s).title || '').trim().toLowerCase()));
+  let finalTitle = String(desiredTitle || 'Kadar').trim();
+  const keepTrailingSpace = /\s$/.test(String(desiredTitle || ''));
+  if (usedTitles.has(finalTitle.toLowerCase())){
+    finalTitle = sanitizeSheetTabName(finalTitle, usedTitles);
+  } else if (keepTrailingSpace){
+    finalTitle = String(desiredTitle);
+  }
+
+  let srcSheet = null;
+  if (CONFIG.masterTemplate){
+    if (!masterSheetCache.sheets){
+      assertTemplate(CONFIG.masterTemplate);
+      const msp = await call(SHEETS, 'get_spreadsheet', {
+        spreadsheetId: CONFIG.masterTemplate,
+        fields: ['sheets.properties(sheetId,title)']
+      });
+      masterSheetCache.sheets = msp?.sheets || [];
+    }
+    srcSheet = masterSheetCache.sheets.find(s => tplPred(String((s.properties || s).title || '').trim().toLowerCase())) || null;
+  }
+
+  if (srcSheet){
+    const srcProps = srcSheet.properties || srcSheet;
+    log(`Tab "${finalTitle.trim()}" belum ada di file tujuan — menyalin dari Master Template…`, 'i');
+    try {
+      const existingIds = new Set(targetSheets.map(s => (s.properties || s).sheetId));
+      const copied = await copySheetFromTemplate(spreadsheetId, srcProps.sheetId);
+      let newSheetId = copied?.sheetId ?? copied?.properties?.sheetId;
+      if (newSheetId == null){
+        const sp2 = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: ['sheets.properties(sheetId,title)'] });
+        const added = (sp2?.sheets || []).find(s => !existingIds.has((s.properties || s).sheetId));
+        newSheetId = added?.properties?.sheetId;
+      }
+      if (newSheetId == null) throw new Error(`Gagal mendapatkan sheetId baru saat menyalin tab "${finalTitle.trim()}".`);
+      await call(SHEETS, 'update_spreadsheet', {
+        spreadsheetId,
+        requests: [{ updateSheetProperties: { properties: { sheetId: newSheetId, title: finalTitle }, fields: 'title' } }]
+      });
+      const entry = { properties: { sheetId: newSheetId, title: finalTitle } };
+      targetSheets.push(entry);
+      return { sheet: entry, created: true, fromScratch: false };
+    } catch (err) {
+      const msg = String(err?.message || err || '');
+      const isAuthOrPermErr = /belum terhubung|unauthenticated|401|ditolak|permission|access|forbidden|403|kedaluwarsa|api_key|quota/i.test(msg);
+      const isUnsupportedCopy = /tidak dikenali|unknown|unsupported|not found|404|405/i.test(msg);
+      if (isAuthOrPermErr || !isUnsupportedCopy) throw err;
+      log(`copy_sheet_to tidak tersedia (${msg}) — membuat tab "${finalTitle.trim()}" baru…`, 'w');
+    }
+  }
+
+  const addRes = await call(SHEETS, 'update_spreadsheet', {
+    spreadsheetId,
+    requests: [{ addSheet: { properties: { title: finalTitle } } }]
+  });
+  let newSheetId = addRes?.replies?.[0]?.addSheet?.properties?.sheetId;
+  if (newSheetId == null){
+    const sp2 = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: ['sheets.properties(sheetId,title)'] });
+    const added = (sp2?.sheets || []).find(s => String((s.properties || s).title || '').trim().toLowerCase() === finalTitle.trim().toLowerCase());
+    newSheetId = added?.properties?.sheetId;
+  }
+  const entry = { properties: { sheetId: newSheetId, title: finalTitle } };
+  targetSheets.push(entry);
+  return { sheet: entry, created: true, fromScratch: true };
+}
+
 // Build formatting + cell values + live Excel formulas for Tab 'Kadar  ' (and multi-tab FDC/Vierordt/Multi-Batch) in Master Template
 /* [Overridden by module: populateMasterKadarTab] */
 
