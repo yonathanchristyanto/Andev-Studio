@@ -2625,6 +2625,9 @@ function buildMethodDbCard() {
               )
           ) : null
         ),
+        id
+          ? h('button', { type: 'button', class: 'btn small primary', disabled: METHOD_DB.busy, title: 'Simpan metode Disolusi saat ini ke Database Metode', onclick: () => saveCurrentMethodToDb() }, 'Simpan Metode')
+          : h('button', { type: 'button', class: 'btn small', title: 'Hubungkan Database Metode untuk menyimpan', onclick: () => { S._methodDbSettingsOpen = true; METHOD_DB.error = 'Hubungkan atau buat Database Metode terlebih dahulu sebelum menyimpan.'; renderParams(); } }, 'Simpan Metode'),
         id ? h('button', { type: 'button', class: 'btn small', title: 'Muat ulang Database Metode', onclick: () => loadMethodDb(true) }, '↻') : null,
         h('button', { type: 'button', class: 'btn small', title: 'Pengaturan Database Metode', onclick: () => { S._methodDbSettingsOpen = !S._methodDbSettingsOpen; renderParams(); } }, '⚙')
       )

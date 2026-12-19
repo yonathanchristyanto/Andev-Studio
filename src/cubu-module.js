@@ -4362,73 +4362,148 @@ function exportPDF() {
   if (!jsPDFClass) { printReportWindow(); return; }
   const p = S.params || createBlankParams();
   const cubu = ensureCubuCfg(p);
+  const c = PDF_REPORT_SPEC.colors;
   const isMixed = Boolean(res.isMixedBuCu);
   const hasAnyBu = res.hasBu !== undefined ? Boolean(res.hasBu) : (cubu.mode === 'BU');
   const isOnlyWv = !hasAnyBu && cubu.cuMethod === 'wv';
   const doc = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const printDate = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
   const modeLong = isMixed ? 'BLEND & CONTENT UNIFORMITY (BU & CU)' : (hasAnyBu ? 'BLEND UNIFORMITY (BU)' : (isOnlyWv ? 'WEIGHT VARIATION (WV)' : 'CONTENT UNIFORMITY (CU)'));
-  const startY = renderPdfDocHeader(doc, {
-    title: `LAPORAN ${modeLong} — ${(p.sampleName || 'PRODUK').toUpperCase()}`,
-    subtitle: 'Analytical Development — Pharos Indonesia',
-    metaLine: `Tanggal: ${p.analysisDate || '-'}  |  Scientist: ${p.scientist || '-'}  |  Dicetak: ${printDate}  |  ${APP_VERSION}`
+  let curY = renderPdfDocHeader(doc, {
+    title: `LAPORAN ANALISA — ${modeLong} ${(p.sampleName || 'PRODUK').toUpperCase()}`,
+    subtitle: 'Analytical Development - Pharos Indonesia',
+    metaLine: `Tanggal Analisa: ${p.analysisDate || '-'}  |  Scientist AD: ${p.scientist || '-'}  |  Dicetak: ${printDate}  |  ${APP_VERSION}`
   });
 
-  doc.autoTable({
-    startY,
-    head: [[{ content: 'Informasi Standar', colSpan: 2, styles: { halign: 'left' } }, { content: 'Informasi Sampel', colSpan: 2, styles: { halign: 'left' } }]],
-    body: [
-      ['Nama Standar', isOnlyWv ? 'Weight Variation' : (p.stdName || '-'), 'Nama Sampel', p.sampleName || '-'],
-      ['No. LSA', p.stdLsa || '-', 'Batch No.', p.sampleBatch || '-'],
-      ['Potensi', res.pot?.displayStr || '-', 'Referensi Metode', p.methodRef || '-']
+  curY = renderPdfInfoTable(doc, curY,
+    [
+      ['Nama Standar', isOnlyWv ? 'Weight Variation' : (p.stdName || '-')],
+      ['No. LSA', p.stdLsa || '-'],
+      ['Potensi', res.pot?.displayStr || '-'],
+      ['Expired Date', p.stdEd || '-'],
+      ['Manufacturer', p.stdManufacturer || '-']
     ],
-    theme: 'grid', styles: { fontSize: 7.5, cellPadding: 1.8 }, margin: { left: 14, right: 14 }
-  });
+    [
+      ['Nama Sampel', p.sampleName || '-'],
+      ['Batch No.', p.sampleBatch || '-'],
+      ['Manufacturing Date', p.sampleMfgDate || '-'],
+      ['Expired Date', p.sampleEd || '-'],
+      ['Referensi', p.methodRef || '-']
+    ]
+  );
 
-  let curY = doc.lastAutoTable.finalY + 5;
+  // *STANDAR / SST Table (when not pure WV)
+  if (!isOnlyWv) {
+    (S.model?.stdSets || []).forEach(ss => {
+      const st = res.stdStatsMap && res.stdStatsMap[ss.id];
+      const rows = ss.stdRows || [];
+      if (!rows.length) return;
+      const sStart = renderPdfSectionTitle(doc, curY, `*STANDAR — ${ss.name.toUpperCase()}`, 24);
+      const sBody = rows.map((r, i) => [
+        i + 1,
+        i === 0 ? { content: isFinite(st?.ws) ? fmtSmartNum(st.ws) : '-', rowSpan: rows.length, styles: { halign: 'center', valign: 'middle' } } : null,
+        i === 0 ? { content: isFinite(st?.ds) ? fmtSmartNum(st.ds) : '-', rowSpan: rows.length, styles: { halign: 'center', valign: 'middle' } } : null,
+        isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '-',
+        i === 0 ? { content: isFinite(st?.meanArea) ? fmt(st.meanArea, 4) : '-', rowSpan: rows.length, styles: { halign: 'right', valign: 'middle', fontStyle: 'bold' } } : null,
+        i === 0 ? { content: isFinite(st?.rsdArea) ? `${fmt(st.rsdArea, 2)}%` : '-', rowSpan: rows.length, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } } : null,
+        isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 2) : '-',
+        isFinite(toNum(r.plates)) ? fmt(toNum(r.plates), 0) : '-'
+      ].filter(x => x !== null));
+      sBody.push([
+        { content: 'Rata-rata', colSpan: 6, styles: { halign: 'center', fontStyle: 'bold', fillColor: c.avgBg } },
+        { content: isFinite(st?.meanTail) ? fmt(st.meanTail, 2) : '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: c.avgBg } },
+        { content: isFinite(st?.meanPlates) ? fmt(st.meanPlates, 0) : '-', styles: { halign: 'center', fontStyle: 'bold', fillColor: c.avgBg } }
+      ]);
+      doc.autoTable({
+        startY: sStart,
+        head: [['No.', 'Ws (mg)', 'Ds', 'Area Standar', 'Rata-rata', '%RSD', 'Tailing', 'Plates']],
+        body: sBody,
+        theme: 'grid',
+        styles: { ...PDF_REPORT_SPEC.tableStyles },
+        headStyles: { ...PDF_REPORT_SPEC.headStyles },
+        columnStyles: {
+          0: { cellWidth: 10, halign: 'center' },
+          1: { cellWidth: 20, halign: 'center' },
+          2: { cellWidth: 20, halign: 'center' },
+          3: { cellWidth: 30, halign: 'right' },
+          4: { cellWidth: 30, halign: 'right' },
+          5: { cellWidth: 22, halign: 'center' },
+          6: { cellWidth: 24, halign: 'center' },
+          7: { cellWidth: 26, halign: 'center' }
+        },
+        margin: { left: 14, right: 14 }
+      });
+      curY = doc.lastAutoTable.finalY + 5;
+    });
+  }
+
+  // Visuals (Heatmap BU / Distribusi CU)
   const groupsList = res.groupResults || [];
   if (isMixed) {
     const firstBuGi = groupsList.findIndex(gr => (gr.groupType || res.cubuMode || cubu.mode) === 'BU');
     const firstCuGi = groupsList.findIndex(gr => (gr.groupType || res.cubuMode || cubu.mode) !== 'BU');
     if (firstBuGi >= 0) {
       const buImg = drawAssayCanvasChart(res, 620, 250, firstBuGi);
-      if (buImg && typeof doc.addImage === 'function') { doc.addImage(buImg, 'PNG', 14, curY, 182, 72); curY += 76; }
+      if (buImg && typeof doc.addImage === 'function') {
+        const chY = renderPdfSectionTitle(doc, curY, 'HEATMAP POSISI MIXER (BU)', 76);
+        doc.addImage(buImg, 'PNG', 14, chY, 182, 72);
+        curY = chY + 76;
+      }
     }
     if (firstCuGi >= 0) {
-      if (curY > 210) { doc.addPage(); curY = 14; }
       const cuImg = drawAssayCanvasChart(res, 620, 185, firstCuGi);
-      if (cuImg && typeof doc.addImage === 'function') { doc.addImage(cuImg, 'PNG', 14, curY, 182, 52); curY += 56; }
+      if (cuImg && typeof doc.addImage === 'function') {
+        const chY = renderPdfSectionTitle(doc, curY, 'DISTRIBUSI % KADAR UNIT (CU)', 56);
+        doc.addImage(cuImg, 'PNG', 14, chY, 182, 52);
+        curY = chY + 56;
+      }
     }
   } else {
     const chartImg = drawAssayCanvasChart(res, 620, hasAnyBu ? 250 : 185);
-    if (chartImg && typeof doc.addImage === 'function') { doc.addImage(chartImg, 'PNG', 14, curY, 182, hasAnyBu ? 72 : 52); curY += hasAnyBu ? 76 : 56; }
+    if (chartImg && typeof doc.addImage === 'function') {
+      const chY = renderPdfSectionTitle(doc, curY, hasAnyBu ? 'HEATMAP POSISI MIXER (BU)' : 'DISTRIBUSI % KADAR UNIT (CU)', hasAnyBu ? 76 : 56);
+      doc.addImage(chartImg, 'PNG', 14, chY, 182, hasAnyBu ? 72 : 52);
+      curY = chY + (hasAnyBu ? 76 : 56);
+    }
   }
+
+  // *BU / *CU Unit Tables
   groupsList.forEach(gr => {
     const gIsBu = (gr.groupType || res.cubuMode || cubu.mode) === 'BU';
     const gIsWv = !gIsBu && cubu.cuMethod === 'wv';
     const st = gIsBu ? gr.buRes : gr.avRes;
-    if (curY > 240) { doc.addPage(); curY = 14; }
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...accentBlue);
-    doc.text(`${gr.group.name} [${gIsBu ? 'BU' : 'CU'}]`, 14, curY + 2);
-    curY += 3.5;
+    const gStart = renderPdfSectionTitle(doc, curY, `*${(gr.group.name || 'SAMPEL').toUpperCase()} [${gIsBu ? 'BU' : 'CU'}]`, 26);
+    const colStyles = gIsBu
+      ? { 0: { cellWidth: 58, halign: 'left' }, 1: { cellWidth: 46, halign: 'right' }, 2: { cellWidth: 38, halign: 'center' }, 3: { cellWidth: 40, halign: 'center', fontStyle: 'bold' } }
+      : { 0: { cellWidth: 58, halign: 'left' }, 1: { cellWidth: 68, halign: 'right' }, 2: { cellWidth: 56, halign: 'center', fontStyle: 'bold' } };
     doc.autoTable({
-      startY: curY,
-      head: [[gIsBu ? 'Posisi' : 'Unit', gIsWv ? 'Bobot (mg)' : 'Area', ...(gIsBu ? ['Wu (mg)'] : []), '% Kadar']],
+      startY: gStart,
+      head: [[{ content: gIsBu ? 'Posisi' : 'Unit', styles: { halign: 'left' } }, gIsWv ? 'Bobot (mg)' : 'Area', ...(gIsBu ? ['Wu (mg)'] : []), '% Kadar']],
       body: [
-        ...gr.unitCells.map(c => [gIsBu ? c.posKey : `Unit ${c.unitNo}`, isFinite(c.area) ? fmt(c.area, gIsWv ? 2 : 4) : '-', ...(gIsBu ? [isFinite(c.wu) ? fmt(c.wu, 2) : '-'] : []), isFinite(c.pctKadar) ? fmt(c.pctKadar, 1) + '%' : '-']),
-        [`Avg: ${fmt(gIsBu ? st?.avg : st?.mean, 2)}%  SD: ${fmt(st?.sd, 2)}%  RSD: ${fmt(st?.rsd, 2)}%`, '', ...(gIsBu ? [''] : []), !gIsBu && isFinite(st?.avRounded) ? `AV = ${fmt(st.avRounded, 1)}` : '']
+        ...gr.unitCells.map(cell => [
+          gIsBu ? (cell.posKey || '-') : `Unit ${cell.unitNo}`,
+          isFinite(cell.area) ? fmt(cell.area, gIsWv ? 2 : 4) : '-',
+          ...(gIsBu ? [isFinite(cell.wu) ? fmt(cell.wu, 2) : '-'] : []),
+          isFinite(cell.pctKadar) ? fmt(cell.pctKadar, 1) + '%' : '-'
+        ]),
+        [
+          { content: `Rata-rata: ${fmt(gIsBu ? st?.avg : st?.mean, 1)}% · SD: ${fmt(st?.sd, 2)}% · %RSD: ${fmt(st?.rsd, 2)}%`, colSpan: gIsBu ? 3 : 2, styles: { fontStyle: 'bold', fillColor: c.avgBg, halign: 'left' } },
+          { content: !gIsBu && isFinite(st?.avRounded) ? `AV = ${fmt(st.avRounded, 1)}` : (st?.pass === true ? 'MS' : (st?.pass === false ? 'TMS' : '-')), styles: { fontStyle: 'bold', fillColor: c.avgBg, halign: 'center' } }
+        ]
       ],
-      theme: 'grid', styles: { fontSize: 7.4 }, margin: { left: 14, right: 14 }
+      theme: 'grid',
+      styles: { ...PDF_REPORT_SPEC.tableStyles },
+      headStyles: { ...PDF_REPORT_SPEC.headStyles },
+      columnStyles: colStyles,
+      margin: { left: 14, right: 14 }
     });
     curY = doc.lastAutoTable.finalY + 5;
   });
-  doc.autoTable({
-    startY: curY,
-    head: [['Komponen', 'Parameter', 'Hasil', 'Kriteria', 'Kesimpulan']],
-    body: (res.criteriaRows || []).map(cr => [cr.component || cr.componentGroup || '', cr.parameter, cr.resultText, cr.criteriaText, cr.pass === true ? 'Memenuhi' : (cr.pass === false ? 'TMS' : 'Belum Lengkap')]),
-    theme: 'grid', styles: { fontSize: 7.4 }, margin: { left: 14, right: 14 }
-  });
-  applyPdfPageFooters(doc);
+
+  curY = renderPdfCriteriaTable(doc, curY, res.criteriaRows || []);
+  renderPdfSignatureBlock(doc, curY, p.scientist || '');
+  const prodFooter = `Laporan Analisa ${isMixed ? 'BU & CU' : (hasAnyBu ? 'BU' : 'CU')} - ${p.sampleName || 'Produk'}${p.sampleBatch ? ` (${p.sampleBatch})` : ''}`;
+  applyPdfPageFooters(doc, { leftText: prodFooter });
   doc.save(`Laporan_BU_CU_${(p.sampleName || 'Produk').replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`);
 }
 
