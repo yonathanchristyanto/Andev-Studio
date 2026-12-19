@@ -989,32 +989,6 @@ function evaluateErStage(tpArr, erSpecs) {
   return { stage, pass: allPass, statusText, details: matched };
 }
 
-function computeSimilarityF2(curveA, curveB) {
-  // curveA, curveB: [{ timeMin, avgPct }] sorted by timeMin
-  if (!Array.isArray(curveA) || !Array.isArray(curveB)) return null;
-  const pairs = [];
-  curveA.forEach(a => {
-    if (!isFinite(a.timeMin) || !isFinite(a.avgPct)) return;
-    const b = curveB.find(x => isFinite(x.timeMin) && Math.abs(x.timeMin - a.timeMin) < 0.1 && isFinite(x.avgPct));
-    if (b) pairs.push({ t: a.timeMin, R: a.avgPct, T: b.avgPct });
-  });
-  if (pairs.length < 3) return null;
-  // USP f2 rule: include at most 1 timepoint after both curves > 85%
-  const trimmed = [];
-  let over85Count = 0;
-  for (const pr of pairs) {
-    trimmed.push(pr);
-    if (pr.R >= 85 && pr.T >= 85) {
-      over85Count++;
-      if (over85Count >= 1) break;
-    }
-  }
-  const n = trimmed.length;
-  const sumSq = trimmed.reduce((s, pr) => s + Math.pow(pr.R - pr.T, 2), 0);
-  const f2 = 50 * Math.log10(100 / Math.sqrt(1 + sumSq / n));
-  return { f2, nPoints: n, pass: f2 >= 50, pairs: trimmed };
-}
-
 function computeVierordtResults(model, p, uksStatsMap) {
   const v = p.vierordt || createDefaultVierordtConfig();
   const potX = computeEffectivePotency(v.stdX || p);
@@ -1554,20 +1528,6 @@ function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quan
   }
 
   const sstFail = criteriaRows.some(c => c.pass === false);
-  // Multi-curve f2 similarity comparison
-  const f2Comparisons = [];
-  if (groupResults.length >= 2) {
-    const curves = groupResults.map(gr => ({
-      name: gr.group.name,
-      pts: gr.tpRows.filter(t => isFinite(t.timeMin) && isFinite(t.avgPct)).map(t => ({ timeMin: t.timeMin, avgPct: t.avgPct }))
-    })).filter(c => c.pts.length >= 3);
-    if (curves.length >= 2) {
-      for (let i = 1; i < curves.length; i++) {
-        const sim = computeSimilarityF2(curves[0].pts, curves[i].pts);
-        if (sim) f2Comparisons.push({ refName: curves[0].name, testName: curves[i].name, ...sim });
-      }
-    }
-  }
 
   return {
     analyteName: profile ? profile.name : (p.stdName || 'Zat Aktif'),
@@ -1588,7 +1548,6 @@ function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quan
     qLimit,
     specMin: qLimit,
     specMax: NaN,
-    f2Comparisons,
     criteriaRows,
     overallPct: stageEval.avg,
     overallRsd: stageEval.rsd,
@@ -3706,21 +3665,7 @@ function renderResults() {
     );
   });
 
-  // 6. Similarity f2 Comparison if multi-batch curves exist
-  if (ar.f2Comparisons && ar.f2Comparisons.length) {
-    box.append(
-      h('div', { class: 'card review-card is-uks' },
-        h('h3', { style: 'margin-top:0' }, 'Perbandingan Kemiripan Profil Disolusi (Faktor Similarity f2)'),
-        ar.f2Comparisons.map(fc => h('div', { class: 'diss-f2-strip' },
-          h('strong', null, `${fc.refName} vs ${fc.testName}`),
-          h('span', { class: 'badge ' + (fc.pass ? 'ok' : 'err') }, `f2 = ${fmt(fc.f2, 1)} (${fc.pass ? 'Identik ≥ 50' : 'Tidak Identik < 50'})`),
-          h('span', { class: 'small muted' }, `Dihitung dari ${fc.nPoints} titik waktu`)
-        ))
-      )
-    );
-  }
-
-  // 7. Calibration Curve Card (if calib_linear)
+  // 6. Calibration Curve Card (if calib_linear)
   if (ar.quantMode === 'calib_linear' && ar.calibResult) {
     const cr = ar.calibResult;
     const calUrl = (typeof drawCalibCanvasChart === 'function') ? drawCalibCanvasChart(ar, cr, 580, 185) : '';
