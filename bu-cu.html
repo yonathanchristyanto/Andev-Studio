@@ -10108,15 +10108,108 @@ function renderSend() {
   if (typeof renderExportedList === 'function') renderExportedList();
 }
 
+async function copySheetFromTemplate(spreadsheetId, srcSheetId) {
+  if (!S.backendUrl && !S.gasUrl && typeof ensureToken === 'function') {
+    const token = await ensureToken();
+    const resp = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(CONFIG.masterTemplate)}/sheets/${encodeURIComponent(String(srcSheetId))}:copyTo`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destinationSpreadsheetId: spreadsheetId })
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(json?.error?.message || `HTTP ${resp.status}`);
+    return json;
+  }
+  return await call(SHEETS, 'copy_sheet_to', {
+    sourceSpreadsheetId: CONFIG.masterTemplate,
+    sourceSheetId: srcSheetId,
+    destinationSpreadsheetId: spreadsheetId
+  });
+}
+
+async function ensureTabFromMasterTemplate(spreadsheetId, targetSheets, masterSheetCache, matchPredicate, desiredTitle, { allowAutoCopy = true, templatePredicate = null } = {}) {
+  const existing = targetSheets.find(s => matchPredicate(String(s.properties?.title || '').trim().toLowerCase()));
+  if (existing) return { sheet: existing, created: false, fromScratch: false };
+  if (!allowAutoCopy) return null;
+
+  const tplPred = templatePredicate || matchPredicate;
+  const usedTitles = new Set(targetSheets.map(s => String(s.properties?.title || '').trim().toLowerCase()));
+  let finalTitle = String(desiredTitle || 'Sheet').trim();
+  const keepTrailingSpace = /\s$/.test(String(desiredTitle || ''));
+  if (usedTitles.has(finalTitle.toLowerCase())) {
+    finalTitle = sanitizeSheetTabName(finalTitle, usedTitles);
+  } else if (keepTrailingSpace) {
+    finalTitle = String(desiredTitle);
+  }
+
+  let srcSheet = null;
+  if (CONFIG.masterTemplate) {
+    if (!masterSheetCache.sheets) {
+      assertTemplate(CONFIG.masterTemplate);
+      const msp = await call(SHEETS, 'get_spreadsheet', {
+        spreadsheetId: CONFIG.masterTemplate,
+        fields: ['sheets.properties(sheetId,title)']
+      });
+      masterSheetCache.sheets = msp?.sheets || [];
+    }
+    srcSheet = masterSheetCache.sheets.find(s => tplPred(String(s.properties?.title || '').trim().toLowerCase())) || null;
+  }
+
+  if (srcSheet) {
+    log(`Tab "${finalTitle.trim()}" belum ada di file tujuan — menyalin dari Master Template…`, 'i');
+    try {
+      const existingIds = new Set(targetSheets.map(s => s.properties?.sheetId));
+      const copied = await copySheetFromTemplate(spreadsheetId, srcSheet.properties.sheetId);
+      let newSheetId = copied?.sheetId ?? copied?.properties?.sheetId;
+      if (newSheetId == null) {
+        const sp2 = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: ['sheets.properties(sheetId,title)'] });
+        const added = (sp2?.sheets || []).find(s => !existingIds.has(s.properties?.sheetId));
+        newSheetId = added?.properties?.sheetId;
+      }
+      if (newSheetId == null) throw new Error(`Gagal mendapatkan sheetId baru saat menyalin tab "${finalTitle.trim()}".`);
+      await call(SHEETS, 'update_spreadsheet', {
+        spreadsheetId,
+        requests: [{ updateSheetProperties: { properties: { sheetId: newSheetId, title: finalTitle }, fields: 'title' } }]
+      });
+      const entry = { properties: { sheetId: newSheetId, title: finalTitle } };
+      targetSheets.push(entry);
+      return { sheet: entry, created: true, fromScratch: false };
+    } catch (err) {
+      const msg = String(err?.message || err || '');
+      const isAuthOrPermErr = /belum terhubung|unauthenticated|401|ditolak|permission|access|forbidden|403|kedaluwarsa|api_key|quota/i.test(msg);
+      const isUnsupportedCopy = /tidak dikenali|unknown|unsupported|not found|404|405/i.test(msg);
+      if (isAuthOrPermErr || !isUnsupportedCopy) throw err;
+      log(`copy_sheet_to tidak tersedia (${msg}) — membuat tab "${finalTitle.trim()}" baru…`, 'w');
+    }
+  }
+
+  const addRes = await call(SHEETS, 'update_spreadsheet', {
+    spreadsheetId,
+    requests: [{ addSheet: { properties: { title: finalTitle } } }]
+  });
+  let newSheetId = addRes?.replies?.[0]?.addSheet?.properties?.sheetId;
+  if (newSheetId == null) {
+    const sp2 = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: ['sheets.properties(sheetId,title)'] });
+    const added = (sp2?.sheets || []).find(s => String(s.properties?.title || '').trim().toLowerCase() === finalTitle.trim().toLowerCase());
+    newSheetId = added?.properties?.sheetId;
+  }
+  const entry = { properties: { sheetId: newSheetId, title: finalTitle } };
+  targetSheets.push(entry);
+  return { sheet: entry, created: true, fromScratch: true };
+}
+
 async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
   const p = S.params || createBlankParams();
   const cubu = ensureCubuCfg(p);
-  const sp = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: ['properties.locale', 'sheets.properties(sheetId,title)'] });
+  const sp = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: ['properties.title', 'properties.locale', 'sheets.properties(sheetId,title)'] });
   const sheetLocale = sp?.properties?.locale || 'en_US';
   const { fArgSep, fNum, fExpr, fValOrExpr } = makeSheetFormulaHelpers(sheetLocale);
-  const sheets = sp?.sheets || [];
+  const sheets = [...(sp?.sheets || [])];
   const updates = [];
   const keptSheetIds = new Set();
+  const writtenTabs = [];
+  const createdTabs = [];
+  const masterSheetCache = { sheets: null };
   const potEff = isFinite(res.pot?.pEff) ? res.pot.pEff * (res.pot?.mrFactor || 1) : 100;
   const firstStd = S.model?.stdSets?.[0];
   const firstStdSt = firstStd ? res.stdStatsMap[firstStd.id] : null;
@@ -10125,17 +10218,124 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
   const incMap = S.includeGroup || {};
   const allGroups = res.groupResults || [];
   const groups = allGroups.filter(gr => incMap[gr.group.id] !== false);
+  if (!groups.length) {
+    throw new Error('Tidak ada kelompok sampel yang dipilih untuk diekspor.');
+  }
+
+  const allowAutoCopy = !opts.isNewCopy;
+  const usedTitles = new Set(sheets.map(s => String(s.properties?.title || '').trim().toLowerCase()));
+  const planned = [];
 
   if (cubu.mode === 'BU') {
     for (let gi = 0; gi < groups.length; gi++) {
       const gr = groups[gi];
       const isAkhir = /akhir|final/i.test(gr.group.name) || gi === 1;
-      const targetMatch = isAkhir
-        ? sheets.find(s => s.properties.title.trim().toLowerCase() === 'mixing akhir')
-        : sheets.find(s => s.properties.title.trim().toLowerCase() === 'mixing awal');
-      if (!targetMatch) continue;
-      const tabTitle = targetMatch.properties.title; // preserves trailing space on 'Mixing Akhir '
-      keptSheetIds.add(targetMatch.properties.sheetId);
+      let targetKey, desiredTitle, templateKey;
+      if (gi >= 2) {
+        templateKey = 'mixing awal';
+        desiredTitle = sanitizeSheetTabName(`Mixing ${gr.group.name}`, new Set([...usedTitles]));
+        targetKey = desiredTitle.trim().toLowerCase();
+      } else {
+        targetKey = isAkhir ? 'mixing akhir' : 'mixing awal';
+        templateKey = targetKey;
+        desiredTitle = isAkhir ? 'Mixing Akhir ' : 'Mixing Awal';
+      }
+      const ensured = await ensureTabFromMasterTemplate(
+        spreadsheetId, sheets, masterSheetCache,
+        t => t === targetKey,
+        desiredTitle,
+        { allowAutoCopy, templatePredicate: t => t === templateKey }
+      );
+      if (!ensured || !ensured.sheet) continue;
+      usedTitles.add(String(ensured.sheet.properties.title || '').trim().toLowerCase());
+      keptSheetIds.add(ensured.sheet.properties.sheetId);
+      if (ensured.created) createdTabs.push(ensured.sheet.properties.title.trim());
+      planned.push({ kind: 'BU', gr, gi, sheet: ensured.sheet, fromScratch: ensured.fromScratch });
+    }
+  } else {
+    for (let gi = 0; gi < groups.length; gi++) {
+      const gr = groups[gi];
+      const isCoat = /coat|salut/i.test(gr.group.name) || gi === 1;
+      let cuMatchPred, cuTplPred, cuDesiredTitle, avMatchPred, avTplPred, avDesiredTitle;
+      if (gi >= 2) {
+        cuDesiredTitle = sanitizeSheetTabName(`CU ${gr.group.name}`, new Set([...usedTitles]));
+        const cuKey = cuDesiredTitle.trim().toLowerCase();
+        cuMatchPred = t => t === cuKey;
+        cuTplPred = t => t === 'content uniformity core';
+        avDesiredTitle = sanitizeSheetTabName(`AV ${gr.group.name}`, new Set([...usedTitles, cuKey]));
+        const avKey = avDesiredTitle.trim().toLowerCase();
+        avMatchPred = t => t === avKey;
+        avTplPred = t => t === 'av core';
+      } else {
+        const primaryCu = isCoat ? 'content uniformity coat' : 'content uniformity core';
+        const primaryAv = isCoat ? 'av coat' : 'av core';
+        cuMatchPred = t => t === primaryCu;
+        cuTplPred = t => t === primaryCu;
+        cuDesiredTitle = isCoat ? 'Content Uniformity Coat' : 'Content Uniformity Core';
+        avMatchPred = t => t === primaryAv;
+        avTplPred = t => t === primaryAv;
+        avDesiredTitle = isCoat ? 'AV Coat' : 'AV Core';
+      }
+      const cuEnsured = await ensureTabFromMasterTemplate(
+        spreadsheetId, sheets, masterSheetCache, cuMatchPred, cuDesiredTitle,
+        { allowAutoCopy, templatePredicate: cuTplPred }
+      );
+      if (!cuEnsured || !cuEnsured.sheet) continue;
+      usedTitles.add(String(cuEnsured.sheet.properties.title || '').trim().toLowerCase());
+      keptSheetIds.add(cuEnsured.sheet.properties.sheetId);
+      if (cuEnsured.created) createdTabs.push(cuEnsured.sheet.properties.title.trim());
+
+      const avEnsured = await ensureTabFromMasterTemplate(
+        spreadsheetId, sheets, masterSheetCache, avMatchPred, avDesiredTitle,
+        { allowAutoCopy, templatePredicate: avTplPred }
+      );
+      if (avEnsured && avEnsured.sheet) {
+        usedTitles.add(String(avEnsured.sheet.properties.title || '').trim().toLowerCase());
+        keptSheetIds.add(avEnsured.sheet.properties.sheetId);
+        if (avEnsured.created) createdTabs.push(avEnsured.sheet.properties.title.trim());
+      }
+      planned.push({ kind: 'CU', gr, gi, isCoat, sheet: cuEnsured.sheet, fromScratch: cuEnsured.fromScratch, avSheet: avEnsured?.sheet || null });
+    }
+  }
+
+  if (!planned.length) {
+    throw new Error('Tidak ada tab target BU / CU yang ditemukan atau berhasil disalin dari Master Template.');
+  }
+
+  if (opts.isNewCopy && keptSheetIds.size > 0) {
+    const delReqs = sheets.filter(s => !keptSheetIds.has(s.properties.sheetId)).map(s => ({ deleteSheet: { sheetId: s.properties.sheetId } }));
+    if (delReqs.length) await call(SHEETS, 'update_spreadsheet', { spreadsheetId, requests: delReqs });
+  }
+
+  for (const job of planned) {
+    const { gr, gi, sheet, fromScratch } = job;
+    const tabTitle = sheet.properties.title;
+    const sheetId = sheet.properties.sheetId;
+    writtenTabs.push(tabTitle.trim());
+
+    if (job.kind === 'BU') {
+      if (fromScratch) {
+        updates.push(
+          { range: `${quoteTab(tabTitle)}!A1`, values: [['LAPORAN ANALISA']] },
+          { range: `${quoteTab(tabTitle)}!A6:A7`, values: [['Tanggal Analisa'], ['Scientist AD']] },
+          { range: `${quoteTab(tabTitle)}!A9:F14`, values: [
+            ['Informasi Standar', '', '', '', 'Informasi Sampel', ''],
+            ['Nama', '', '', '', 'Nama', ''],
+            ['No. LSA', '', '', '', 'Batch No.', ''],
+            ['Potensi', '', '', '', 'Manufacturing date', ''],
+            ['Expired Date', '', '', '', 'Expired date', ''],
+            ['Manufacturer', '', '', '', 'Manufacturer', '']
+          ] },
+          { range: `${quoteTab(tabTitle)}!A16:I17`, values: [
+            ['*STANDAR', '', '', '', '', '', '', '', ''],
+            ['No.', 'Ws (mg)', 'Ds', 'Area Standar', 'Rata-Rata Area Standar', 'SD', '%RSD', 'Tailing Factor', 'Theoretical Plates']
+          ] },
+          { range: `${quoteTab(tabTitle)}!A25:L26`, values: [
+            ['*SAMPEL', '', '', '', '', '', '', '', '', '', '', ''],
+            ['Titik Sampling', 'Area Sampel', 'Ws (mg)', 'W vial + isi', 'W vial kosong', 'Wu (mg)', 'Avg. Wt', 'Ds', 'Du', 'L', 'P', '%Kadar']
+          ] }
+        );
+      }
 
       updates.push(
         { range: `${quoteTab(tabTitle)}!A3`, values: [[`BLEND UNIFORMITY ${(p.sampleName || 'PRODUK').toUpperCase()} (${gr.group.name})`]] },
@@ -10144,18 +10344,39 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
         { range: `${quoteTab(tabTitle)}!F10:F14`, values: [[p.sampleName || '-'], [p.sampleBatch || '-'], [p.sampleMfgDate || '-'], [p.sampleEd || '-'], [p.sampleManufacturer || '-']] }
       );
 
+      const nStd = firstStd ? Math.max(5, firstStd.stdRows.length) : 5;
+      const stdShift = Math.max(0, nStd - 5);
+      const stdAvgR = 23 + stdShift;
+      if (stdShift > 0 && !fromScratch) {
+        await call(SHEETS, 'update_spreadsheet', {
+          spreadsheetId,
+          requests: [{ insertDimension: { range: { sheetId, dimension: 'ROWS', startIndex: 21, endIndex: 21 + stdShift }, inheritFromBefore: true } }]
+        });
+      }
       if (firstStd && firstStdSt) {
+        const endS = 17 + nStd;
         const stdRows = [];
-        for (let i = 0; i < Math.max(5, firstStd.stdRows.length); i++) {
+        for (let i = 0; i < nStd; i++) {
           const r = firstStd.stdRows[i];
-          const endS = 17 + Math.max(5, firstStd.stdRows.length);
           if (i === 0) stdRows.push([1, firstStdSt.ws || '', fValOrExpr(firstStdSt.dsRaw || firstStdSt.ds), r?.area ?? '', fExpr(`=AVERAGE(D18:D${endS})`), fExpr(`=STDEV(D18:D${endS})`), fExpr(`=F18/E18*100`), r?.tail ?? '', r?.plates ?? '']);
           else stdRows.push([i + 1, '', '', r?.area ?? '', '', '', '', r?.tail ?? '', r?.plates ?? '']);
         }
-        updates.push({ range: `${quoteTab(tabTitle)}!A18:I${17 + stdRows.length}`, values: stdRows });
+        updates.push(
+          { range: `${quoteTab(tabTitle)}!A18:I${endS}`, values: stdRows },
+          { range: `${quoteTab(tabTitle)}!A${stdAvgR}`, values: [['Rata-rata']] },
+          { range: `${quoteTab(tabTitle)}!H${stdAvgR}:I${stdAvgR}`, values: [[fExpr(`=AVERAGE(H18:H${endS})`), fExpr(`=AVERAGE(I18:I${endS})`)]] }
+        );
       }
 
-      const startR = 27;
+      const startR = 27 + stdShift;
+      const nSmp = Math.max(1, gr.unitCells.length);
+      const smpShift = Math.max(0, nSmp - 10);
+      if (smpShift > 0 && !fromScratch) {
+        await call(SHEETS, 'update_spreadsheet', {
+          spreadsheetId,
+          requests: [{ insertDimension: { range: { sheetId, dimension: 'ROWS', startIndex: startR + 9, endIndex: startR + 9 + smpShift }, inheritFromBefore: true } }]
+        });
+      }
       const sampleRows = gr.unitCells.map((c, ci) => {
         const rn = startR + ci;
         const wuCell = cubu.buWeighMode === 'vial_tare' ? fExpr(`=D${rn}-E${rn}`) : (isFinite(c.wu) ? c.wu : '');
@@ -10177,15 +10398,51 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
       });
       const endR = startR + Math.max(0, sampleRows.length - 1);
       updates.push({ range: `${quoteTab(tabTitle)}!A${startR}:L${endR}`, values: sampleRows });
-      const avgR = endR + 1;
+      if (sampleRows.length < 10) {
+        const blanks = Array.from({ length: 10 - sampleRows.length }, () => Array(12).fill(''));
+        updates.push({ range: `${quoteTab(tabTitle)}!A${endR + 1}:L${startR + 9}`, values: blanks });
+      }
+      const avgR = startR + Math.max(10, sampleRows.length);
+      const sdR = avgR + 1;
       updates.push({
         range: `${quoteTab(tabTitle)}!A${avgR}:L${avgR + 2}`,
         values: [
           ['Rata-rata', '', '', '', '', '', '', '', '', '', '', fExpr(`=AVERAGE(L${startR}:L${endR})`)],
           ['SD', '', '', '', '', '', '', '', '', '', '', fExpr(`=STDEV(L${startR}:L${endR})`)],
-          ['%RSD', '', '', '', '', '', '', '', '', '', '', fExpr(`=L${avgR + 1}/L${avgR}*100`)]
+          ['%RSD', '', '', '', '', '', '', '', '', '', '', fExpr(`=L${sdR}/L${avgR}*100`)]
         ]
       });
+
+      const critR = avgR + 6;
+      const platesLim = toNum(p.critPlatesMin) || 2000;
+      const tailLim = toNum(p.critTailMax) || 2.0;
+      const rsdLim = toNum(p.critRsdMax) || 2.0;
+      const buSdLim = toNum(cubu.buCrit?.sdMax) || 3.0;
+      if (fromScratch) {
+        updates.push({
+          range: `${quoteTab(tabTitle)}!A${critR - 2}:E${critR + 3}`,
+          values: [
+            ['Kriteria Penerimaan', '', '', '', ''],
+            ['Komponen', 'Parameter', 'Hasil', 'Kriteria penerimaan', 'Kesimpulan'],
+            ['Standar', 'Theoretical plates', '', '', ''],
+            ['', 'Tailing Factor', '', '', ''],
+            ['', 'RSD', '', '', ''],
+            ['Sampel', 'SD', '', '', '']
+          ]
+        });
+      }
+      updates.push({
+        range: `${quoteTab(tabTitle)}!C${critR}:E${critR + 3}`,
+        values: [
+          [fExpr(`=I${stdAvgR}`), `NLT ${platesLim}`, fExpr(`=IF(ISNUMBER(I${stdAvgR})${fArgSep}IF(I${stdAvgR}>=${fNum(platesLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
+          [fExpr(`=H${stdAvgR}`), `NMT ${tailLim}`, fExpr(`=IF(ISNUMBER(H${stdAvgR})${fArgSep}IF(H${stdAvgR}<=${fNum(tailLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
+          [fExpr(`=G18/100`), `NMT ${rsdLim}%`, fExpr(`=IF(ISNUMBER(G18)${fArgSep}IF(G18<=${fNum(rsdLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
+          [fExpr(`=L${sdR}/100`), `SD ≤ ${buSdLim}%`, fExpr(`=IF(ISNUMBER(L${sdR})${fArgSep}IF(L${sdR}<=${fNum(buSdLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
+        ]
+      });
+      if (p.scientist) {
+        updates.push({ range: `${quoteTab(tabTitle)}!A${avgR + 15}`, values: [[p.scientist]] });
+      }
       if (!opts.isNewCopy && coverSheet && gi === 0) {
         const ct = coverSheet.properties.title;
         updates.push(
@@ -10194,21 +10451,32 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
           { range: `${quoteTab(ct)}!E13`, values: [[`SD ≤ ${cubu.buCrit.sdMax || '3.0'}%`]] }
         );
       }
-    }
-  } else {
-    for (let gi = 0; gi < groups.length; gi++) {
-      const gr = groups[gi];
-      const isCoat = /coat|salut/i.test(gr.group.name) || gi === 1;
-      const cuTab = isCoat
-        ? (sheets.find(s => s.properties.title.trim().toLowerCase() === 'content uniformity coat') || sheets.find(s => s.properties.title.trim().toLowerCase() === 'content uniformity core'))
-        : (sheets.find(s => s.properties.title.trim().toLowerCase() === 'content uniformity core') || sheets.find(s => s.properties.title.trim().toLowerCase() === 'content uniformity coat'));
-      const avTab = isCoat
-        ? (sheets.find(s => s.properties.title.trim().toLowerCase() === 'av coat') || sheets.find(s => s.properties.title.trim().toLowerCase() === 'av core'))
-        : (sheets.find(s => s.properties.title.trim().toLowerCase() === 'av core') || sheets.find(s => s.properties.title.trim().toLowerCase() === 'av coat'));
-      if (!cuTab) continue;
-      const cuTitle = cuTab.properties.title;
-      keptSheetIds.add(cuTab.properties.sheetId);
-      if (avTab) keptSheetIds.add(avTab.properties.sheetId);
+    } else {
+      const cuTitle = tabTitle;
+      const avTab = job.avSheet;
+      const isCoat = job.isCoat;
+      if (fromScratch) {
+        updates.push(
+          { range: `${quoteTab(cuTitle)}!A1`, values: [['LAPORAN ANALISA']] },
+          { range: `${quoteTab(cuTitle)}!A6:A7`, values: [['Tanggal Analisa'], ['Scientist AD']] },
+          { range: `${quoteTab(cuTitle)}!A10:E15`, values: [
+            ['Informasi Standar', '', '', 'Informasi Sampel', ''],
+            ['Nama', '', '', 'Nama', ''],
+            ['No. LSA', '', '', 'Batch No.', ''],
+            ['Potensi', '', '', 'Manufacturing date', ''],
+            ['Expired Date', '', '', 'Expired date', ''],
+            ['Manufacturer', '', '', 'Manufacturer', '']
+          ] },
+          { range: `${quoteTab(cuTitle)}!A18:H19`, values: [
+            ['*STANDAR', '', '', '', '', '', '', ''],
+            ['No.', 'Ws (mg)', 'Ds', 'Area', 'Rata-Rata Area Standar', 'SD', '%RSD', 'Tailing Factor']
+          ] },
+          { range: `${quoteTab(cuTitle)}!A27:H28`, values: [
+            [`*${gr.group.name.toUpperCase()}`, '', '', '', '', '', '', ''],
+            ['No', cubu.cuMethod === 'wv' ? 'Bobot Netto (mg)' : 'Area Sampel', 'Ws (mg)', 'Ds', 'Du', 'L', 'P', '%Kadar']
+          ] }
+        );
+      }
 
       updates.push(
         { range: `${quoteTab(cuTitle)}!A3`, values: [[`CONTENT UNIFORMITY ${(p.sampleName || 'PRODUK').toUpperCase()} (${gr.group.name})`]] },
@@ -10217,8 +10485,16 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
         { range: `${quoteTab(cuTitle)}!E11:E15`, values: [[p.sampleName || '-'], [p.sampleBatch || '-'], [p.sampleMfgDate || '-'], [p.sampleEd || '-'], [p.sampleManufacturer || '-']] }
       );
 
+      const nStd = (firstStd && firstStdSt && cubu.cuMethod !== 'wv') ? Math.max(5, firstStd.stdRows.length) : 5;
+      const stdShift = (firstStd && firstStdSt && cubu.cuMethod !== 'wv') ? Math.max(0, nStd - 5) : 0;
+      const stdAvgR = 25 + stdShift;
+      if (stdShift > 0 && !fromScratch) {
+        await call(SHEETS, 'update_spreadsheet', {
+          spreadsheetId,
+          requests: [{ insertDimension: { range: { sheetId, dimension: 'ROWS', startIndex: 23, endIndex: 23 + stdShift }, inheritFromBefore: true } }]
+        });
+      }
       if (firstStd && firstStdSt && cubu.cuMethod !== 'wv') {
-        const nStd = Math.max(5, firstStd.stdRows.length);
         const endS = 19 + nStd;
         const stdRows = [];
         for (let i = 0; i < nStd; i++) {
@@ -10226,10 +10502,22 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
           if (i === 0) stdRows.push([1, firstStdSt.ws || '', fValOrExpr(firstStdSt.dsRaw || firstStdSt.ds), r?.area ?? '', fExpr(`=AVERAGE(D20:D${endS})`), fExpr(`=STDEV(D20:D${endS})`), fExpr(`=F20/E20*100`), r?.tail ?? '']);
           else stdRows.push([i + 1, '', '', r?.area ?? '', '', '', '', r?.tail ?? '']);
         }
-        updates.push({ range: `${quoteTab(cuTitle)}!A20:H${endS}`, values: stdRows });
+        updates.push(
+          { range: `${quoteTab(cuTitle)}!A20:H${endS}`, values: stdRows },
+          { range: `${quoteTab(cuTitle)}!A${stdAvgR}`, values: [['Rata-rata']] },
+          { range: `${quoteTab(cuTitle)}!H${stdAvgR}`, values: [[fExpr(`=AVERAGE(H20:H${endS})`)]] }
+        );
       }
 
-      const startR = 29;
+      const startR = 29 + stdShift;
+      const nSmp = Math.max(1, gr.unitCells.length);
+      const smpShift = Math.max(0, nSmp - 10);
+      if (smpShift > 0 && !fromScratch) {
+        await call(SHEETS, 'update_spreadsheet', {
+          spreadsheetId,
+          requests: [{ insertDimension: { range: { sheetId, dimension: 'ROWS', startIndex: startR + 9, endIndex: startR + 9 + smpShift }, inheritFromBefore: true } }]
+        });
+      }
       const sampleRows = gr.unitCells.map((c, ci) => {
         const rn = startR + ci;
         if (cubu.cuMethod === 'wv') {
@@ -10240,7 +10528,11 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
       });
       const endR = startR + Math.max(0, sampleRows.length - 1);
       updates.push({ range: `${quoteTab(cuTitle)}!A${startR}:H${endR}`, values: sampleRows });
-      const avgR = endR + 1;
+      if (sampleRows.length < 10) {
+        const blanks = Array.from({ length: 10 - sampleRows.length }, () => Array(8).fill(''));
+        updates.push({ range: `${quoteTab(cuTitle)}!A${endR + 1}:H${startR + 9}`, values: blanks });
+      }
+      const avgR = startR + Math.max(10, sampleRows.length);
       const sdR = avgR + 1;
       updates.push({
         range: `${quoteTab(cuTitle)}!A${avgR}:H${avgR + 2}`,
@@ -10251,6 +10543,7 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
         ]
       });
 
+      const critAvRow = sdR + (isCoat ? 9 : 8);
       if (avTab) {
         const avT = avTab.properties.title;
         const lowerLim = toNum(cubu.cuLowerSpec) || 90.0;
@@ -10286,7 +10579,14 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
           );
         }
         const critAvCell = gr.unitCells.length >= 30 ? 'H32' : 'H18';
-        updates.push({ range: `${quoteTab(cuTitle)}!D${sdR + 5}`, values: [[fExpr(`='${avT}'!${critAvCell}`)]] });
+        updates.push({
+          range: `${quoteTab(cuTitle)}!C${critAvRow}:E${critAvRow}`,
+          values: [[
+            fExpr(`='${avT}'!${critAvCell}`),
+            `AV ≤ ${L1}`,
+            fExpr(`=IF(ISNUMBER('${avT}'!${critAvCell})${fArgSep}IF('${avT}'!${critAvCell}<(${fNum(L1)}+0.05)${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)
+          ]]
+        });
       }
 
       if (!opts.isNewCopy && coverSheet) {
@@ -10301,12 +10601,16 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
     }
   }
 
-  if (opts.isNewCopy && keptSheetIds.size > 0) {
-    const delReqs = sheets.filter(s => !keptSheetIds.has(s.properties.sheetId)).map(s => ({ deleteSheet: { sheetId: s.properties.sheetId } }));
-    if (delReqs.length) await call(SHEETS, 'update_spreadsheet', { spreadsheetId, requests: delReqs });
+  if (!writtenTabs.length || !updates.length) {
+    throw new Error('Tidak ada tab target yang berhasil ditulis ke spreadsheet tujuan.');
   }
-  if (updates.length) await call(SHEETS, 'batch_update_values', { spreadsheetId, data: updates });
-  return { tabTitle: getActiveCubuDbTab() };
+  await call(SHEETS, 'batch_update_values', { spreadsheetId, data: updates });
+  return {
+    tabTitle: writtenTabs.join(', '),
+    writtenTabs,
+    createdTabs,
+    spreadsheetTitle: sp?.properties?.title || ''
+  };
 }
 
 async function executeSheetsExport(mode) {
@@ -10316,26 +10620,51 @@ async function executeSheetsExport(mode) {
   if (S.busy) return;
   S.busy = true;
   const wrap = $('#exportProgressWrap'), bar = $('#exportProgressBar'), lbl = $('#exportProgressLabel'), pct = $('#exportProgressPct');
-  const setP = (v, t) => { if (wrap) wrap.style.display = 'block'; if (bar) bar.style.width = `${v}%`; if (lbl) lbl.textContent = t; if (pct) pct.textContent = `${v}%`; };
-  setP(20, 'Menyiapkan ekspor BU / CU…');
+  const setP = (v, t, isErr = false) => {
+    if (typeof updateExportProgress === 'function') { updateExportProgress(v, t, isErr); return; }
+    if (wrap) wrap.style.display = 'block';
+    if (bar) { bar.style.width = `${v}%`; bar.style.background = isErr ? 'var(--err)' : 'linear-gradient(90deg,var(--accent),#38bdf8)'; }
+    if (lbl) { lbl.textContent = t; lbl.style.color = isErr ? 'var(--err)' : 'var(--accent)'; }
+    if (pct) pct.textContent = `${v}%`;
+  };
+  setP(20, 'Menyiapkan ekspor BU dan CU…');
   try {
     let targetId = '';
     const title = `Laporan ${cubu.mode} - ${p.sampleName || 'Produk'}`;
     if (mode === 'existing') {
       const raw = ($('#existingSheetInput')?.value || '').trim();
+      const extracted = typeof extractSheetId === 'function' ? extractSheetId(raw) : '';
       const m = raw.match(/\/d\/([a-zA-Z0-9_-]{20,})/);
-      targetId = m ? m[1] : raw;
-      if (!targetId) throw new Error('Tempel link atau ID Spreadsheet tujuan.');
+      targetId = extracted || (m ? m[1] : raw);
+      if (!targetId) throw new Error('Tempel link atau ID Spreadsheet tujuan terlebih dahulu pada kotak Opsi 2.');
+      if ((typeof MASTER_TEMPLATE_IDS !== 'undefined' && MASTER_TEMPLATE_IDS.has(targetId))
+        || (typeof READONLY_SHEET_IDS !== 'undefined' && READONLY_SHEET_IDS.has(targetId))
+        || (typeof isStdDbId === 'function' && isStdDbId(targetId))) {
+        throw new Error('DITOLAK: Spreadsheet Master Template dan Database RS/WS dilindungi dari penulisan langsung. Gunakan Opsi 1 atau tempelkan file salinan milik produk.');
+      }
       markCreated(targetId);
       assertWritable(targetId);
-      await populateMasterKadarTab(targetId, res, { isNewCopy: false });
-      log('Berhasil memperbarui tab laporan & Cover!', 'o');
+      setP(50, 'Memeriksa tab tujuan & menyalin template bila belum ada…');
+      const out = await populateMasterKadarTab(targetId, res, { isNewCopy: false });
+      const docUrl = `https://docs.google.com/spreadsheets/d/${targetId}/edit`;
+      const docTitle = `Pembaruan ${out.tabTitle} — ${out.spreadsheetTitle || p.sampleName || 'Produk'}`;
+      S.exportedSheets = (S.exportedSheets || []).filter(it => it && it.id !== targetId);
+      S.exportedSheets.unshift({ id: targetId, title: docTitle, url: docUrl, ts: Date.now() });
+      lsSet('andev_bucu_sheets', JSON.stringify(S.exportedSheets.slice(0, 20)));
+      if (out.createdTabs && out.createdTabs.length) {
+        log(`Berhasil! Tab ditambahkan dari Master Template: ${out.createdTabs.join(', ')} · Diperbarui: ${out.tabTitle}`, 'o');
+      } else {
+        log(`Berhasil memperbarui tab: ${out.tabTitle}`, 'o');
+      }
     } else {
       assertTemplate(CONFIG.masterTemplate);
+      setP(40, `Menyalin Master Template → "${title}"…`);
       const cp = await call(DRIVE, 'copy_file', { fileId: CONFIG.masterTemplate, title, parentId: S.outputFolderId || CONFIG.outputFolder });
       targetId = cp.id;
       markCreated(targetId);
+      setP(70, 'Mengisi data, rumus aktif, dan Kriteria Penerimaan…');
       await populateMasterKadarTab(targetId, res, { isNewCopy: true });
+      S.exportedSheets = (S.exportedSheets || []).filter(it => it && it.id !== targetId);
       S.exportedSheets.unshift({ id: targetId, title, url: `https://docs.google.com/spreadsheets/d/${targetId}/edit`, ts: Date.now() });
       lsSet('andev_bucu_sheets', JSON.stringify(S.exportedSheets.slice(0, 20)));
       log(`Spreadsheet baru berhasil dibuat: ${title}`, 'o');
@@ -10343,8 +10672,12 @@ async function executeSheetsExport(mode) {
     setP(100, 'Selesai!');
     if (typeof renderExportedList === 'function') renderExportedList();
   } catch (err) {
-    if (wrap) wrap.style.display = 'none';
-    log(`GAGAL ekspor: ${err?.message || String(err)}`, 'e');
+    const msg = typeof errMsg === 'function' ? errMsg(err) : (err?.message || String(err));
+    setP(100, `GAGAL: ${msg}`, true);
+    log(`GAGAL ekspor: ${msg}`, 'e');
+    const hint = $('#sendHint');
+    if (hint) hint.textContent = `Gagal ekspor: ${msg}`;
+    if (typeof askNotice === 'function') await askNotice(msg, 'Ekspor Google Sheets Gagal');
   } finally {
     S.busy = false;
     renderSend();

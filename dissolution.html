@@ -9373,12 +9373,82 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
   const diss = ensureDissCfg(p);
   const sp = await call(SHEETS, 'get_spreadsheet', {
     spreadsheetId,
-    fields: ['properties.locale', 'sheets.properties(sheetId,title)']
+    fields: ['properties.title', 'properties.locale', 'sheets.properties(sheetId,title)']
   });
   const sheetLocale = sp?.properties?.locale || 'en_US';
-  const sheets = sp?.sheets || [];
-  const disoSheet = sheets.find(s => s.properties.title.trim().toLowerCase() === 'disolusi');
-  if (!disoSheet) throw new Error('Tab "Disolusi" tidak ditemukan pada Master Template.');
+  const sheets = [...(sp?.sheets || [])];
+  let disoSheet = sheets.find(s => s.properties.title.trim().toLowerCase() === 'disolusi');
+  let createdDiso = false;
+
+  if (!disoSheet) {
+    if (opts.isNewCopy) {
+      throw new Error('Tab "Disolusi" tidak ditemukan pada Master Template.');
+    }
+    assertTemplate(CONFIG.masterTemplate);
+    const msp = await call(SHEETS, 'get_spreadsheet', {
+      spreadsheetId: CONFIG.masterTemplate,
+      fields: ['sheets.properties(sheetId,title)']
+    });
+    const tplDiso = (msp?.sheets || []).find(s => s.properties.title.trim().toLowerCase() === 'disolusi');
+    if (tplDiso) {
+      log('Tab "Disolusi" belum ada di file tujuan — menyalin dari Master Template…', 'i');
+      try {
+        const existingIds = new Set(sheets.map(s => s.properties?.sheetId));
+        let copied;
+        if (!S.backendUrl && !S.gasUrl && typeof ensureToken === 'function') {
+          const token = await ensureToken();
+          const resp = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(CONFIG.masterTemplate)}/sheets/${encodeURIComponent(String(tplDiso.properties.sheetId))}:copyTo`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ destinationSpreadsheetId: spreadsheetId })
+          });
+          copied = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(copied?.error?.message || `HTTP ${resp.status}`);
+        } else {
+          copied = await call(SHEETS, 'copy_sheet_to', {
+            sourceSpreadsheetId: CONFIG.masterTemplate,
+            sourceSheetId: tplDiso.properties.sheetId,
+            destinationSpreadsheetId: spreadsheetId
+          });
+        }
+        let newSid = copied?.sheetId ?? copied?.properties?.sheetId;
+        if (newSid == null) {
+          const sp2 = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: ['sheets.properties(sheetId,title)'] });
+          const added = (sp2?.sheets || []).find(s => !existingIds.has(s.properties?.sheetId));
+          newSid = added?.properties?.sheetId;
+        }
+        if (newSid == null) throw new Error('Gagal mendapatkan sheetId baru saat menyalin tab "Disolusi".');
+        await call(SHEETS, 'update_spreadsheet', {
+          spreadsheetId,
+          requests: [{ updateSheetProperties: { properties: { sheetId: newSid, title: 'Disolusi' }, fields: 'title' } }]
+        });
+        disoSheet = { properties: { sheetId: newSid, title: 'Disolusi' } };
+        sheets.push(disoSheet);
+        createdDiso = true;
+      } catch (err) {
+        const msg = String(err?.message || err || '');
+        const isAuthOrPermErr = /belum terhubung|unauthenticated|401|ditolak|permission|access|forbidden|403|kedaluwarsa|api_key|quota/i.test(msg);
+        const isUnsupportedCopy = /tidak dikenali|unknown|unsupported|not found|404|405/i.test(msg);
+        if (isAuthOrPermErr || !isUnsupportedCopy) throw err;
+        log(`copy_sheet_to tidak tersedia (${msg}) — membuat tab "Disolusi" baru…`, 'w');
+      }
+    }
+    if (!disoSheet) {
+      const addRes = await call(SHEETS, 'update_spreadsheet', {
+        spreadsheetId,
+        requests: [{ addSheet: { properties: { title: 'Disolusi' } } }]
+      });
+      let newSid = addRes?.replies?.[0]?.addSheet?.properties?.sheetId;
+      if (newSid == null) {
+        const sp2 = await call(SHEETS, 'get_spreadsheet', { spreadsheetId, fields: ['sheets.properties(sheetId,title)'] });
+        const found = (sp2?.sheets || []).find(s => s.properties.title.trim().toLowerCase() === 'disolusi');
+        newSid = found?.properties?.sheetId;
+      }
+      disoSheet = { properties: { sheetId: newSid, title: 'Disolusi' } };
+      sheets.push(disoSheet);
+      createdDiso = true;
+    }
+  }
   const disoTitle = disoSheet.properties.title;
   const disoSheetId = disoSheet.properties.sheetId;
 
@@ -9426,11 +9496,11 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
       const dt = dupTabs[i];
       await populateSingleDisolusiTab(spreadsheetId, dt.sheetId, dt.title, dt.ar, res, p, diss, sheetLocale, (!opts.isNewCopy && i === 0) ? sheets : null);
     }
-    return { tabTitle: dupTabs.map(d => d.title).join(', ') };
+    return { tabTitle: dupTabs.map(d => d.title).join(', '), created: createdDiso, spreadsheetTitle: sp?.properties?.title || '' };
   }
 
   await populateSingleDisolusiTab(spreadsheetId, disoSheetId, disoTitle, analyteList[0], res, p, diss, sheetLocale, opts.isNewCopy ? null : sheets);
-  return { tabTitle: disoTitle };
+  return { tabTitle: disoTitle, created: createdDiso, spreadsheetTitle: sp?.properties?.title || '' };
 }
 
 function setExportProgressUI(pct, label, show = true) {
@@ -9457,16 +9527,27 @@ async function executeSheetsExport(mode) {
     let docTitle = '';
     if (mode === 'existing') {
       const inp = ($('#existingSheetInput')?.value || '').trim();
+      const extracted = typeof extractSheetId === 'function' ? extractSheetId(inp) : '';
       const m = inp.match(/\/d\/([a-zA-Z0-9_-]{20,})/);
-      targetId = m ? m[1] : inp;
+      targetId = extracted || (m ? m[1] : inp);
       if (!targetId) throw new Error('Tempel link atau ID Spreadsheet tujuan terlebih dahulu.');
+      if ((typeof MASTER_TEMPLATE_IDS !== 'undefined' && MASTER_TEMPLATE_IDS.has(targetId))
+        || (typeof READONLY_SHEET_IDS !== 'undefined' && READONLY_SHEET_IDS.has(targetId))
+        || (typeof isStdDbId === 'function' && isStdDbId(targetId))) {
+        throw new Error('DITOLAK: Spreadsheet Master Template dan Database RS/WS dilindungi dari penulisan langsung. Gunakan Opsi 1 atau tempelkan file salinan milik produk.');
+      }
       markCreated(targetId);
       assertWritable(targetId);
       setExportProgressUI(50, 'Menulis data & rumus Disolusi ke tab…', true);
-      await populateMasterKadarTab(targetId, res, { isNewCopy: false });
+      const out = await populateMasterKadarTab(targetId, res, { isNewCopy: false });
       docUrl = `https://docs.google.com/spreadsheets/d/${targetId}/edit`;
-      docTitle = 'Spreadsheet Laporan Produk';
-      log('Berhasil memperbarui tab "Disolusi" dan "Cover"!', 'o');
+      docTitle = `Pembaruan ${out.tabTitle} — ${out.spreadsheetTitle || p.sampleName || 'Laporan Produk'}`;
+      S.exportedSheets = (S.exportedSheets || []).filter(it => it && it.id !== targetId);
+      S.exportedSheets.unshift({ id: targetId, title: docTitle, url: docUrl, at: new Date().toISOString(), ts: Date.now() });
+      lsSet('andev_diss_sheets', JSON.stringify(S.exportedSheets.slice(0, 20)));
+      log(out.created
+        ? `Berhasil! Tab "${out.tabTitle}" ditambahkan dari Master Template & diperbarui!`
+        : `Berhasil memperbarui tab "${out.tabTitle}" dan "Cover"!`, 'o');
     } else {
       assertTemplate(CONFIG.masterTemplate);
       docTitle = `Laporan Disolusi - ${p.sampleName || 'Produk'}${p.sampleBatch ? ' (' + p.sampleBatch + ')' : ''}`;
@@ -9481,27 +9562,35 @@ async function executeSheetsExport(mode) {
       setExportProgressUI(70, 'Mengisi data, rumus kumulatif & evaluasi USP <711>…', true);
       await populateMasterKadarTab(targetId, res, { isNewCopy: true });
       docUrl = `https://docs.google.com/spreadsheets/d/${targetId}/edit`;
-      S.exportedSheets.unshift({ id: targetId, title: docTitle, url: docUrl, at: new Date().toISOString() });
+      S.exportedSheets = (S.exportedSheets || []).filter(it => it && it.id !== targetId);
+      S.exportedSheets.unshift({ id: targetId, title: docTitle, url: docUrl, at: new Date().toISOString(), ts: Date.now() });
       lsSet('andev_diss_sheets', JSON.stringify(S.exportedSheets.slice(0, 20)));
       log(`Spreadsheet baru berhasil dibuat: ${docTitle}`, 'o');
     }
 
     setExportProgressUI(100, 'Ekspor selesai!', true);
-    const outBox = $('#sendOut');
-    if (outBox && docUrl) {
-      outBox.prepend(
-        h('div', { class: 'p5-result-item banner ok', style: 'display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap' },
-          h('div', null,
-            h('strong', null, `✓ ${docTitle}`),
-            h('div', { class: 'small muted' }, 'Tab Disolusi berhasil disinkronkan')
-          ),
-          h('a', { href: docUrl, target: '_blank', rel: 'noopener', class: 'btn primary small' }, 'Buka Google Sheet ↗')
-        )
-      );
+    if (typeof renderExportedList === 'function') {
+      renderExportedList();
+    } else {
+      const outBox = $('#sendOut');
+      if (outBox && docUrl) {
+        outBox.prepend(
+          h('div', { class: 'p5-result-item banner ok', style: 'display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap' },
+            h('div', null,
+              h('strong', null, `✓ ${docTitle}`),
+              h('div', { class: 'small muted' }, 'Tab Disolusi berhasil disinkronkan')
+            ),
+            h('a', { href: docUrl, target: '_blank', rel: 'noopener', class: 'btn primary small' }, 'Buka Google Sheet ↗')
+          )
+        );
+      }
     }
   } catch (err) {
-    setExportProgressUI(0, 'Gagal ekspor', false);
-    log(`GAGAL ekspor: ${err?.message || String(err)}`, 'e');
+    const msg = typeof errMsg === 'function' ? errMsg(err) : (err?.message || String(err));
+    if (typeof updateExportProgress === 'function') updateExportProgress(100, `GAGAL: ${msg}`, true);
+    else setExportProgressUI(0, `Gagal ekspor: ${msg}`, true);
+    log(`GAGAL ekspor: ${msg}`, 'e');
+    if (typeof askNotice === 'function') await askNotice(msg, 'Ekspor Google Sheets Gagal');
   } finally {
     S.busy = false;
     renderSend();
