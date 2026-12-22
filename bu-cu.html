@@ -6225,6 +6225,21 @@ function renderPdfInfoTable(doc, startY, leftRows, rightRows, leftTitle = 'Infor
   return doc.lastAutoTable.finalY + 5;
 }
 
+function sanitizePdfText(val) {
+  return String(val ?? '')
+    .replace(/[Xx]\u0304|\u0100/g, 'Mean')
+    .replace(/X\u0304/g, 'Mean')
+    .replace(/≤/g, '<=')
+    .replace(/≥/g, '>=')
+    .replace(/[–—]/g, '-')
+    .replace(/[µμ]/g, 'u')
+    .replace(/₂/g, '2')
+    .replace(/→/g, '->')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function renderPdfCriteriaTable(doc, curY, criteriaRows) {
   const c = PDF_REPORT_SPEC.colors;
   const critStartY = renderPdfSectionTitle(doc, curY > 235 ? (doc.addPage(), 16) : curY, 'KRITERIA PENERIMAAN', 24);
@@ -6232,9 +6247,9 @@ function renderPdfCriteriaTable(doc, curY, criteriaRows) {
   const list = criteriaRows || [];
   let ci = 0;
   while (ci < list.length) {
-    const grpLbl = list[ci].componentGroup || list[ci].component || '';
+    const grpLbl = sanitizePdfText(list[ci].componentGroup || list[ci].component || '');
     let sp = 1;
-    while (grpLbl && ci + sp < list.length && (list[ci + sp].componentGroup || '') === grpLbl && !list[ci + sp].component) sp++;
+    while (grpLbl && ci + sp < list.length && sanitizePdfText(list[ci + sp].componentGroup || '') === grpLbl && !list[ci + sp].component) sp++;
     for (let k = 0; k < sp; k++) {
       const cr = list[ci + k];
       const row = [];
@@ -6243,9 +6258,9 @@ function renderPdfCriteriaTable(doc, curY, criteriaRows) {
       }
       const isOk = cr.pass === true, isErr = cr.pass === false;
       row.push(
-        { content: cr.parameter || '-', styles: { halign: 'left' } },
-        { content: cr.resultText || '-', styles: { halign: 'center', fontStyle: 'bold', textColor: isErr ? c.errText : c.textDark, ...(isErr ? { fillColor: c.errBg } : {}) } },
-        { content: cr.criteriaText || '-', styles: { halign: 'center' } },
+        { content: sanitizePdfText(cr.parameter || '-'), styles: { halign: 'left' } },
+        { content: sanitizePdfText(cr.resultText || '-'), styles: { halign: 'center', fontStyle: 'bold', textColor: isErr ? c.errText : c.textDark, ...(isErr ? { fillColor: c.errBg } : {}) } },
+        { content: sanitizePdfText(cr.criteriaText || '-'), styles: { halign: 'center' } },
         {
           content: isOk ? 'Memenuhi Syarat' : (isErr ? 'Tidak Memenuhi Syarat' : 'Belum Lengkap'),
           styles: {
@@ -6270,14 +6285,14 @@ function renderPdfCriteriaTable(doc, curY, criteriaRows) {
     ]],
     body: pdfCritBody,
     theme: 'grid',
-    styles: { ...PDF_REPORT_SPEC.tableStyles },
+    styles: { ...PDF_REPORT_SPEC.tableStyles, overflow: 'linebreak' },
     headStyles: { ...PDF_REPORT_SPEC.headStyles },
     columnStyles: {
-      0: { cellWidth: 44, halign: 'left' },
-      1: { cellWidth: 42, halign: 'left' },
-      2: { cellWidth: 24, halign: 'center' },
-      3: { cellWidth: 36, halign: 'center' },
-      4: { cellWidth: 36, halign: 'center' }
+      0: { cellWidth: 34, halign: 'left' },
+      1: { cellWidth: 36, halign: 'left' },
+      2: { cellWidth: 42, halign: 'center' },
+      3: { cellWidth: 38, halign: 'center' },
+      4: { cellWidth: 32, halign: 'center' }
     },
     margin: { left: 14, right: 14 }
   });
