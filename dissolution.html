@@ -3026,8 +3026,8 @@ function evaluateAcceptanceCriteria({ p, profile, model, stdSets, uksSets, stdSt
     const u = meta.unit || '';
     const d = rule.param === 'plates' ? 0 : 1;
     const mn = toNum(rule.min), mx = toNum(rule.max);
-    if (rule.op === 'max') return `NMT ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
-    if (rule.op === 'min') return `NLT ${isFinite(mn) ? fmt(mn, d) : '?'}${u}`;
+    if (rule.op === 'max') return `≤ ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
+    if (rule.op === 'min') return `≥ ${isFinite(mn) ? fmt(mn, d) : '?'}${u}`;
     return `${isFinite(mn) ? fmt(mn, d) : '?'} - ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
   };
 
@@ -3052,7 +3052,7 @@ function evaluateAcceptanceCriteria({ p, profile, model, stdSets, uksSets, stdSt
       parameter: 'Koefisien Korelasi (r)',
       valueNum: calibRes.r,
       resultText: isFinite(calibRes.r) ? fmt(calibRes.r, 4) : '–',
-      criteriaText: `NLT ${fmt(rMinLim, 3)}`,
+      criteriaText: `≥ ${fmt(rMinLim, 3)}`,
       pass: isFinite(calibRes.r) ? calibRes.r >= rMinLim : null,
       kind: 'calib_r',
       analyteId: profile ? profile.id : ''
@@ -3066,7 +3066,7 @@ function evaluateAcceptanceCriteria({ p, profile, model, stdSets, uksSets, stdSt
         parameter: '%y-intercept',
         valueNum: calibRes.yIntPct,
         resultText: isFinite(calibRes.yIntPct) ? `${fmt(calibRes.yIntPct, 2)}%` : '–',
-        criteriaText: `NMT ${fmt(yMaxLim, 1)}%`,
+        criteriaText: `≤ ${fmt(yMaxLim, 1)}%`,
         pass: isFinite(calibRes.yIntPct) ? calibRes.yIntPct <= yMaxLim : null,
         kind: 'calib_yint',
         analyteId: profile ? profile.id : ''
@@ -6007,7 +6007,7 @@ Aturan: Blank/Pelarut/Placebo -> ignore; Standar/STD/WS -> std; BS Mid -> bsMid;
               ),
               h('span', { class: 'small muted' }, pg.files.join(', '))
             ),
-            h('div', { class: 'small muted' }, 'Contoh baris: ' + pg.items.slice(0, 3).map(x => `${x.name} (Area: ${fmt(x.area, 2)})`).join(' · ')),
+            h('div', { class: 'small muted' }, 'Contoh baris: ' + pg.items.slice(0, 3).map(x => `${x.name} (Area: ${fmt(x.area, 4)})`).join(' · ')),
             h('div', { class: 'res-grid' },
               h('label', { class: 'f' }, 'Kategori Baris',
                 h('select', { onchange: e => { d.action = e.target.value; render(); } },
@@ -9630,7 +9630,7 @@ function renderParams() {
           h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Waktu (mnt)', value: sp.time || '', oninput: e => { sp.time = e.target.value; } }),
           h('input', { type: 'text', placeholder: 'Label (mis. 1 jam)', value: sp.label || '', oninput: e => { sp.label = e.target.value; } }),
           h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Min (%)', value: sp.min || '', oninput: e => { sp.min = e.target.value; } }),
-          h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Max (kosong=NLT)', value: sp.max || '', oninput: e => { sp.max = e.target.value; } }),
+          h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Max (kosong=≥)', value: sp.max || '', oninput: e => { sp.max = e.target.value; } }),
           h('button', { type: 'button', class: 'btn small', onclick: () => { if (diss.erSpecs.length > 1) { diss.erSpecs.splice(si, 1); renderParams(); } } }, '✕')
         ))
       ) : null,
@@ -9656,8 +9656,8 @@ function renderParams() {
             Object.entries(SST_PARAM_META).map(([k, m]) => h('option', { value: k, selected: rule.param === k }, m.label))
           ),
           h('select', { style: 'width:90px', onchange: e => { rule.op = e.target.value; renderParams(); } },
-            h('option', { value: 'max', selected: rule.op === 'max' }, 'NMT (≤)'),
-            h('option', { value: 'min', selected: rule.op === 'min' }, 'NLT (≥)'),
+            h('option', { value: 'max', selected: rule.op === 'max' }, '≤'),
+            h('option', { value: 'min', selected: rule.op === 'min' }, '≥'),
             h('option', { value: 'range', selected: rule.op === 'range' }, 'Rentang')
           ),
           rule.op !== 'max' ? h('input', { type: 'text', placeholder: 'Min', style: 'width:75px', value: rule.min || '', oninput: e => { rule.min = e.target.value; } }) : null,

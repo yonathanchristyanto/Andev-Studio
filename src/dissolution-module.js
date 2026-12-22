@@ -3172,7 +3172,7 @@ function renderParams() {
           h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Waktu (mnt)', value: sp.time || '', oninput: e => { sp.time = e.target.value; } }),
           h('input', { type: 'text', placeholder: 'Label (mis. 1 jam)', value: sp.label || '', oninput: e => { sp.label = e.target.value; } }),
           h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Min (%)', value: sp.min || '', oninput: e => { sp.min = e.target.value; } }),
-          h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Max (kosong=NLT)', value: sp.max || '', oninput: e => { sp.max = e.target.value; } }),
+          h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Max (kosong=≥)', value: sp.max || '', oninput: e => { sp.max = e.target.value; } }),
           h('button', { type: 'button', class: 'btn small', onclick: () => { if (diss.erSpecs.length > 1) { diss.erSpecs.splice(si, 1); renderParams(); } } }, '✕')
         ))
       ) : null,
@@ -3198,8 +3198,8 @@ function renderParams() {
             Object.entries(SST_PARAM_META).map(([k, m]) => h('option', { value: k, selected: rule.param === k }, m.label))
           ),
           h('select', { style: 'width:90px', onchange: e => { rule.op = e.target.value; renderParams(); } },
-            h('option', { value: 'max', selected: rule.op === 'max' }, 'NMT (≤)'),
-            h('option', { value: 'min', selected: rule.op === 'min' }, 'NLT (≥)'),
+            h('option', { value: 'max', selected: rule.op === 'max' }, '≤'),
+            h('option', { value: 'min', selected: rule.op === 'min' }, '≥'),
             h('option', { value: 'range', selected: rule.op === 'range' }, 'Rentang')
           ),
           rule.op !== 'max' ? h('input', { type: 'text', placeholder: 'Min', style: 'width:75px', value: rule.min || '', oninput: e => { rule.min = e.target.value; } }) : null,

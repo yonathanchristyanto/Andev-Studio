@@ -3823,8 +3823,8 @@ function evaluateAcceptanceCriteria({ p, profile, model, stdSets, uksSets, stdSt
     const u = meta.unit || '';
     const d = rule.param === 'plates' ? 0 : 1;
     const mn = toNum(rule.min), mx = toNum(rule.max);
-    if (rule.op === 'max') return `NMT ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
-    if (rule.op === 'min') return `NLT ${isFinite(mn) ? fmt(mn, d) : '?'}${u}`;
+    if (rule.op === 'max') return `≤ ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
+    if (rule.op === 'min') return `≥ ${isFinite(mn) ? fmt(mn, d) : '?'}${u}`;
     return `${isFinite(mn) ? fmt(mn, d) : '?'} - ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
   };
 
@@ -3849,7 +3849,7 @@ function evaluateAcceptanceCriteria({ p, profile, model, stdSets, uksSets, stdSt
       parameter: 'Koefisien Korelasi (r)',
       valueNum: calibRes.r,
       resultText: isFinite(calibRes.r) ? fmt(calibRes.r, 4) : '–',
-      criteriaText: `NLT ${fmt(rMinLim, 3)}`,
+      criteriaText: `≥ ${fmt(rMinLim, 3)}`,
       pass: isFinite(calibRes.r) ? calibRes.r >= rMinLim : null,
       kind: 'calib_r',
       analyteId: profile ? profile.id : ''
@@ -3863,7 +3863,7 @@ function evaluateAcceptanceCriteria({ p, profile, model, stdSets, uksSets, stdSt
         parameter: '%y-intercept',
         valueNum: calibRes.yIntPct,
         resultText: isFinite(calibRes.yIntPct) ? `${fmt(calibRes.yIntPct, 2)}%` : '–',
-        criteriaText: `NMT ${fmt(yMaxLim, 1)}%`,
+        criteriaText: `≤ ${fmt(yMaxLim, 1)}%`,
         pass: isFinite(calibRes.yIntPct) ? calibRes.yIntPct <= yMaxLim : null,
         kind: 'calib_yint',
         analyteId: profile ? profile.id : ''
@@ -5899,7 +5899,7 @@ function renderCheck(){
     s.stdRows.forEach((r, idx) => {
       const sumNote = (isSum && Array.isArray(r.peakBreakdown) && r.peakBreakdown.length > 1)
         ? h('div', { class: 'small muted', style: 'font-size:10.5px;margin-top:2px' },
-            r.peakBreakdown.map(b => `${b.compound}: ${fmt(b.area, 1)}${b.rrf !== 1 ? '/RRF ' + b.rrf : ''}`).join(' + '))
+            r.peakBreakdown.map(b => `${b.compound}: ${fmt(b.area, 4)}${b.rrf !== 1 ? '/RRF ' + b.rrf : ''}`).join(' + '))
         : null;
       const trCells = [
         h('td', { class: 'ctr', style: 'font-weight:600' }, String(idx + 1)),
@@ -6141,7 +6141,7 @@ function renderCheck(){
       pt.reps.forEach(rp => {
         const sumSubNote = (isSum && Array.isArray(rp.peakBreakdown) && rp.peakBreakdown.length > 1)
           ? h('div', { class: 'small muted', style: 'font-size:10.5px;margin-top:2px' },
-              rp.peakBreakdown.map(b => `${b.compound}: ${fmt(b.area, 1)} (${isFinite(b.pctShare) ? fmt(b.pctShare, 1) + '%' : '–'})`).join(' + '))
+              rp.peakBreakdown.map(b => `${b.compound}: ${fmt(b.area, 4)} (${isFinite(b.pctShare) ? fmt(b.pctShare, 1) + '%' : '–'})`).join(' + '))
           : null;
 
         const rowCells = [
@@ -8946,8 +8946,8 @@ function renderParams(){
           style: 'font-size:12px;padding:4px 6px;width:100%',
           onchange: e => { r.op = e.target.value; if (activeSstHolder === p) syncLegacyCritFromRules(p); renderParams(); }
         },
-          h('option', { value: 'max', selected: r.op === 'max' }, 'NMT (≤)'),
-          h('option', { value: 'min', selected: r.op === 'min' }, 'NLT (≥)'),
+          h('option', { value: 'max', selected: r.op === 'max' }, '≤'),
+          h('option', { value: 'min', selected: r.op === 'min' }, '≥'),
           h('option', { value: 'range', selected: r.op === 'range' }, 'Rentang')
         )
       ),
@@ -9869,8 +9869,8 @@ function renderResults(){
       const tr = h('tr', null, h('td', { class: 'ctr' }, String(idx + 1)));
       if (idx === 0){
         tr.append(
-          h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(st.ws) ? fmt(st.ws, 2) : '–'),
-          h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(st.ds) ? fmt(st.ds, 2) : '–')
+          h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(st.ws) ? fmt(st.ws, 1) : '–'),
+          h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(st.ds) ? fmt(st.ds, 1) : '–')
         );
       }
       if (isIs){
@@ -10065,7 +10065,7 @@ function renderResults(){
           );
         } else {
           const sumBreakdownEl = (activeRes.sumActive && Array.isArray(rp.peakBreakdown) && rp.peakBreakdown.length > 1)
-            ? h('div', { class: 'small muted', style: 'font-size:10px' }, rp.peakBreakdown.map(b => `${b.compound}: ${fmt(b.area, 1)}`).join(' + '))
+            ? h('div', { class: 'small muted', style: 'font-size:10px' }, rp.peakBreakdown.map(b => `${b.compound}: ${fmt(b.area, 4)}`).join(' + '))
             : null;
           tr.append(h('td', null, isFinite(rp.area) ? fmt(rp.area, 4) : '–', sumBreakdownEl));
         }
@@ -10077,7 +10077,7 @@ function renderResults(){
           tr.append(h('td', null, isFinite(rp.calcConc) ? fmtSmartNum(rp.calcConc, 4) : '–'));
         }
         if (showWsDsP && grpFirstRow){
-          tr.append(h('td', { rowSpan: totalRowsInGrp, class: 'merged-cell ctr param-muted' }, (stdSt && isFinite(stdSt.ws)) ? fmt(stdSt.ws, 2) : '–'));
+          tr.append(h('td', { rowSpan: totalRowsInGrp, class: 'merged-cell ctr param-muted' }, (stdSt && isFinite(stdSt.ws)) ? fmt(stdSt.ws, 1) : '–'));
           grpFirstRow = false;
         }
         if (isLiqWt){
@@ -10091,7 +10091,7 @@ function renderResults(){
         }
         if (rIdx === 0){
           if (activeRes.isPowder){
-            tr.append(h('td', { rowSpan: nReps, class: 'merged-cell param-muted' }, isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '–'));
+            tr.append(h('td', { rowSpan: nReps, class: 'merged-cell param-muted' }, isFinite(pr.avgWt) ? fmt(pr.avgWt, 1) : '–'));
           }
           if (showWsDsP){
             tr.append(h('td', { rowSpan: nReps, class: 'merged-cell param-muted' }, (stdSt && isFinite(stdSt.ds)) ? fmtSmartNum(stdSt.ds, 2) : '–'));
@@ -10522,7 +10522,7 @@ function printReportWindow(){
         <tbody>
           ${s.stdRows.map((r, i) => `<tr>
             <td class="ctr">${i + 1}</td>
-            ${i === 0 ? `<td rowspan="${nRows}" class="ctr" style="font-weight:600">${isFinite(st.ws) ? fmt(st.ws, 2) : '-'}</td><td rowspan="${nRows}" class="ctr" style="font-weight:600">${fmtSmartNum(st.ds)}</td>` : ''}
+            ${i === 0 ? `<td rowspan="${nRows}" class="ctr" style="font-weight:600">${isFinite(st.ws) ? fmt(st.ws, 1) : '-'}</td><td rowspan="${nRows}" class="ctr" style="font-weight:600">${fmtSmartNum(st.ds)}</td>` : ''}
             ${isIs ? `<td class="num">${isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '-'}</td><td class="num">${isFinite(toNum(r.isArea)) ? fmt(toNum(r.isArea), 4) : '-'}</td><td class="num">${isFinite(toNum(r.respVal)) ? fmt(toNum(r.respVal), 4) : '-'}</td>` : `<td class="num">${isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '-'}</td>`}
             ${i === 0 ? `<td rowspan="${nRows}" class="num" style="font-weight:700">${isFinite(st.meanArea) ? fmt(st.meanArea, 4) : '-'}</td><td rowspan="${nRows}" class="num">${isFinite(st.sdArea) ? fmt(st.sdArea, 4) : '-'}</td><td rowspan="${nRows}" class="ctr" style="font-weight:700;${rsdBad ? 'color:#b91c1c;background:#fef2f2' : ''}">${isFinite(st.rsdArea) ? fmt(st.rsdArea, 2) + '%' : '-'}</td>` : ''}
             <td class="ctr">${isFinite(toNum(r.tail)) ? fmt(toNum(r.tail), 1) : '-'}</td>
@@ -10552,10 +10552,10 @@ function printReportWindow(){
             ${isV ? `<td class="num">${isFinite(rp.area) ? fmt(rp.area, 4) : '-'}</td><td class="num">${isFinite(rp.area2) ? fmt(rp.area2, 4) : '-'}</td><td class="num">${isFinite(rp.calcConc) ? fmtSmartNum(rp.calcConc, 4) : '-'}</td>` : (isIs ? `<td class="num">${isFinite(rp.area) ? fmt(rp.area, 4) : '-'}</td><td class="num">${isFinite(rp.isArea) ? fmt(rp.isArea, 4) : '-'}</td><td class="num">${isFinite(rp.respVal) ? fmt(rp.respVal, 4) : '-'}</td>` : `<td class="num">${isFinite(rp.area) ? fmt(rp.area, 4) : '-'}</td>`)}
             ${showIsomer ? `<td class="ctr">${escHtml((rp.peakBreakdown || []).map(b => isFinite(b.pctShare) ? `${b.compound}:${fmt(b.pctShare, 1)}%` : '').filter(Boolean).join('/'))}</td>` : ''}
             ${isC ? `<td class="ctr">${isFinite(rp.calcConc) ? fmtSmartNum(rp.calcConc, 4) : '-'}</td>` : ''}
-            ${showWsDsP && firstG ? `<td rowspan="${totalRows}" class="ctr">${stdSt && isFinite(stdSt.ws) ? fmt(stdSt.ws, 2) : '-'}</td>` : ''}
+            ${showWsDsP && firstG ? `<td rowspan="${totalRows}" class="ctr">${stdSt && isFinite(stdSt.ws) ? fmt(stdSt.ws, 1) : '-'}</td>` : ''}
             ${isLiqWt ? `<td class="ctr">${fmtQtyP(rp.qty, ar.mode)}</td>${idx === 0 ? `<td rowspan="${nR}" class="ctr">${isFinite(pr.bj) ? fmt(pr.bj, 3) : '-'}</td>` : ''}<td class="ctr">${isFinite(rp.vuEff) ? fmt(rp.vuEff, 3) : '-'}</td>` : `<td class="ctr">${fmtQtyP(ar.isPowder ? rp.wu : rp.qty, ar.mode)}</td>`}
             ${idx === 0 ? `
-              ${ar.isPowder ? `<td rowspan="${nR}" class="ctr">${isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '-'}</td>` : ''}
+              ${ar.isPowder ? `<td rowspan="${nR}" class="ctr">${isFinite(pr.avgWt) ? fmt(pr.avgWt, 1) : '-'}</td>` : ''}
               ${showWsDsP ? `<td rowspan="${nR}" class="ctr">${stdSt ? fmtSmartNum(stdSt.ds) : '-'}</td>` : ''}
               <td rowspan="${nR}" class="ctr">${fmtSmartNum(pr.du)}</td>
               <td rowspan="${nR}" class="ctr">${fmtSmartNum(pr.L_eff, 2)}</td>
@@ -10931,7 +10931,7 @@ function exportPDF(){
       const stdBody = s.stdRows.map((r, idx) => {
         const row = [{ content: String(idx + 1), styles: { halign: 'center' } }];
         if (idx === 0){
-          row.push({ content: isFinite(st.ws) ? fmt(st.ws, 2) : '-', rowSpan: nRows, styles: { valign: 'middle', halign: 'center', fillColor: subtleBg } });
+          row.push({ content: isFinite(st.ws) ? fmt(st.ws, 1) : '-', rowSpan: nRows, styles: { valign: 'middle', halign: 'center', fillColor: subtleBg } });
           row.push({ content: fmtSmartNum(st.ds), rowSpan: nRows, styles: { valign: 'middle', halign: 'center', fillColor: subtleBg } });
         }
         if (isIs){
@@ -11030,7 +11030,7 @@ function exportPDF(){
           }
           if (isC) row.push({ content: isFinite(rp.calcConc) ? fmtSmartNum(rp.calcConc, 4) : '-', styles: { halign: 'right' } });
           if (showWsDsP && firstG){
-            row.push({ content: stdSt && isFinite(stdSt.ws) ? fmt(stdSt.ws, 2) : '-', rowSpan: totalRows, styles: { valign: 'middle', halign: 'center' } });
+            row.push({ content: stdSt && isFinite(stdSt.ws) ? fmt(stdSt.ws, 1) : '-', rowSpan: totalRows, styles: { valign: 'middle', halign: 'center' } });
             firstG = false;
           }
           if (isLiqWt){
@@ -11041,7 +11041,7 @@ function exportPDF(){
             row.push({ content: fmtQtyPdf(ar.isPowder ? rp.wu : rp.qty, ar.mode), styles: { halign: 'center' } });
           }
           if (idx === 0){
-            if (ar.isPowder) row.push({ content: isFinite(pr.avgWt) ? fmt(pr.avgWt, 2) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'center' } });
+            if (ar.isPowder) row.push({ content: isFinite(pr.avgWt) ? fmt(pr.avgWt, 1) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'center' } });
             if (showWsDsP) row.push({ content: stdSt ? fmtSmartNum(stdSt.ds) : '-', rowSpan: nR, styles: { valign: 'middle', halign: 'center' } });
             row.push({ content: fmtSmartNum(pr.du), rowSpan: nR, styles: { valign: 'middle', halign: 'center' } });
             row.push({ content: fmtSmartNum(pr.L_eff, 2), rowSpan: nR, styles: { valign: 'middle', halign: 'center' } });
@@ -12196,11 +12196,11 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
     let tailCritText = '', tailFormula = '';
     if (tailRule.op === 'max' && isFinite(toNum(tailRule.max))){
       const tfMax = toNum(tailRule.max);
-      tailCritText = `NMT ${fmt(tfMax, 1)}`;
+      tailCritText = `≤ ${fmt(tfMax, 1)}`;
       tailFormula = `=IF(ISNUMBER(${tailCell})${fArgSep}IF(${tailCell}<=${fNum(tfMax)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`;
     } else if (tailRule.op === 'min' && isFinite(toNum(tailRule.min))){
       const tfMin = toNum(tailRule.min);
-      tailCritText = `NLT ${fmt(tfMin, 1)}`;
+      tailCritText = `≥ ${fmt(tfMin, 1)}`;
       tailFormula = `=IF(ISNUMBER(${tailCell})${fArgSep}IF(${tailCell}>=${fNum(tfMin)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`;
     } else {
       const tfMin = isFinite(toNum(tailRule.min)) ? toNum(tailRule.min) : (toNum(p.critTailMin) || 0.8);
@@ -12214,9 +12214,9 @@ async function populateMasterKadarTab(spreadsheetId, selectedGroups, res, opts =
 
     w(`A${critTitleR}`, [['Kriteria Penerimaan']]);
     w(`C${critStartR}:E${critStartR + 2}`, [
-      [`=IF(ISNUMBER(G20)${fArgSep}G20/100${fArgSep}"-")`, `NMT ${fmt(rsdLim, 1)}%`, `=IF(ISNUMBER(G20)${fArgSep}IF(G20<=${fNum(rsdLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`],
+      [`=IF(ISNUMBER(G20)${fArgSep}G20/100${fArgSep}"-")`, `≤ ${fmt(rsdLim, 1)}%`, `=IF(ISNUMBER(G20)${fArgSep}IF(G20<=${fNum(rsdLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`],
       [`=${tailCell}`, tailCritText, tailFormula],
-      [`=I${stdAvgR}`, `NLT ${Math.round(plMin)}`, `=IF(ISNUMBER(I${stdAvgR})${fArgSep}IF(I${stdAvgR}>=${fNum(plMin)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`]
+      [`=I${stdAvgR}`, `≥ ${Math.round(plMin)}`, `=IF(ISNUMBER(I${stdAvgR})${fArgSep}IF(I${stdAvgR}>=${fNum(plMin)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`]
     ]);
 
     const ptEntries = [];
@@ -13491,7 +13491,7 @@ Aturan: Blank/Pelarut/Placebo -> ignore; Standar/STD/WS -> std; BS Mid -> bsMid;
               ),
               h('span', { class: 'small muted' }, pg.files.join(', '))
             ),
-            h('div', { class: 'small muted' }, 'Contoh baris: ' + pg.items.slice(0, 3).map(x => `${x.name} (Area: ${fmt(x.area, 2)})`).join(' · ')),
+            h('div', { class: 'small muted' }, 'Contoh baris: ' + pg.items.slice(0, 3).map(x => `${x.name} (Area: ${fmt(x.area, 4)})`).join(' · ')),
             h('div', { class: 'res-grid' },
               h('label', { class: 'f' }, 'Kategori Baris',
                 h('select', { onchange: e => { d.action = e.target.value; render(); } },

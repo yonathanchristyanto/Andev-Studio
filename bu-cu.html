@@ -3037,8 +3037,8 @@ function evaluateAcceptanceCriteria({ p, profile, model, stdSets, uksSets, stdSt
     const u = meta.unit || '';
     const d = rule.param === 'plates' ? 0 : 1;
     const mn = toNum(rule.min), mx = toNum(rule.max);
-    if (rule.op === 'max') return `NMT ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
-    if (rule.op === 'min') return `NLT ${isFinite(mn) ? fmt(mn, d) : '?'}${u}`;
+    if (rule.op === 'max') return `≤ ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
+    if (rule.op === 'min') return `≥ ${isFinite(mn) ? fmt(mn, d) : '?'}${u}`;
     return `${isFinite(mn) ? fmt(mn, d) : '?'} - ${isFinite(mx) ? fmt(mx, d) : '?'}${u}`;
   };
 
@@ -3063,7 +3063,7 @@ function evaluateAcceptanceCriteria({ p, profile, model, stdSets, uksSets, stdSt
       parameter: 'Koefisien Korelasi (r)',
       valueNum: calibRes.r,
       resultText: isFinite(calibRes.r) ? fmt(calibRes.r, 4) : '–',
-      criteriaText: `NLT ${fmt(rMinLim, 3)}`,
+      criteriaText: `≥ ${fmt(rMinLim, 3)}`,
       pass: isFinite(calibRes.r) ? calibRes.r >= rMinLim : null,
       kind: 'calib_r',
       analyteId: profile ? profile.id : ''
@@ -3077,7 +3077,7 @@ function evaluateAcceptanceCriteria({ p, profile, model, stdSets, uksSets, stdSt
         parameter: '%y-intercept',
         valueNum: calibRes.yIntPct,
         resultText: isFinite(calibRes.yIntPct) ? `${fmt(calibRes.yIntPct, 2)}%` : '–',
-        criteriaText: `NMT ${fmt(yMaxLim, 1)}%`,
+        criteriaText: `≤ ${fmt(yMaxLim, 1)}%`,
         pass: isFinite(calibRes.yIntPct) ? calibRes.yIntPct <= yMaxLim : null,
         kind: 'calib_yint',
         analyteId: profile ? profile.id : ''
@@ -5891,7 +5891,7 @@ Aturan: Blank/Pelarut/Placebo -> ignore; Standar/STD/WS -> std; BS Mid -> bsMid;
               ),
               h('span', { class: 'small muted' }, pg.files.join(', '))
             ),
-            h('div', { class: 'small muted' }, 'Contoh baris: ' + pg.items.slice(0, 3).map(x => `${x.name} (Area: ${fmt(x.area, 2)})`).join(' · ')),
+            h('div', { class: 'small muted' }, 'Contoh baris: ' + pg.items.slice(0, 3).map(x => `${x.name} (Area: ${fmt(x.area, 4)})`).join(' · ')),
             h('div', { class: 'res-grid' },
               h('label', { class: 'f' }, 'Kategori Baris',
                 h('select', { onchange: e => { d.action = e.target.value; render(); } },
@@ -7383,7 +7383,7 @@ function solveWvStandalone(p, cubu) {
     component: 'Weight Variation',
     componentGroup: 'Weight Variation',
     parameter: `AV USP <905> (${avRes.stage})`,
-    resultText: isFinite(avRes.avRounded) ? `AV = ${fmt(avRes.avRounded, 1)} (X̄=${fmt(avRes.mean, 2)}%, s=${fmt(avRes.sd, 2)}%)` : '–',
+    resultText: isFinite(avRes.avRounded) ? `AV = ${fmt(avRes.avRounded, 1)} (X̄=${fmt(avRes.mean, 1)}%, s=${fmt(avRes.sd, 2)}%)` : '–',
     criteriaText: `AV ≤ ${fmt(avRes.L1, 1)} (M=${isFinite(avRes.M) ? fmt(avRes.M, 2) : '–'})`,
     pass: avRes.pass,
     kind: 'cu_av'
@@ -7541,7 +7541,7 @@ function computeVierordtResults(model, p, uksStatsMap) {
           component: `${compTag} · CU${gLabel}`,
           componentGroup: `${compTag} · CU${gLabel}`,
           parameter: `Acceptance Value (${gr.avRes.stage})`,
-          resultText: isFinite(gr.avRes.avRounded) ? `AV = ${fmt(gr.avRes.avRounded, 1)} (X̄=${fmt(gr.avRes.mean, 2)}%, s=${fmt(gr.avRes.sd, 2)}%)` : '–',
+          resultText: isFinite(gr.avRes.avRounded) ? `AV = ${fmt(gr.avRes.avRounded, 1)} (X̄=${fmt(gr.avRes.mean, 1)}%, s=${fmt(gr.avRes.sd, 2)}%)` : '–',
           criteriaText: `AV ≤ ${fmt(gr.avRes.L1, 1)} (M=${isFinite(gr.avRes.M) ? fmt(gr.avRes.M, 2) : '–'})`,
           pass: gr.avRes.pass, kind: 'cu_av'
         });
@@ -7737,7 +7737,7 @@ function computeSingleAnalyteResult({ model, p, profile, part, uksStatsMap, quan
         component: `${prefix}CU${gLabel}`,
         componentGroup: `${prefix}CU${gLabel}`,
         parameter: `Acceptance Value (${gr.avRes.stage})`,
-        resultText: isFinite(gr.avRes.avRounded) ? `AV = ${fmt(gr.avRes.avRounded, 1)} (X̄=${fmt(gr.avRes.mean, 2)}%, s=${fmt(gr.avRes.sd, 2)}%)` : '–',
+        resultText: isFinite(gr.avRes.avRounded) ? `AV = ${fmt(gr.avRes.avRounded, 1)} (X̄=${fmt(gr.avRes.mean, 1)}%, s=${fmt(gr.avRes.sd, 2)}%)` : '–',
         criteriaText: `AV ≤ ${fmt(gr.avRes.L1, 1)} (M=${isFinite(gr.avRes.M) ? fmt(gr.avRes.M, 2) : '–'})`,
         pass: gr.avRes.pass, kind: 'cu_av'
       });
@@ -9951,8 +9951,8 @@ function renderParams() {
                   Object.entries(SST_PARAM_META).map(([k, m]) => h('option', { value: k, selected: r.param === k }, m.label))
                 )),
                 h('td', { class: 'lft' }, h('select', { style: 'font-size:12px;padding:4px 6px;width:100%', onchange: e => { r.op = e.target.value; renderParams(); } },
-                  h('option', { value: 'max', selected: r.op === 'max' }, 'NMT (≤)'),
-                  h('option', { value: 'min', selected: r.op === 'min' }, 'NLT (≥)'),
+                  h('option', { value: 'max', selected: r.op === 'max' }, '≤'),
+                  h('option', { value: 'min', selected: r.op === 'min' }, '≥'),
                   h('option', { value: 'range', selected: r.op === 'range' }, 'Rentang')
                 )),
                 h('td', { class: 'lft' }, h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' },
@@ -10424,7 +10424,7 @@ function renderResults() {
             h('tbody', null,
               s.stdRows.map((r, i) => h('tr', null,
                 h('td', { class: 'ctr' }, String(i + 1)),
-                i === 0 ? h('td', { rowSpan: nR, class: 'merged-cell ctr param-muted' }, isFinite(st.ws) ? fmt(st.ws, 2) : '–') : null,
+                i === 0 ? h('td', { rowSpan: nR, class: 'merged-cell ctr param-muted' }, isFinite(st.ws) ? fmt(st.ws, 1) : '–') : null,
                 i === 0 ? h('td', { rowSpan: nR, class: 'merged-cell ctr param-muted' }, isFinite(st.ds) ? fmtSmartNum(st.ds, 2) : '–') : null,
                 isIs ? h('td', null, isFinite(toNum(r.area)) ? fmt(toNum(r.area), 4) : '–') : null,
                 isIs ? h('td', null, isFinite(toNum(r.isArea)) ? fmt(toNum(r.isArea), 4) : '–') : null,
@@ -10546,11 +10546,11 @@ function renderResults() {
                   : (ar.useIs ? [h('td', null, isFinite(c.area) ? fmt(c.area, 4) : '–'), h('td', null, isFinite(c.isArea) ? fmt(c.isArea, 4) : '–'), h('td', null, isFinite(c.respVal) ? fmt(c.respVal, 4) : '–')]
                     : h('td', null, isFinite(c.area) ? fmt(c.area, isWv ? 2 : 4) : '–')),
                 isC ? h('td', null, isFinite(c.calcConc) ? fmtSmartNum(c.calcConc, 4) : '–') : null,
-                wvShowTare ? [h('td', { class: 'param-muted' }, isFinite(c.gross) ? fmt(c.gross, 2) : '–'), h('td', { class: 'param-muted' }, isFinite(c.tare) ? fmt(c.tare, 2) : '–')] : null,
-                (showWsDsP && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(stdSt?.ws) ? fmt(stdSt.ws, 2) : '–') : null,
-                buShowVial ? [h('td', { class: 'param-muted' }, isFinite(c.gross) ? fmt(c.gross, 2) : '–'), h('td', { class: 'param-muted' }, isFinite(c.tare) ? fmt(c.tare, 2) : '–')] : null,
-                gIsBu ? h('td', null, isFinite(c.wu) ? fmt(c.wu, 2) : '–') : null,
-                (gIsBu && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(gr.avgWt) ? fmt(gr.avgWt, 2) : '–') : null,
+                wvShowTare ? [h('td', { class: 'param-muted' }, isFinite(c.gross) ? fmt(c.gross, 1) : '–'), h('td', { class: 'param-muted' }, isFinite(c.tare) ? fmt(c.tare, 1) : '–')] : null,
+                (showWsDsP && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(stdSt?.ws) ? fmt(stdSt.ws, 1) : '–') : null,
+                buShowVial ? [h('td', { class: 'param-muted' }, isFinite(c.gross) ? fmt(c.gross, 1) : '–'), h('td', { class: 'param-muted' }, isFinite(c.tare) ? fmt(c.tare, 1) : '–')] : null,
+                gIsBu ? h('td', null, isFinite(c.wu) ? fmt(c.wu, 1) : '–') : null,
+                (gIsBu && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(gr.avgWt) ? fmt(gr.avgWt, 1) : '–') : null,
                 (showWsDsP && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(stdSt?.ds) ? fmtSmartNum(stdSt.ds, 2) : '–') : null,
                 (!isWv && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(gr.du) ? fmtSmartNum(gr.du, 2) : '–') : null,
                 (!isWv && ci === 0) ? h('td', { rowSpan: nRows, class: 'merged-cell ctr param-muted' }, isFinite(gr.L) ? fmtSmartNum(gr.L, 2) : '–') : null,
@@ -10661,8 +10661,8 @@ function printReportWindow() {
       return `<div class="sec-title">*${escHtml(gr.group.name.toUpperCase())} [${gIsBu ? 'BU' : 'CU'}]</div>
       <table class="sheet-table">
         <thead><tr><th>${gIsBu ? 'Posisi' : 'Unit'}</th><th>${gIsWv ? 'Bobot (mg)' : 'Area'}</th>${gIsBu ? '<th>Wu (mg)</th>' : ''}<th>% Kadar</th></tr></thead>
-        <tbody>${gr.unitCells.map(c => `<tr><td class="ctr"><b>${escHtml(gIsBu ? c.posKey : `Unit ${c.unitNo}`)}</b></td><td class="num">${isFinite(c.area) ? fmt(c.area, gIsWv ? 2 : 4) : '-'}</td>${gIsBu ? `<td class="ctr">${isFinite(c.wu) ? fmt(c.wu, 2) : '-'}</td>` : ''}<td class="ctr"><b>${isFinite(c.pctKadar) ? fmt(c.pctKadar, 1) + '%' : '-'}</b></td></tr>`).join('')}
-        <tr class="highlight"><td colspan="${gIsBu ? 3 : 2}">Rata-rata: ${fmt(gIsBu ? st?.avg : st?.mean, 2)}% · SD: ${fmt(st?.sd, 2)}% · %RSD: ${fmt(st?.rsd, 2)}%</td><td class="ctr">${!gIsBu && isFinite(st?.avRounded) ? `AV = ${fmt(st.avRounded, 1)}` : (st?.pass === true ? 'MS' : (st?.pass === false ? 'TMS' : '-'))}</td></tr>
+        <tbody>${gr.unitCells.map(c => `<tr><td class="ctr"><b>${escHtml(gIsBu ? c.posKey : `Unit ${c.unitNo}`)}</b></td><td class="num">${isFinite(c.area) ? fmt(c.area, gIsWv ? 1 : 4) : '-'}</td>${gIsBu ? `<td class="ctr">${isFinite(c.wu) ? fmt(c.wu, 1) : '-'}</td>` : ''}<td class="ctr"><b>${isFinite(c.pctKadar) ? fmt(c.pctKadar, 1) + '%' : '-'}</b></td></tr>`).join('')}
+        <tr class="highlight"><td colspan="${gIsBu ? 3 : 2}">Rata-rata: ${fmt(gIsBu ? st?.avg : st?.mean, 1)}% · SD: ${fmt(st?.sd, 2)}% · %RSD: ${fmt(st?.rsd, 2)}%</td><td class="ctr">${!gIsBu && isFinite(st?.avRounded) ? `AV = ${fmt(st.avRounded, 1)}` : (st?.pass === true ? 'MS' : (st?.pass === false ? 'TMS' : '-'))}</td></tr>
         </tbody>
       </table>`;
     }).join('');
@@ -10824,8 +10824,8 @@ function exportPDF() {
       body: [
         ...gr.unitCells.map(cell => [
           gIsBu ? (cell.posKey || '-') : `Unit ${cell.unitNo}`,
-          isFinite(cell.area) ? fmt(cell.area, gIsWv ? 2 : 4) : '-',
-          ...(gIsBu ? [isFinite(cell.wu) ? fmt(cell.wu, 2) : '-'] : []),
+          isFinite(cell.area) ? fmt(cell.area, gIsWv ? 1 : 4) : '-',
+          ...(gIsBu ? [isFinite(cell.wu) ? fmt(cell.wu, 1) : '-'] : []),
           isFinite(cell.pctKadar) ? fmt(cell.pctKadar, 1) + '%' : '-'
         ]),
         [
@@ -11283,9 +11283,9 @@ async function populateMasterKadarTab(spreadsheetId, res, opts = {}) {
       updates.push({
         range: `${quoteTab(tabTitle)}!C${critR}:E${critR + 3}`,
         values: [
-          [fExpr(`=I${stdAvgR}`), `NLT ${platesLim}`, fExpr(`=IF(ISNUMBER(I${stdAvgR})${fArgSep}IF(I${stdAvgR}>=${fNum(platesLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
-          [fExpr(`=H${stdAvgR}`), `NMT ${tailLim}`, fExpr(`=IF(ISNUMBER(H${stdAvgR})${fArgSep}IF(H${stdAvgR}<=${fNum(tailLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
-          [fExpr(`=G18/100`), `NMT ${rsdLim}%`, fExpr(`=IF(ISNUMBER(G18)${fArgSep}IF(G18<=${fNum(rsdLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
+          [fExpr(`=I${stdAvgR}`), `≥ ${platesLim}`, fExpr(`=IF(ISNUMBER(I${stdAvgR})${fArgSep}IF(I${stdAvgR}>=${fNum(platesLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
+          [fExpr(`=H${stdAvgR}`), `≤ ${tailLim}`, fExpr(`=IF(ISNUMBER(H${stdAvgR})${fArgSep}IF(H${stdAvgR}<=${fNum(tailLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
+          [fExpr(`=G18/100`), `≤ ${rsdLim}%`, fExpr(`=IF(ISNUMBER(G18)${fArgSep}IF(G18<=${fNum(rsdLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
           [fExpr(`=L${sdR}/100`), `SD ≤ ${buSdLim}%`, fExpr(`=IF(ISNUMBER(L${sdR})${fArgSep}IF(L${sdR}<=${fNum(buSdLim)}${fArgSep}"Memenuhi Syarat"${fArgSep}"Tidak Memenuhi Syarat")${fArgSep}"Belum Lengkap")`)],
         ]
       });
